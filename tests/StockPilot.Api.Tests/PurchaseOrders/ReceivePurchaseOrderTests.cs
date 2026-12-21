@@ -5,7 +5,7 @@ using StockPilot.Api.Tests.Infrastructure;
 namespace StockPilot.Api.Tests.PurchaseOrders;
 
 /// <summary>Receiving goods: ledger movements, stock and status. Orders ship to WAC, used by no other test class.</summary>
-public sealed class ReceivePurchaseOrderTests(ApiFixture fixture)
+public sealed class ReceivePurchaseOrderTests(PurchaseOrderFixture fixture)
 {
     private const string Branch = "WAC";
     private const byte ReceiptMovementType = 1;

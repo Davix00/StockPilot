@@ -59,8 +59,9 @@ Every feature owns a range, so parallel work never collides on a file name:
 
 ## Tests
 
-- Tests run against a real SQL Server. `ApiFixture` (an xUnit assembly fixture) creates one database per test run, seeds it with `SeedProfile.Small`, hosts the API, and drops the database at the end. Get it through the test class constructor.
-- The database is shared by every test and test classes run in parallel. Treat the seeded rows as read-only. A test that writes should create its own rows (its own transfer, its own purchase order) and assert on those only.
+- Tests run against a real SQL Server. Each fixture derived from `SeededApiFixture` creates a database, seeds it with `SeedProfile.Small` (about a second), hosts the API in memory and drops the database at the end. Get the fixture through the test class constructor.
+- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `InventoryFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
+- Test classes run in parallel (the Analytics collection runs its classes one after another). Inside a feature's database, a test that writes uses its own rows (its own branch, reserved products, transfer or purchase order) and asserts on those only.
 - Name tests `Method_condition_expected_result`. Assert problem details with the helpers in `Infrastructure/HttpAssertions.cs`.
 - Use `TestContext.Current.CancellationToken` for async calls.
 

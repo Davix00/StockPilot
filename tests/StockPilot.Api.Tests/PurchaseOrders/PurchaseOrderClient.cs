@@ -13,7 +13,7 @@ public sealed record CatalogProduct(int ProductId, int SupplierId, decimal UnitC
 /// Each test class works on its own store branch, never the distribution center, so tests do not see each
 /// other's drafts, targets or stock changes.
 /// </summary>
-internal sealed class PurchaseOrderClient(ApiFixture fixture)
+internal sealed class PurchaseOrderClient(SeededApiFixture fixture)
 {
     private IReadOnlyList<CatalogProduct>? _products;
 

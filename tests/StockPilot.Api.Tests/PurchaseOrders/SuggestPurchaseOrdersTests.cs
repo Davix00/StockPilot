@@ -8,7 +8,7 @@ namespace StockPilot.Api.Tests.PurchaseOrders;
 /// Each test suggests for its own store branch, because a suggestion run drafts every positive target of the
 /// branch. Tests insert their own PurchaseTarget rows; the Replenishment feature fills them in production.
 /// </summary>
-public sealed class SuggestPurchaseOrdersTests(ApiFixture fixture)
+public sealed class SuggestPurchaseOrdersTests(PurchaseOrderFixture fixture)
 {
     private readonly PurchaseOrderClient _api = new(fixture);
 

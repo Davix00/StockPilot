@@ -6,7 +6,7 @@ using StockPilot.Api.Tests.Infrastructure;
 namespace StockPilot.Api.Tests.PurchaseOrders;
 
 /// <summary>Drafting, approval, cancellation, status rules and optimistic concurrency. Orders ship to AUS.</summary>
-public sealed class PurchaseOrderLifecycleTests(ApiFixture fixture)
+public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
 {
     private const string Branch = "AUS";
 
