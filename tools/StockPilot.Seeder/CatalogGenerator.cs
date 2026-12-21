@@ -267,11 +267,11 @@ internal static class CatalogGenerator
         var firstDay = profile.FirstDay.ToDateTime(TimeOnly.MinValue);
         var timeOfDay = TimeSpan.FromMinutes(random.Int(8 * 60, 17 * 60));
 
-        // About one product in ten is introduced during the window; the rest predate it.
+        // About one product in ten is introduced during the window: created one day, stocked and sold from the next.
         if (random.Bool(0.1f))
         {
             var day = random.Int(1, (int)(profile.Days * 0.7));
-            return (firstDay.AddDays(day) + timeOfDay, day);
+            return (firstDay.AddDays(day - 1) + timeOfDay, day);
         }
 
         var span = (firstDay.AddDays(-30) - OldestProductDate).Days;

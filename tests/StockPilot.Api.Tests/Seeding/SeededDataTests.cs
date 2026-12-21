@@ -33,6 +33,20 @@ public sealed class SeededDataTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task No_movement_happens_before_the_product_was_created()
+    {
+        const string sql = """
+            SELECT COUNT(*)
+            FROM dbo.InventoryMovement AS m
+            JOIN dbo.Product AS p ON p.ProductId = m.ProductId
+            WHERE m.OccurredAt < p.CreatedAt;
+            """;
+
+        Assert.True(await ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Product WHERE CreatedAt >= '2026-08-03';") > 0, "Some products should be introduced during the window.");
+        Assert.Equal(0, await ScalarAsync<int>(sql));
+    }
+
+    [Fact]
     public async Task Stores_sell_nothing_on_stockout_days()
     {
         const string sql = """
