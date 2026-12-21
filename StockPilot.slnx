@@ -3,6 +3,9 @@
     <Project Path="src/StockPilot.Api/StockPilot.Api.csproj" />
     <Project Path="src/StockPilot.Database/StockPilot.Database.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StockPilot.Api.Tests/StockPilot.Api.Tests.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/StockPilot.Seeder/StockPilot.Seeder.csproj" />
   </Folder>
