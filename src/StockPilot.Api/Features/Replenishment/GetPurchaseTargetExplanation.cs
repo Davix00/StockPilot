@@ -247,7 +247,7 @@ public static class GetPurchaseTargetExplanation
             var spikes = cappedSpikes.Count == 0
                 ? "no day was above it."
                 : F($"{row.CappedDays} day(s) capped, {row.CappedQty} units left out: ")
-                  + string.Join(", ", cappedSpikes.Select(s => F($"{s.Date:yyyy-MM-dd} sold {s.SoldQty}, counts {s.CountedQty}"))) + ".";
+                  + string.Join("; ", cappedSpikes.Select(s => F($"{s.Date:yyyy-MM-dd} sold {s.SoldQty}, counts {s.CountedQty}"))) + ".";
             steps.Add(F($"Spike cap: {cap} units a day, {percentile} of the counted days with sales; ") + spikes);
         }
 
