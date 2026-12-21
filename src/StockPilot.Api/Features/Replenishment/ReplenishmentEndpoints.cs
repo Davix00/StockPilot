@@ -1,15 +1,19 @@
 namespace StockPilot.Api.Features.Replenishment;
 
 /// <summary>
-/// Purchase targets (safety stock, reorder point, order-up-to level) per branch and product.
-/// Phase 2: map this feature's endpoints here. Program.cs already calls this method,
-/// so adding endpoints never requires touching shared files.
+/// Purchase targets (safety stock, reorder point, order-up-to level) and suggested order quantities per branch and product.
+/// The calculation is the stored procedure dbo.Replenishment_Calculate (scripts 3001-3002).
 /// </summary>
 public static class ReplenishmentEndpoints
 {
     public static IEndpointRouteBuilder MapReplenishmentEndpoints(this IEndpointRouteBuilder app)
     {
-        _ = app.MapGroup("").WithTags("Replenishment");
+        var group = app.MapGroup("").WithTags("Replenishment");
+
+        RecalculatePurchaseTargets.Map(group);
+        GetPurchaseTargets.Map(group);
+        GetPurchaseTargetExplanation.Map(group);
+
         return app;
     }
 }

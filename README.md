@@ -12,8 +12,8 @@ The chain has 3 zones in Texas, 12 branches (one of them the distribution center
 | --- | --- |
 | Foundation: schema, migrations, seeder, Catalog API, tests, CI | Done |
 | Inventory: stock, movement history, transfers | TODO (phase 2) |
-| ABC classification | TODO (phase 2) |
-| Replenishment: purchase targets | TODO (phase 2) |
+| ABC classification | Done |
+| Replenishment: purchase targets | Done |
 | Purchase orders | TODO (phase 2) |
 
 ## Architecture
@@ -59,8 +59,8 @@ Design choices:
 | `Stock` | On-hand per branch and product, with `rowversion`. |
 | `StockoutDay` | Days a product started at zero stock in a branch; excluded from demand calculations. |
 | `Transfer`, `TransferLine` | Stock moves between branches: `Draft`, `InTransit`, `Received`. |
-| `AbcClassification` | Latest ABC class per branch and product, by usage value. |
-| `PurchaseTarget` | Latest safety stock, reorder point and order-up-to level per branch and product. |
+| `AbcClassification` | Latest ABC class per branch and product, by sales value within the product line. `AbcZoneClassification` holds the zone-level class; `AbcRun` logs each run. |
+| `PurchaseTarget` | Latest safety stock, reorder point, order-up-to level and suggested quantity per branch and product, with every input of the calculation. `ReplenishmentServiceLevel` maps ABC classes to service levels; `ReplenishmentRun` logs each run. |
 | `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled`. |
 
 Status and movement types are small lookup tables (`MovementType`, `TransferStatus`, `PurchaseOrderStatus`) with fixed ids. The scripts are in [`src/StockPilot.Database/Scripts`](src/StockPilot.Database/Scripts).
@@ -154,6 +154,8 @@ dotnet test
 
 The tests need a SQL Server. The test run creates a uniquely named database (`StockPilot_Test_...`), seeds it with the small profile, runs the API in memory with `WebApplicationFactory`, and drops the database at the end. The whole suite takes about 10 seconds.
 
+The ABC and replenishment tests (`Abc/`, `Replenishment/`) use a second database of the same kind. They add their own zones, branches and products, each a small dataset with expected results computed by hand. The recalculations rewrite whole tables, so they cannot share a database with the catalog tests, which count rows.
+
 By default the tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
 
 ```bash
@@ -180,9 +182,77 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details (`
 | `GET /products?search=&lineId=&page=&pageSize=` | Product search: SKU prefix or name substring, by line, paginated |
 | `GET /products/{id}` | Product details, `404` if unknown |
 | Inventory | TODO (phase 2) |
-| ABC classification | TODO (phase 2) |
-| Replenishment | TODO (phase 2) |
+| `POST /abc/recalculate?asOf=&periodDays=&zoneId=` | Reclassify every active product per branch and per zone (or one zone); returns the run and its class counts |
+| `GET /abc?level=&branchId=&zoneId=&class=&lineId=&page=&pageSize=` | Stored classes, branch (default) or zone level, ranked within each line, paginated |
+| `GET /abc/summary?branchId=` | Products, units and sales value per class in a branch, with shares; `404` if unknown |
+| `POST /purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate purchase targets for every branch (or one); returns the run and its totals |
+| `GET /purchase-targets?branchId=&onlySuggested=&supplierId=&page=&pageSize=` | Stored targets by branch, largest suggested order value first, paginated |
+| `GET /purchase-targets/{branchId}/{productId}` | The calculation of one target, step by step; `404` if none |
 | Purchase orders | TODO (phase 2) |
+
+## ABC classification
+
+`POST /abc/recalculate` runs `dbo.Abc_Classify`. It classifies every active product in every branch, and in every zone, from the sales of the `periodDays` days (default 180) ending on `asOf` (default: today, UTC; the seeded history ends on 2026-11-30).
+
+**Measure: sales value**, units sold × `Product.UnitCost`. Units would rank by handling effort, not by money: within a line, cheap consumables outsell expensive parts by volume, so a unit ranking puts a fast, cheap filter at AAA and a slower part that ties up far more capital at C. ABC decides where purchasing attention and safety-stock money go, and that is value. `UnitCost` is the only price in the schema; it is the current cost, not the cost on the day of the sale.
+
+**Ranking within the line.** Each product is ranked against the other products of the same product line in the same branch. Its class comes from the share of the line's sales value held by the products ranked **above** it:
+
+| Class | Share of the line above the product | Parameter (default) |
+| --- | --- | --- |
+| `AAA` | below 50% | `@AaaMaxShare` (0.50) |
+| `AA` | below 70% | `@AaMaxShare` (0.70) |
+| `A` | below 80% | `@AMaxShare` (0.80) |
+| `B` | below 95% | `@BMaxShare` (0.95) |
+| `C` | the rest, and every product with no sales | |
+| `NEW` | created less than 90 days before `asOf` | `@NewProductDays` (90) |
+
+- Using the share *above* the product means the products that make up the first 50% of a line's value are AAA, including the one that crosses the line. The top seller of every line is AAA, even in a line with a single product; with the inclusive cumulative share it could be AA or worse. The stored `cumulativeShare` is the inclusive running share, for display.
+- Ties (equal sales value) share the same rank and class.
+- `NEW` products keep their sales figures but are left out of the ranking, so a launch neither gets a misleading class nor dilutes the shares of the others.
+- **Zone level**: the same ranking over the sum of the zone's stores (`GET /abc?level=zone`). The distribution center is left out there, because what it ships to the stores is what the stores then sell.
+- **Demand** (`dbo.DailyDemand`, shared with replenishment) is a store's sales. The distribution center has no walk-in customers, so its demand is what it transfers out to the stores. In the seeded data it has no transfers yet, so all its products are C.
+- The thresholds, period and new-product age are procedure parameters (`periodDays` is also an endpoint parameter). Each run is logged in `AbcRun` and replaces the stored classes of its scope: the whole chain, or one zone with `zoneId`.
+
+## Replenishment
+
+`POST /purchase-targets/recalculate` runs `dbo.Replenishment_Calculate` for every active product in every branch (or one branch) as of `asOf`. `GET /purchase-targets/{branchId}/{productId}` shows every step with its numbers. For each branch and product:
+
+1. **Demand window**: the `demandDays` days (default 90) ending on `asOf`. Days before the product was created and `StockoutDay` days are not counted: a product that could not sell did not have zero demand.
+2. **Spikes** (fleet orders) are capped at the 95th percentile (nearest rank) of the counted days *with sales*. Days without sales are left out of the percentile on purpose. With them, a slow mover's cap collapses to a single customer's basket: on the seeded data that version trimmed about 25% of the regular sales of slow movers. With this rule the capped share stays between 0% and 3% in every volume band.
+3. **Average daily demand** = capped units / counted days. Its sample standard deviation feeds safety stock.
+4. **Trend**: average of the last 30 days over the average of the older days of the window (60 by default), bounded to [0.8, 1.25]. It is 1 when either part has fewer than 14 counted days or the window has fewer than 60 units, because the ratio of two small counts is noise. Forecast = average × trend.
+5. **Lead time** is the supplier's quoted lead time (China is far longer than Mexico or the US), plus a `reviewPeriodDays` review period (default 7, a weekly buy).
+6. **Safety stock** = ⌈z × σ × √(lead time + review)⌉, with z from the ABC class:
+
+   | Class | `AAA` | `AA` | `A` | `B` | `C` | `NEW` |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | Service level | 99% | 98% | 95% | 90% | 85% | 95% |
+   | z | 2.3263 | 2.0537 | 1.6449 | 1.2816 | 1.0364 | 1.6449 |
+
+   The levels are rows of `ReplenishmentServiceLevel`. `NEW` products get a high level because their short history understates the variability. Products without a classification use class B, so run ABC first.
+7. **Reorder point** = ⌈forecast × lead time + safety stock⌉. **Target** (order-up-to) = ⌈forecast × (lead time + review) + safety stock⌉.
+8. **Suggested** = max(0, target − on hand − in transit − on order):
+   - *In transit*: transfer lines to the branch in `Draft` or `InTransit`.
+   - *On order*: purchase order lines for the branch in `Draft`, `Approved` or `PartiallyReceived` (ordered − received).
+   - Drafts count because they are already a decision to move or buy. Without them, the next run would suggest the same quantity again.
+
+On hand is the current `Stock.OnHand`: the snapshot has no history, so `asOf` moves only the demand window. Each run is logged in `ReplenishmentRun` and replaces the stored targets of its scope. The trend, spike and minimum-history settings are procedure parameters with the defaults above.
+
+### Performance
+
+Full seeded database (2,000 products × 12 branches), SQL Server 2025 on a developer laptop, as of 2026-11-30, warm cache:
+
+| Run | Rows | Time |
+| --- | --- | --- |
+| `dbo.Abc_Classify`, whole chain | 23,436 branch + 5,859 zone rows | 0.75–0.87 s (avg 0.83 s over 5 runs) |
+| `dbo.Abc_Classify`, one zone | 7,812 + 1,953 rows | ~0.6 s |
+| `dbo.Replenishment_Calculate`, whole chain | 23,436 targets, 8,911 with a suggested order | 0.76–0.89 s (avg 0.81 s over 5 runs) |
+| `dbo.Replenishment_Calculate`, one branch | 1,953 targets | ~0.24 s |
+| `POST /abc/recalculate`, `POST /purchase-targets/recalculate` (HTTP, whole chain) | | ~0.85 s each |
+| `GET /abc`, `/abc/summary`, `/purchase-targets`, explanation | | 2–16 ms |
+
+Both procedures are set-based (CTEs, window functions, `MERGE`), with no loops or cursors, and take an application lock so that two concurrent runs cannot interleave.
 
 ## Project layout
 
