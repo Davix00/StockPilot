@@ -77,6 +77,23 @@ internal sealed class PurchaseOrderClient(SeededApiFixture fixture)
             ORDER BY OccurredAt, ProductId;
             """, new { Id = purchaseOrderId });
 
+    /// <summary>UTC day of the latest receipt posted for an order.</summary>
+    public async Task<DateOnly> LastReceiptDayAsync(int purchaseOrderId) =>
+        DateOnly.FromDateTime(await ScalarAsync<DateTime>(
+            "SELECT MAX(OccurredAt) FROM dbo.InventoryMovement WHERE PurchaseOrderId = @Id;",
+            new { Id = purchaseOrderId }));
+
+    /// <summary>Stockout days recorded for a branch and product from <paramref name="from"/> on, in order.</summary>
+    public async Task<IReadOnlyList<DateOnly>> StockoutDaysAsync(int branchId, int productId, DateOnly from) =>
+        (await QueryAsync<DateTime>("""
+            SELECT StockoutDate
+            FROM dbo.StockoutDay
+            WHERE BranchId = @BranchId AND ProductId = @ProductId AND StockoutDate >= @From
+            ORDER BY StockoutDate;
+            """, new { BranchId = branchId, ProductId = productId, From = from.ToDateTime(TimeOnly.MinValue) }))
+        .Select(DateOnly.FromDateTime)
+        .ToList();
+
     /// <summary>Lines of the open drafts at a branch, as (PurchaseOrderId, SupplierId, ProductId, OrderedQty).</summary>
     public async Task<IReadOnlyList<(int PurchaseOrderId, int SupplierId, int ProductId, int OrderedQty)>> OpenDraftLinesAsync(int branchId) =>
         await QueryAsync<(int, int, int, int)>("""

@@ -24,8 +24,9 @@ public static class ReceivePurchaseOrder
            .WithDescription(
                "Records the quantities received now at the order's branch, for an Approved or PartiallyReceived order. " +
                "Partial receipts are allowed; a line cannot receive more than it has outstanding (409, nothing is " +
-               "received). In one transaction it posts a Receipt movement per product, adds the units to stock and " +
-               "moves the order to PartiallyReceived or Received. Requires `If-Match` with the order's ETag.")
+               "received). In one transaction it posts a Receipt movement per product through the inventory movement " +
+               "engine (which adds the units to stock and records the stockout days of an item that was out of stock) " +
+               "and moves the order to PartiallyReceived or Received. Requires `If-Match` with the order's ETag.")
            .WithETagResponseHeader()
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound)

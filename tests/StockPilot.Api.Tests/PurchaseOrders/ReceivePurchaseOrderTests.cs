@@ -1,6 +1,8 @@
 using System.Net;
+using StockPilot.Api.Features.Inventory;
 using StockPilot.Api.Features.PurchaseOrders;
 using StockPilot.Api.Tests.Infrastructure;
+using StockPilot.Api.Tests.Inventory;
 
 namespace StockPilot.Api.Tests.PurchaseOrders;
 
@@ -52,6 +54,44 @@ public sealed class ReceivePurchaseOrderTests(PurchaseOrderFixture fixture)
         // Ledger rule: stock still equals the sum of movements.
         Assert.Equal(0, await _api.LedgerDifferenceAsync(branchId, p1.ProductId));
         Assert.Equal(0, await _api.LedgerDifferenceAsync(branchId, p2.ProductId));
+    }
+
+    [Fact]
+    public async Task Receive_for_an_item_out_of_stock_closes_the_stockout_and_records_its_days()
+    {
+        var branchId = await _api.BranchIdAsync(Branch);
+        CatalogProduct? product = null;
+        var onHand = 0;
+        foreach (var candidate in (await _api.ActiveProductsBySupplierAsync())[3].Skip(5))
+        {
+            onHand = await _api.OnHandAsync(branchId, candidate.ProductId);
+            if (onHand > 0)
+            {
+                product = candidate;
+                break;
+            }
+        }
+
+        Assert.NotNull(product);
+
+        // The store sells out on 2026-12-01, the day after the seeded history ends, and stays empty until the receipt.
+        var soldOutOn = new DateOnly(2026, 12, 1);
+        await _api.Http.PostMovementsOkAsync(branchId, DirectMovementType.Sale, new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
+            new MovementLine(product.ProductId, onHand));
+        Assert.Empty(await _api.StockoutDaysAsync(branchId, product.ProductId, soldOutOn));
+
+        var order = await _api.CreateInStatusAsync(PurchaseOrderStatus.Approved, branchId, product);   // 10 units
+        await _api.SucceedAsync(_api.ReceiveAsync(order.Order.Id, order.ETag, (product.ProductId, 3)));
+
+        // The receipt goes through the inventory movement engine, which closes the stockout: every full day at
+        // zero, from the day after the sell-out to the day before the receipt, is now a stockout day.
+        var receivedOn = await _api.LastReceiptDayAsync(order.Order.Id);
+        var expectedDays = Enumerable.Range(1, receivedOn.DayNumber - soldOutOn.DayNumber - 1)
+            .Select(soldOutOn.AddDays)
+            .ToList();
+        Assert.Equal(expectedDays, await _api.StockoutDaysAsync(branchId, product.ProductId, soldOutOn));
+        Assert.Equal(3, await _api.OnHandAsync(branchId, product.ProductId));
+        Assert.Equal(0, await _api.LedgerDifferenceAsync(branchId, product.ProductId));
     }
 
     [Fact]
