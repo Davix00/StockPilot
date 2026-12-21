@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 using StockPilot.Database;
@@ -36,6 +37,9 @@ public static class InfrastructureExtensions
             }
         });
         services.AddValidation();
+
+        // Numbers are numbers: reject "42" for an int, and document plain integer types in OpenAPI.
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 
         services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
         {
