@@ -1,0 +1,75 @@
+# Contributing
+
+Conventions that keep StockPilot consistent while several features are built in parallel.
+
+## Database migrations
+
+Schema changes are plain T-SQL scripts in `src/StockPilot.Database/Scripts/`, embedded in the assembly and applied by DbUp in file-name order. Each script runs **once** and is recorded in `dbo.SchemaVersions`.
+
+### Script numbering
+
+Every feature owns a range, so parallel work never collides on a file name:
+
+| Range | Owner |
+| --- | --- |
+| `0000-0999` | Core: reference tables, catalog, documents, inventory, planning |
+| `1000-1999` | Inventory |
+| `2000-2999` | ABC classification |
+| `3000-3999` | Replenishment |
+| `4000-4999` | Purchase orders |
+
+- Name scripts `NNNN-short-description.sql`, for example `2001-abc-calculation-procedure.sql`.
+- Use the next free number in your range. Never reuse or renumber a script.
+- **Never edit a script that has been merged.** To change something, add a new script. That includes stored procedures: ship a new script with `CREATE OR ALTER PROCEDURE`.
+- The core tables already exist for every feature (see the README's data model). If your feature needs to change a core table, for example a new column, do it with `ALTER TABLE` in a script in your own range, and mention it in your pull request.
+- Each script runs in its own transaction. Split scripts with `GO` only when T-SQL requires a new batch (procedures, views, functions).
+- DbUp variable substitution is disabled, so `$` is safe in scripts.
+
+### SQL conventions
+
+- Schema `dbo`. Singular PascalCase table names. Keys named `<Table>Id`.
+- Name every constraint and index: `PK_`, `FK_`, `UQ_`, `CK_`, `DF_`, `IX_`, `UX_` (unique index).
+- `datetime2(0)` in **UTC** for timestamps, `date` for business days, `decimal(19, 4)` for money, `int` for quantities (`Qty` columns).
+- `InventoryMovement.Qty` is signed. `Stock.OnHand` must always equal `SUM(InventoryMovement.Qty)` for the branch and product: any code that writes a movement updates `Stock` in the same transaction. `Stock.OnHand` cannot go negative.
+- Status and type ids come from the lookup tables (`MovementType`, `TransferStatus`, `PurchaseOrderStatus`) and are mirrored by C# enums. Never renumber them.
+- Use the `rowversion` columns (`Stock`, `Transfer`, `PurchaseOrder`, `PurchaseOrderLine`) for optimistic concurrency on updates.
+- Stored procedures start with `SET NOCOUNT ON; SET XACT_ABORT ON;` and stay set-based. Name them `<Feature>_<Action>`, for example `Abc_Classify`.
+- Don't rely on a specific collation. Development machines and the CI container can differ, so declare string columns of `#temp` tables with `COLLATE DATABASE_DEFAULT`.
+
+## API
+
+- One folder per feature under `src/StockPilot.Api/Features/`. Each feature already has a `<Feature>Endpoints.cs` file that `Program.cs` calls, so adding endpoints never touches shared files.
+- One file per endpoint, following the Catalog slice ([`GetProducts.cs`](src/StockPilot.Api/Features/Catalog/GetProducts.cs) is the reference): a static class with `Map`, the SQL as a constant (or a stored procedure call), the handler, and its request and response records.
+- Handlers return typed results (`Ok<T>`, `Results<Ok<T>, ProblemHttpResult>`, ...), take a `CancellationToken` and pass it to Dapper through `CommandDefinition`.
+- Errors are RFC 9457 problem details: return `TypedResults.Problem(...)` for expected errors (404, 409) and declare them with `.ProducesProblem(...)`. Unhandled exceptions become a 500 problem automatically.
+- Validate query and route parameters with data annotations (`[Range]`, `[StringLength]`, ...). The built-in validation filter returns a 400 validation problem before the handler runs.
+- Lists that can grow return `PagedResponse<T>` with `page` (1-based) and `pageSize` (maximum 100).
+- Response records have unique names because they become OpenAPI schema names (`ProductListItem`, not `Response`).
+- Route prefixes per feature:
+
+  | Feature | Routes |
+  | --- | --- |
+  | Catalog | `/zones`, `/branches`, `/suppliers`, `/product-lines`, `/products` |
+  | Inventory | `/stock`, `/movements`, `/transfers` |
+  | ABC | `/abc` |
+  | Replenishment | `/purchase-targets` |
+  | Purchase orders | `/purchase-orders` |
+
+- Seeded history is fixed and ends on **2026-11-30**. Calculations over "the last N days" should take an explicit as-of date (defaulting to today), so tests and demos can use the seeded window.
+
+## Tests
+
+- Tests run against a real SQL Server. `ApiFixture` (an xUnit assembly fixture) creates one database per test run, seeds it with `SeedProfile.Small`, hosts the API, and drops the database at the end. Get it through the test class constructor.
+- The database is shared by every test and test classes run in parallel. Treat the seeded rows as read-only. A test that writes should create its own rows (its own transfer, its own purchase order) and assert on those only.
+- Name tests `Method_condition_expected_result`. Assert problem details with the helpers in `Infrastructure/HttpAssertions.cs`.
+- Use `TestContext.Current.CancellationToken` for async calls.
+
+## Seeder
+
+- The seeder must stay deterministic: no `DateTime.Now`, no unseeded `Random`, no iteration over unordered collections.
+- To add generated data for a feature, add a step after the existing ones in `DataSeeder` with its own `Random` seeded from the profile seed, so the existing data doesn't change.
+- Keep the full profile under two minutes; use `SqlBulkCopy` for anything large.
+
+## Commits
+
+Small, focused commits with messages in English and in the imperative mood ("Add transfer receiving endpoint"). The build must stay at zero warnings, because warnings are errors.
