@@ -50,7 +50,7 @@ Every feature owns a range, so parallel work never collides on a file name:
   | Feature | Routes |
   | --- | --- |
   | Catalog | `/zones`, `/branches`, `/suppliers`, `/product-lines`, `/products` |
-  | Inventory | `/stock`, `/movements`, `/transfers` |
+  | Inventory | `/stock`, `/movements`, `/transfers`, and the nested `/branches/{id}/stock` and `/products/{id}/movements` |
   | ABC | `/abc` |
   | Replenishment | `/purchase-targets` |
   | Purchase orders | `/purchase-orders` |
