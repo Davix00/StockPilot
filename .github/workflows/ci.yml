@@ -19,6 +19,8 @@ jobs:
 
     services:
       sqlserver:
+        # The container's collation is SQL Server's default, SQL_Latin1_General_CP1_CI_AS. Nothing depends on it:
+        # the suite also passes on Modern_Spanish_CI_AS and on a case-sensitive database collation.
         image: mcr.microsoft.com/mssql/server:2025-latest
         env:
           ACCEPT_EULA: "Y"
@@ -26,6 +28,8 @@ jobs:
           MSSQL_SA_PASSWORD: StockPilot-CI-2025
         ports:
           - 1433:1433
+        # The 2025 image ships sqlcmd in /opt/mssql-tools18 (checked in the image layers of 2025-latest,
+        # SQL Server 17.0.5075.4 on Ubuntu 24.04). tools18 encrypts by default, so -C trusts the self-signed certificate.
         options: >-
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"
           --health-interval 10s
