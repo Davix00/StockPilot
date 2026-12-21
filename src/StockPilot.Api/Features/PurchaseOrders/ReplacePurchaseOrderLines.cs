@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -28,7 +29,7 @@ public static class ReplacePurchaseOrderLines
     public static async Task<Results<Ok<PurchaseOrderDetails>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         int id,
         ReplacePurchaseOrderLinesRequest request,
-        [FromHeader(Name = "If-Match")] string? ifMatch,
+        [FromHeader(Name = "If-Match"), Description(PurchaseOrderETag.IfMatchDescription)] string? ifMatch,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken)

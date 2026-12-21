@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Dapper;
@@ -35,7 +36,7 @@ public static class ReceivePurchaseOrder
     public static async Task<Results<Ok<PurchaseOrderDetails>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         int id,
         ReceivePurchaseOrderRequest request,
-        [FromHeader(Name = "If-Match")] string? ifMatch,
+        [FromHeader(Name = "If-Match"), Description(PurchaseOrderETag.IfMatchDescription)] string? ifMatch,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken)

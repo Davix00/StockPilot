@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using StockPilot.Api.Infrastructure;
@@ -21,7 +22,7 @@ public static class ApprovePurchaseOrder
 
     public static Task<Results<Ok<PurchaseOrderDetails>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         int id,
-        [FromHeader(Name = "If-Match")] string? ifMatch,
+        [FromHeader(Name = "If-Match"), Description(PurchaseOrderETag.IfMatchDescription)] string? ifMatch,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken) =>
