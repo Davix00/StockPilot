@@ -8,17 +8,21 @@ public static class InfrastructureExtensions
 {
     public const string ConnectionStringName = "StockPilot";
 
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
-        var connectionString = configuration.GetConnectionString(ConnectionStringName);
-        if (string.IsNullOrWhiteSpace(connectionString))
+        // Resolved from the final configuration, so test hosts and environment variables can override it.
+        services.AddSingleton(serviceProvider =>
         {
-            throw new InvalidOperationException(
-                $"Connection string '{ConnectionStringName}' is not configured. " +
-                "Set it with user-secrets or the ConnectionStrings__StockPilot environment variable (see README).");
-        }
+            var connectionString = serviceProvider.GetRequiredService<IConfiguration>().GetConnectionString(ConnectionStringName);
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException(
+                    $"Connection string '{ConnectionStringName}' is not configured. " +
+                    "Set it with user-secrets or the ConnectionStrings__StockPilot environment variable (see README).");
+            }
 
-        services.AddSingleton(new SqlConnectionFactory(connectionString));
+            return new SqlConnectionFactory(connectionString);
+        });
 
         // RFC 9457 problem details for every error response: exceptions, status codes, validation.
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
@@ -48,6 +52,9 @@ public static class InfrastructureExtensions
 
     public static WebApplication UseInfrastructure(this WebApplication app)
     {
+        // Fail at startup, not on the first request, when the connection string is missing.
+        _ = app.Services.GetRequiredService<SqlConnectionFactory>();
+
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             // Malformed requests are the client's fault: 400, not 500.

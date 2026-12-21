@@ -10,7 +10,7 @@ var migrateOnly = args.Contains("--migrate");
 
 var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--migrate").ToArray());
 
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure();
 
 var app = builder.Build();
 
