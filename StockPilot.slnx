@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StockPilot.Api/StockPilot.Api.csproj" />
+    <Project Path="src/StockPilot.Database/StockPilot.Database.csproj" />
+  </Folder>
+</Solution>
