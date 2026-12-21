@@ -1,20 +1,24 @@
 using Dapper;
 using StockPilot.Api.Features.Abc;
+using StockPilot.Api.Features.Replenishment;
 using StockPilot.Api.Tests.Infrastructure;
 
 namespace StockPilot.Api.Tests.Analytics;
 
 /// <summary>
 /// Builds a small hand-made dataset in its own zone of the analytics database: branches, suppliers, lines,
-/// products and daily sales. Every calculation runs as of <see cref="AsOf"/>.
+/// products, daily sales, stockout days, stock and open documents. Every calculation runs as of <see cref="AsOf"/>.
 /// </summary>
 /// <remarks>
-/// With the defaults, the ABC period is 2026-06-04..2026-11-30 (180 days), and products created on or after
-/// 2026-09-02 are NEW.
+/// With the defaults, the replenishment demand window is 2026-09-02..2026-11-30 (90 days): the older part is
+/// 2026-09-02..2026-10-31 (60 days) and the recent part 2026-11-01..2026-11-30 (30 days). The ABC period is
+/// 2026-06-04..2026-11-30 (180 days), and products created on or after 2026-09-02 are NEW.
 /// </remarks>
 internal sealed class Scenario
 {
     public static readonly DateOnly AsOf = new(2026, 11, 30);
+    public static readonly DateOnly WindowStart = new(2026, 9, 2);
+    public static readonly DateOnly RecentStart = new(2026, 11, 1);
 
     private static readonly DateOnly DefaultCreatedOn = new(2025, 1, 6);
     private static int s_lastCode;
@@ -105,6 +109,59 @@ internal sealed class Scenario
             """,
             new { BranchId = branchId, ProductId = productId, Qty = qty, From = Day(from), To = Day(to), EveryDays = everyDays });
 
+    public Task AddStockoutDaysAsync(int branchId, int productId, DateOnly from, DateOnly to) =>
+        ExecuteAsync(
+            """
+            INSERT dbo.StockoutDay (ProductId, BranchId, StockoutDate)
+            SELECT @ProductId, @BranchId, DATEADD(day, s.value, @From)
+            FROM GENERATE_SERIES(0, DATEDIFF(day, @From, @To)) AS s;
+            """,
+            new { BranchId = branchId, ProductId = productId, From = Day(from), To = Day(to) });
+
+    /// <summary>Sets Stock.OnHand and books the receipt or adjustment that keeps it equal to the movement ledger.</summary>
+    public Task SetOnHandAsync(int branchId, int productId, int onHand) =>
+        ExecuteAsync(
+            """
+            DECLARE @Delta int = @OnHand - (SELECT ISNULL(SUM(m.Qty), 0) FROM dbo.InventoryMovement AS m
+                                            WHERE m.BranchId = @BranchId AND m.ProductId = @ProductId);
+            IF @Delta <> 0
+                INSERT dbo.InventoryMovement (BranchId, ProductId, MovementTypeId, Qty, OccurredAt, Reference)
+                SELECT @BranchId, @ProductId, CASE WHEN @Delta > 0 THEN 1 ELSE 5 END, @Delta, p.CreatedAt, 'TEST-OPENING'
+                FROM dbo.Product AS p
+                WHERE p.ProductId = @ProductId;
+
+            MERGE dbo.Stock AS s
+            USING (SELECT @BranchId, @ProductId) AS x (BranchId, ProductId)
+               ON s.BranchId = x.BranchId AND s.ProductId = x.ProductId
+            WHEN MATCHED THEN UPDATE SET OnHand = @OnHand
+            WHEN NOT MATCHED THEN INSERT (BranchId, ProductId, OnHand) VALUES (@BranchId, @ProductId, @OnHand);
+            """,
+            new { BranchId = branchId, ProductId = productId, OnHand = onHand });
+
+    /// <param name="statusId">1 Draft, 2 InTransit, 3 Received.</param>
+    public Task AddTransferAsync(int fromBranchId, int toBranchId, int productId, int qty, byte statusId) =>
+        ExecuteAsync(
+            """
+            DECLARE @Now datetime2(0) = SYSUTCDATETIME();
+            INSERT dbo.Transfer (FromBranchId, ToBranchId, TransferStatusId, ShippedAt, ReceivedAt)
+            VALUES (@FromBranchId, @ToBranchId, @StatusId,
+                    CASE WHEN @StatusId >= 2 THEN @Now END,
+                    CASE WHEN @StatusId = 3 THEN @Now END);
+            INSERT dbo.TransferLine (TransferId, ProductId, Qty) VALUES (SCOPE_IDENTITY(), @ProductId, @Qty);
+            """,
+            new { FromBranchId = fromBranchId, ToBranchId = toBranchId, ProductId = productId, Qty = qty, StatusId = statusId });
+
+    /// <param name="statusId">1 Draft, 2 Approved, 3 PartiallyReceived, 4 Received, 5 Cancelled.</param>
+    public Task AddPurchaseOrderAsync(int branchId, int supplierId, int productId, int orderedQty, int receivedQty, byte statusId) =>
+        ExecuteAsync(
+            """
+            INSERT dbo.PurchaseOrder (SupplierId, BranchId, PurchaseOrderStatusId, ApprovedAt)
+            VALUES (@SupplierId, @BranchId, @StatusId, CASE WHEN @StatusId = 1 THEN NULL ELSE SYSUTCDATETIME() END);
+            INSERT dbo.PurchaseOrderLine (PurchaseOrderId, ProductId, OrderedQty, ReceivedQty, UnitCost)
+            VALUES (SCOPE_IDENTITY(), @ProductId, @OrderedQty, @ReceivedQty, 1);
+            """,
+            new { BranchId = branchId, SupplierId = supplierId, ProductId = productId, OrderedQty = orderedQty, ReceivedQty = receivedQty, StatusId = statusId });
+
     public Task ExecuteAsync(string sql, object? parameters = null) => ExecuteAsync(_fixture, sql, parameters);
 
     public async Task<AbcRunResponse> ClassifyZoneAsync()
@@ -112,6 +169,15 @@ internal sealed class Scenario
         var response = await Client.PostAsync($"/abc/recalculate?asOf={AsOf:yyyy-MM-dd}&zoneId={ZoneId}", content: null, Ct);
         return await response.ShouldBeOkAsync<AbcRunResponse>();
     }
+
+    public async Task<PurchaseTargetRunResponse> RecalculateTargetsAsync(int branchId)
+    {
+        var response = await Client.PostAsync($"/purchase-targets/recalculate?asOf={AsOf:yyyy-MM-dd}&branchId={branchId}", content: null, Ct);
+        return await response.ShouldBeOkAsync<PurchaseTargetRunResponse>();
+    }
+
+    public async Task<PurchaseTargetExplanation> ExplainAsync(int branchId, int productId) =>
+        await (await Client.GetAsync($"/purchase-targets/{branchId}/{productId}", Ct)).ShouldBeOkAsync<PurchaseTargetExplanation>();
 
     public async Task<T> GetAsync<T>(string url) =>
         await (await Client.GetAsync(url, Ct)).ShouldBeOkAsync<T>();
