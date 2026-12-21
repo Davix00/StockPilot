@@ -1,0 +1,191 @@
+namespace StockPilot.Seeder;
+
+internal enum Velocity
+{
+    Slow,
+    Medium,
+    Fast,
+}
+
+internal enum Season
+{
+    None,
+    Winter,
+    Spring,
+    Summer,
+}
+
+internal sealed record ZoneTemplate(string Code, string Name);
+
+/// <param name="DemandFactor">Store size relative to an average store; 0 for the distribution center (no walk-in sales).</param>
+/// <param name="ReplenishmentDays">Days for stock to arrive at this branch once reordered.</param>
+internal sealed record BranchTemplate(
+    string Code,
+    string Name,
+    string ZoneCode,
+    string City,
+    bool IsDistributionCenter,
+    double DemandFactor,
+    int ReplenishmentDays);
+
+/// <param name="Items">Item names with a typical unit cost in USD; cheaper items sell more often.</param>
+/// <param name="SeasonStrength">Amplitude of the yearly cycle, e.g. 0.4 means +/-40% around the peak date.</param>
+internal sealed record LineTemplate(
+    string Code,
+    string Name,
+    Velocity Velocity,
+    Season Season,
+    double SeasonStrength,
+    (string Name, decimal BaseCost)[] Items,
+    string[] Specs);
+
+/// <summary>Fixed, hand-written reference data for the fictional chain. All names are made up.</summary>
+internal static class ReferenceData
+{
+    public static readonly ZoneTemplate[] Zones =
+    [
+        new("NORTH", "North Texas"),
+        new("CENTRAL", "Central Texas"),
+        new("SOUTH", "South Texas"),
+    ];
+
+    public static readonly BranchTemplate[] Branches =
+    [
+        new("DAL", "Dallas Distribution Center", "NORTH", "Dallas", IsDistributionCenter: true, DemandFactor: 0, ReplenishmentDays: 0),
+        new("FTW", "Fort Worth Store", "NORTH", "Fort Worth", false, 1.30, 1),
+        new("DEN", "Denton Store", "NORTH", "Denton", false, 0.70, 1),
+        new("WFS", "Wichita Falls Store", "NORTH", "Wichita Falls", false, 0.60, 2),
+        new("AUS", "Austin Store", "CENTRAL", "Austin", false, 1.10, 2),
+        new("WAC", "Waco Store", "CENTRAL", "Waco", false, 0.80, 2),
+        new("SAT", "San Antonio Store", "CENTRAL", "San Antonio", false, 1.40, 3),
+        new("ABI", "Abilene Store", "CENTRAL", "Abilene", false, 0.60, 3),
+        new("HOU", "Houston Store", "SOUTH", "Houston", false, 1.60, 2),
+        new("CRP", "Corpus Christi Store", "SOUTH", "Corpus Christi", false, 0.80, 3),
+        new("LRD", "Laredo Store", "SOUTH", "Laredo", false, 1.20, 3),
+        new("MFE", "McAllen Store", "SOUTH", "McAllen", false, 0.90, 4),
+    ];
+
+    public static readonly LineTemplate[] Lines =
+    [
+        new("BRP", "Brake Pads", Velocity.Medium, Season.None, 0,
+            [("Air Disc Brake Pad Set", 145m), ("Hydraulic Brake Pad Set", 85m), ("Brake Pad Wear Sensor", 38m), ("Brake Pad Hardware Kit", 42m)],
+            ["Front Axle", "Rear Axle", "Steer Axle", "Drive Axle", "Trailer Axle", "17 in Rotor", "19.5 in Rotor", "22.5 in Rotor", "Low Metallic", "Ceramic", "Severe Duty"]),
+        new("BRS", "Brake Shoes", Velocity.Fast, Season.None, 0,
+            [("Brake Shoe Kit", 120m), ("Relined Brake Shoe Set", 68m), ("Brake Shoe Return Spring Kit", 24m), ("Anchor Pin and Bushing Kit", 32m)],
+            ["16.5 x 7 in", "16.5 x 8.625 in", "16.5 x 6 in", "16.5 x 5 in", "15 x 4 in", "15 x 6 in", "FMSI 4515", "FMSI 4707", "FMSI 4709", "Extended Service"]),
+        new("BRD", "Brake Drums", Velocity.Medium, Season.None, 0,
+            [("Brake Drum", 165m), ("Balanced Brake Drum", 210m), ("Lightweight Brake Drum", 260m), ("Cast Iron Brake Drum", 150m)],
+            ["16.5 x 7 in", "16.5 x 8.625 in", "16.5 x 5 in", "15 x 4 in", "Outboard Mount", "Inboard Mount", "10-Hole Hub Pilot", "8-Hole Stud Pilot"]),
+        new("BRR", "Brake Rotors", Velocity.Slow, Season.None, 0,
+            [("Brake Rotor", 230m), ("Vented Brake Rotor", 280m), ("Hub and Rotor Assembly", 420m)],
+            ["15 in", "15.375 in", "17 in", "17.5 in", "Front", "Rear", "Air Disc", "Hydraulic", "Drilled"]),
+        new("ABV", "Air Brake Valves", Velocity.Medium, Season.Winter, 0.15,
+            [("Relay Valve", 72m), ("Quick Release Valve", 28m), ("Pressure Protection Valve", 34m), ("Spring Brake Control Valve", 140m), ("Foot Brake Valve", 260m), ("Tractor Protection Valve", 120m), ("Single Check Valve", 18m)],
+            ["1/2 in NPT", "3/8 in NPT", "3/4 in NPT", "4 Port", "6 Port", "Remanufactured", "New"]),
+        new("SLA", "Slack Adjusters", Velocity.Medium, Season.None, 0,
+            [("Automatic Slack Adjuster", 95m), ("Manual Slack Adjuster", 48m), ("Slack Adjuster Clevis Kit", 22m)],
+            ["5.5 in Arm", "6 in Arm", "6.5 in Arm", "1.5 in 10-Spline", "1.5 in 28-Spline", "1.625 in 37-Spline", "Straight Arm", "Offset Arm"]),
+        new("BCH", "Brake Chambers", Velocity.Medium, Season.None, 0,
+            [("Spring Brake Chamber", 85m), ("Service Brake Chamber", 48m), ("Long Stroke Brake Chamber", 110m), ("Brake Chamber Diaphragm", 16m)],
+            ["Type 30/30", "Type 24/30", "Type 30/36", "Type 24", "Type 30", "2.5 in Stroke", "3 in Stroke", "Piggyback"]),
+        new("ADR", "Air Dryers", Velocity.Medium, Season.Winter, 0.25,
+            [("Air Dryer Cartridge", 48m), ("Air Dryer Assembly", 480m), ("Coalescing Air Dryer Cartridge", 62m), ("Purge Valve Kit", 45m), ("Air Dryer Heater", 55m)],
+            ["12V", "24V", "Spin-On", "Standard Flow", "High Flow", "Oil Coalescing", "Remanufactured"]),
+        new("OFL", "Oil Filters", Velocity.Fast, Season.None, 0,
+            [("Full-Flow Lube Filter", 16m), ("Bypass Lube Filter", 28m), ("Combination Lube Filter", 34m), ("Lube Filter Cartridge", 22m)],
+            ["1-12 Thread", "1-16 Thread", "M95 x 2.5", "Spin-On", "Cartridge", "Synthetic Media", "Cellulose Media", "Extended Life", "Short", "Tall"]),
+        new("FFL", "Fuel Filters", Velocity.Fast, Season.Winter, 0.15,
+            [("Fuel Filter", 18m), ("Fuel Water Separator", 42m), ("Fuel Filter Cartridge", 24m), ("Primary Fuel Filter", 28m), ("Secondary Fuel Filter", 21m)],
+            ["2 Micron", "10 Micron", "30 Micron", "Spin-On", "Cartridge", "With Sensor Port", "Clear Bowl", "Heated"]),
+        new("AFL", "Air Filters", Velocity.Fast, Season.Summer, 0.15,
+            [("Primary Air Filter", 78m), ("Secondary Air Filter", 46m), ("Radial Seal Air Filter", 95m), ("Axial Seal Air Filter", 88m)],
+            ["Round", "Panel", "Flame Retardant", "Nanofiber", "13 in OD", "15 in OD", "Extended Service", "Standard Efficiency"]),
+        new("HFL", "Hydraulic and Transmission Filters", Velocity.Medium, Season.None, 0,
+            [("Hydraulic Filter", 32m), ("Transmission Filter Kit", 68m), ("Power Steering Filter", 19m), ("Hydraulic Return Filter", 38m)],
+            ["10 Micron", "25 Micron", "Spin-On", "Cartridge", "High Pressure", "Low Pressure", "With Gasket"]),
+        new("DEF", "DEF System Parts", Velocity.Medium, Season.Winter, 0.30,
+            [("DEF Filter", 26m), ("DEF Pump Module", 880m), ("DEF Tank Sensor", 310m), ("DEF Dosing Valve", 420m), ("DEF Heater Assembly", 190m), ("DEF Line Kit", 85m)],
+            ["12V", "24V", "OE Replacement", "Remanufactured", "With Gasket", "Heated"]),
+        new("BAT", "Batteries", Velocity.Medium, Season.Winter, 0.40,
+            [("Heavy Duty Battery", 185m), ("AGM Battery", 310m), ("Deep Cycle Battery", 240m), ("Battery Terminal Kit", 14m), ("Battery Hold-Down Kit", 22m)],
+            ["Group 31", "Group 4D", "Group 8D", "Group 65", "950 CCA", "1000 CCA", "1150 CCA", "Stud Terminal", "Dual Terminal"]),
+        new("ALT", "Alternators", Velocity.Slow, Season.Summer, 0.15,
+            [("Alternator", 420m), ("Brushless Alternator", 640m), ("Alternator Pulley", 38m), ("Voltage Regulator", 65m)],
+            ["12V 160A", "12V 200A", "12V 270A", "24V 100A", "Pad Mount", "Hinge Mount", "Remanufactured", "New"]),
+        new("STR", "Starters", Velocity.Slow, Season.Winter, 0.25,
+            [("Starter Motor", 380m), ("Gear Reduction Starter", 460m), ("Starter Solenoid", 48m), ("Starter Relay", 18m)],
+            ["12V", "24V", "11 Tooth", "12 Tooth", "Remanufactured", "New", "Thermal Protected", "SAE 3 Flange"]),
+        new("LGT", "Lighting", Velocity.Fast, Season.Winter, 0.10,
+            [("LED Headlamp", 145m), ("LED Marker Light", 7m), ("LED Stop/Turn/Tail Light", 28m), ("LED Work Light", 55m), ("Clearance Light", 6m), ("Halogen Bulb", 5m)],
+            ["Amber", "Red", "Clear", "2 in Round", "4 in Round", "7 in Round", "Oval", "Grommet Mount", "Flange Mount", "12V"]),
+        new("WIR", "Wiring and Connectors", Velocity.Fast, Season.None, 0,
+            [("7-Way Trailer Cord", 38m), ("Pigtail Harness", 16m), ("Butt Connector Kit", 12m), ("Heat Shrink Terminal Kit", 19m), ("Circuit Breaker", 9m), ("Fuse Assortment", 11m), ("Battery Cable Assembly", 32m)],
+            ["12 ft", "15 ft", "20 ft", "Coiled", "Straight", "Heavy Duty", "4 AWG", "10 AWG", "12 AWG", "30A", "50A"]),
+        new("BLT", "Belts and Tensioners", Velocity.Medium, Season.Summer, 0.20,
+            [("Serpentine Belt", 42m), ("V-Belt", 18m), ("Belt Tensioner", 145m), ("Idler Pulley", 58m)],
+            ["8 Rib", "10 Rib", "12 Rib", "1880 mm", "2010 mm", "2240 mm", "Banded", "Smooth Pulley", "Grooved Pulley"]),
+        new("HOS", "Hoses and Clamps", Velocity.Fast, Season.Summer, 0.25,
+            [("Radiator Hose", 36m), ("Heater Hose", 14m), ("Silicone Turbo Hose", 68m), ("Air Brake Hose", 12m), ("Constant Tension Clamp", 4m), ("T-Bolt Clamp", 6m)],
+            ["1 in ID", "1.5 in ID", "2 in ID", "2.5 in ID", "3 in ID", "4 in ID", "Straight", "90 Degree Elbow", "45 Degree Elbow", "Hump"]),
+        new("RAD", "Radiators and Coolers", Velocity.Slow, Season.Summer, 0.45,
+            [("Radiator", 1150m), ("Charge Air Cooler", 980m), ("Radiator Cap", 16m), ("Transmission Oil Cooler", 260m), ("Radiator Mount Kit", 48m)],
+            ["2 Row", "3 Row", "Aluminum Core", "Copper-Brass Core", "With Frame", "Without Frame", "OE Replacement", "Heavy Duty"]),
+        new("WTP", "Water Pumps and Thermostats", Velocity.Medium, Season.Summer, 0.35,
+            [("Water Pump", 310m), ("Water Pump Gasket Kit", 18m), ("Thermostat", 32m), ("Thermostat Housing", 58m), ("Coolant Temperature Sensor", 36m)],
+            ["Belt Driven", "Gear Driven", "180 F", "190 F", "203 F", "Remanufactured", "New", "Heavy Duty"]),
+        new("FAN", "Fan Clutches and Blades", Velocity.Slow, Season.Summer, 0.45,
+            [("Fan Clutch", 520m), ("Viscous Fan Drive", 680m), ("Cooling Fan Blade", 240m), ("Fan Clutch Rebuild Kit", 110m)],
+            ["On/Off", "Two Speed", "Variable Speed", "28 in", "30 in", "32 in", "9 Blade", "11 Blade", "Air Actuated", "Electronic"]),
+        new("HVA", "HVAC Components", Velocity.Medium, Season.Summer, 0.50,
+            [("A/C Compressor", 540m), ("A/C Condenser", 310m), ("Receiver Drier", 42m), ("Heater Core", 160m), ("Blower Motor", 120m), ("Cabin Air Filter", 18m), ("Expansion Valve", 48m)],
+            ["12V", "24V", "R-134a", "R-1234yf", "OE Replacement", "Remanufactured", "Sleeper Unit", "Day Cab"]),
+        new("TRB", "Turbochargers", Velocity.Slow, Season.None, 0,
+            [("Turbocharger", 2300m), ("Turbo Actuator", 680m), ("Turbo Gasket Kit", 35m), ("Turbo Speed Sensor", 120m), ("Turbo Oil Feed Line", 75m)],
+            ["Remanufactured", "New", "Variable Geometry", "Wastegate", "Fixed Geometry", "11 L Engine", "13 L Engine", "15 L Engine"]),
+        new("INJ", "Fuel Injectors", Velocity.Slow, Season.None, 0,
+            [("Fuel Injector", 560m), ("Injector Seal Kit", 24m), ("Injector Sleeve", 38m), ("Injector Harness", 85m)],
+            ["Remanufactured", "New", "11 L Engine", "13 L Engine", "15 L Engine", "Common Rail", "Unit Injector", "Set of 6"]),
+        new("GSK", "Gaskets and Seals", Velocity.Medium, Season.None, 0,
+            [("Valve Cover Gasket", 48m), ("Oil Pan Gasket", 62m), ("Head Gasket Set", 240m), ("Exhaust Manifold Gasket", 14m), ("Front Crankshaft Seal", 38m), ("Rear Crankshaft Seal", 52m), ("O-Ring Assortment", 19m)],
+            ["11 L Engine", "13 L Engine", "15 L Engine", "Silicone", "Steel Core", "Multi-Layer Steel", "Rubber"]),
+        new("WBR", "Wheel Bearings", Velocity.Medium, Season.None, 0,
+            [("Tapered Roller Bearing", 34m), ("Bearing Cup", 16m), ("Bearing Set", 48m), ("Wheel Bearing Kit", 95m)],
+            ["Inner", "Outer", "Steer Axle", "Drive Axle", "Trailer Axle", "Set 401", "Set 402", "Set 413", "Set 414"]),
+        new("WSL", "Wheel Seals and Hub Caps", Velocity.Fast, Season.None, 0,
+            [("Wheel Seal", 28m), ("Unitized Wheel Seal", 46m), ("Hub Cap", 22m), ("Hub Cap Gasket", 4m), ("Wheel Lug Nut", 3m)],
+            ["Steer Axle", "Drive Axle", "Trailer Axle", "Oil Bath", "Grease", "Clear Window", "Vented", "33 mm", "1-1/8 in"]),
+        new("SHK", "Shock Absorbers", Velocity.Medium, Season.None, 0,
+            [("Shock Absorber", 68m), ("Cab Shock Absorber", 52m), ("Seat Shock", 38m), ("Steering Stabilizer", 85m)],
+            ["Front", "Rear", "Trailer", "Eye-Eye Mount", "Eye-Stud Mount", "Heavy Duty", "Gas Charged", "Hydraulic"]),
+        new("ASP", "Air Springs", Velocity.Medium, Season.None, 0,
+            [("Air Spring", 120m), ("Cab Air Spring", 85m), ("Air Spring with Piston", 165m), ("Height Control Valve", 72m), ("Air Spring Bracket", 38m)],
+            ["Rolling Lobe", "Convoluted", "Sleeve Type", "Steel Piston", "Composite Piston", "Drive Axle", "Trailer", "Cab"]),
+        new("LSP", "Leaf Springs and Hangers", Velocity.Slow, Season.None, 0,
+            [("Leaf Spring", 360m), ("Spring Hanger", 85m), ("Equalizer", 140m), ("U-Bolt Kit", 28m), ("Spring Pin and Bushing Kit", 24m)],
+            ["Front", "Rear", "Taper Leaf", "Multi Leaf", "3 Leaf", "5 Leaf", "3/4 in", "7/8 in"]),
+        new("KPK", "Kingpin Kits", Velocity.Slow, Season.None, 0,
+            [("King Pin Kit", 145m), ("King Pin Bushing Set", 48m), ("King Pin Thrust Bearing", 36m), ("Steering Knuckle Seal Kit", 28m)],
+            ["Straight Pin", "Tapered Pin", "Bronze Bushing", "Composite Bushing", "Reamable", "No-Ream", "12K Axle", "14.6K Axle", "20K Axle"]),
+        new("STE", "Steering Components", Velocity.Medium, Season.None, 0,
+            [("Tie Rod End", 62m), ("Drag Link", 145m), ("Cross Tube Assembly", 190m), ("Steering Gear", 980m), ("Pitman Arm", 110m), ("Power Steering Pump", 360m)],
+            ["Left Hand Thread", "Right Hand Thread", "Adjustable", "Fixed Length", "Remanufactured", "New", "Greaseable", "Sealed"]),
+        new("CLT", "Clutch Kits", Velocity.Slow, Season.None, 0,
+            [("Clutch Kit", 1650m), ("Clutch Brake", 24m), ("Release Bearing", 120m), ("Pilot Bearing", 18m)],
+            ["15.5 in", "14 in", "Self-Adjusting", "Manual Adjust", "7 Spring", "9 Spring", "Ceramic", "Organic", "1550 lb-ft", "1850 lb-ft"]),
+        new("DRV", "Driveline Parts", Velocity.Medium, Season.None, 0,
+            [("Universal Joint", 42m), ("Center Support Bearing", 68m), ("Driveshaft Yoke", 95m), ("Slip Yoke", 140m), ("Flange Yoke", 110m)],
+            ["1610 Series", "1710 Series", "1760 Series", "1810 Series", "Greaseable", "Sealed", "Half Round", "Full Round", "Wing Style"]),
+        new("EXH", "Exhaust and Aftertreatment", Velocity.Slow, Season.None, 0,
+            [("Diesel Particulate Filter", 2100m), ("DPF Gasket Kit", 28m), ("Exhaust Clamp", 12m), ("Muffler", 240m), ("Exhaust Flex Pipe", 85m), ("NOx Sensor", 360m), ("Exhaust Temperature Sensor", 68m)],
+            ["4 in", "5 in", "Band Clamp", "V-Band", "Stainless", "Aluminized", "Inlet", "Outlet", "Remanufactured"]),
+        new("MWB", "Mirrors and Wipers", Velocity.Fast, Season.Spring, 0.30,
+            [("Mirror Glass", 24m), ("Heated Mirror Assembly", 190m), ("Convex Mirror", 32m), ("Wiper Blade", 12m), ("Wiper Arm", 28m), ("Washer Pump", 22m)],
+            ["Left Hand", "Right Hand", "8 in", "7.5 x 14 in", "Heated", "Non-Heated", "22 in", "24 in", "26 in", "Winter Blade", "Beam Blade"]),
+        new("FWH", "Fifth Wheel and Coupling", Velocity.Fast, Season.None, 0,
+            [("Fifth Wheel Rebuild Kit", 340m), ("Fifth Wheel Lube Plate", 95m), ("Kingpin Lock Kit", 120m), ("Glad Hand", 9m), ("Glad Hand Seal", 2m), ("Air Line Coil", 38m)],
+            ["Service", "Emergency", "Red", "Blue", "Universal", "Polymer", "Aluminum", "12 ft", "15 ft"]),
+        new("FLD", "Fluids and Chemicals", Velocity.Fast, Season.Winter, 0.20,
+            [("Extended Life Coolant", 24m), ("Diesel Exhaust Fluid", 18m), ("Heavy Duty Engine Oil", 32m), ("Diesel Fuel Additive", 14m), ("Brake Cleaner", 6m), ("Chassis Grease", 9m)],
+            ["1 Gallon", "2.5 Gallon", "5 Gallon", "55 Gallon Drum", "Case of 12", "15W-40", "10W-30", "Anti-Gel", "Premixed 50/50"]),
+    ];
+}
