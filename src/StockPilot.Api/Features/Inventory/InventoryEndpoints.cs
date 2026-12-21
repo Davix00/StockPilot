@@ -1,15 +1,25 @@
 namespace StockPilot.Api.Features.Inventory;
 
 /// <summary>
-/// Stock per branch, movement history and transfers between branches.
-/// Phase 2: map this feature's endpoints here. Program.cs already calls this method,
-/// so adding endpoints never requires touching shared files.
+/// Stock per branch, the movement ledger, posting of receipts, sales and adjustments, and transfers between branches.
+/// Every stock change goes through dbo.Inventory_ApplyMovements (scripts 1001 and 1002), which writes the ledger,
+/// updates Stock and records stockout days in one transaction.
 /// </summary>
 public static class InventoryEndpoints
 {
     public static IEndpointRouteBuilder MapInventoryEndpoints(this IEndpointRouteBuilder app)
     {
-        _ = app.MapGroup("").WithTags("Inventory");
+        var group = app.MapGroup("").WithTags("Inventory");
+
+        GetBranchStock.Map(group);
+        GetProductMovements.Map(group);
+        PostMovements.Map(group);
+        RecordStockoutDays.Map(group);
+        CreateTransfer.Map(group);
+        GetTransferById.Map(group);
+        ShipTransfer.Map(group);
+        ReceiveTransfer.Map(group);
+
         return app;
     }
 }
