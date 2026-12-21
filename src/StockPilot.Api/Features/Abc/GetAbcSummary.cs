@@ -1,0 +1,107 @@
+using System.ComponentModel.DataAnnotations;
+using Dapper;
+using Microsoft.AspNetCore.Http.HttpResults;
+using StockPilot.Api.Infrastructure;
+
+namespace StockPilot.Api.Features.Abc;
+
+/// <param name="ProductShare">Share of the classified products, 0..1.</param>
+/// <param name="SalesShare">Share of the sales value, 0..1.</param>
+public sealed record AbcClassSummary(string AbcClass, int Products, decimal ProductShare, int SalesQty, decimal SalesValue, decimal SalesShare);
+
+/// <param name="BranchId">The branch summarized; null for the whole chain.</param>
+/// <param name="PeriodStart">Start of the classification period; null when nothing has been classified yet.</param>
+public sealed record AbcSummaryResponse(
+    int? BranchId,
+    string? BranchCode,
+    DateOnly? PeriodStart,
+    DateOnly? PeriodEnd,
+    DateTimeOffset? CalculatedAt,
+    int Products,
+    int SalesQty,
+    decimal SalesValue,
+    IReadOnlyList<AbcClassSummary> Classes);
+
+public static class GetAbcSummary
+{
+    private const string Sql = """
+        SELECT b.Code FROM dbo.Branch AS b WHERE b.BranchId = @BranchId;
+
+        SELECT MIN(a.PeriodStart) AS PeriodStart, MAX(a.PeriodEnd) AS PeriodEnd,
+               TODATETIMEOFFSET(MAX(a.CalculatedAt), 0) AS CalculatedAt
+        FROM dbo.AbcClassification AS a
+        WHERE @BranchId IS NULL OR a.BranchId = @BranchId
+        OPTION (RECOMPILE);
+
+        SELECT a.AbcClass, COUNT(*) AS Products, SUM(a.SalesQty) AS SalesQty, SUM(a.SalesValue) AS SalesValue
+        FROM dbo.AbcClassification AS a
+        WHERE @BranchId IS NULL OR a.BranchId = @BranchId
+        GROUP BY a.AbcClass
+        OPTION (RECOMPILE);
+        """;
+
+    public static void Map(IEndpointRouteBuilder app) =>
+        app.MapGet("/abc/summary", HandleAsync)
+           .WithName("GetAbcSummary")
+           .WithSummary("ABC summary")
+           .WithDescription(
+               "Products and sales per class (AAA, AA, A, B, C, NEW) with their share of the products and of the sales value, " +
+               "for one branch or, without `branchId`, for every branch of the chain.")
+           .ProducesValidationProblem()
+           .ProducesProblem(StatusCodes.Status404NotFound);
+
+    public static async Task<Results<Ok<AbcSummaryResponse>, ProblemHttpResult>> HandleAsync(
+        SqlConnectionFactory db,
+        CancellationToken cancellationToken,
+        [Range(1, int.MaxValue)] int? branchId = null)
+    {
+        await using var connection = await db.OpenAsync(cancellationToken);
+        await using var results = await connection.QueryMultipleAsync(
+            new CommandDefinition(Sql, new { BranchId = branchId }, cancellationToken: cancellationToken));
+
+        var branchCode = await results.ReadSingleOrDefaultAsync<string>();
+        if (branchId is not null && branchCode is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Branch not found",
+                detail: $"There is no branch with id {branchId}.");
+        }
+
+        var period = await results.ReadSingleAsync<PeriodRow>();
+        var rows = (await results.ReadAsync<ClassRow>()).ToDictionary(r => r.AbcClass, StringComparer.Ordinal);
+
+        var products = rows.Values.Sum(r => r.Products);
+        var salesQty = rows.Values.Sum(r => r.SalesQty);
+        var salesValue = rows.Values.Sum(r => r.SalesValue);
+
+        var classes = AbcClasses.All
+            .Select(abcClass => rows.GetValueOrDefault(abcClass) ?? new ClassRow(abcClass, 0, 0, 0m))
+            .Select(r => new AbcClassSummary(
+                r.AbcClass,
+                r.Products,
+                Share(r.Products, products),
+                r.SalesQty,
+                r.SalesValue,
+                Share(r.SalesValue, salesValue)))
+            .ToList();
+
+        return TypedResults.Ok(new AbcSummaryResponse(
+            branchId,
+            branchCode,
+            period.PeriodStart is { } start ? DateOnly.FromDateTime(start) : null,
+            period.PeriodEnd is { } end ? DateOnly.FromDateTime(end) : null,
+            period.CalculatedAt,
+            products,
+            salesQty,
+            salesValue,
+            classes));
+    }
+
+    private static decimal Share(decimal part, decimal total) => total == 0 ? 0 : Math.Round(part / total, 4);
+
+    // Dapper materializes date columns as DateTime; the response exposes DateOnly.
+    private sealed record PeriodRow(DateTime? PeriodStart, DateTime? PeriodEnd, DateTimeOffset? CalculatedAt);
+
+    private sealed record ClassRow(string AbcClass, int Products, int SalesQty, decimal SalesValue);
+}
