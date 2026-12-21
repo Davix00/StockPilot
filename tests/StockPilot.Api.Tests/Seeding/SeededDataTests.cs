@@ -107,9 +107,11 @@ public sealed class SeededDataTests(ApiFixture fixture)
     [Fact]
     public async Task Seeding_again_produces_identical_data()
     {
+        // Two fresh databases: the shared fixture database also holds the movements and stock other tests write.
+        await using var first = await TestDatabase.CreateSeededAsync(Ct);
         await using var second = await TestDatabase.CreateSeededAsync(Ct);
 
-        var expected = await ChecksumsAsync(fixture.ConnectionString);
+        var expected = await ChecksumsAsync(first.ConnectionString);
         var actual = await ChecksumsAsync(second.ConnectionString);
 
         Assert.Equal(expected, actual);
