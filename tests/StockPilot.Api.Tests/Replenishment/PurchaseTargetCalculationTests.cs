@@ -46,6 +46,31 @@ public sealed class PurchaseTargetCalculationTests(AnalyticsFixture fixture)
     }
 
     [Fact]
+    public async Task Days_of_a_stockout_still_open_are_recorded_and_left_out_before_demand_is_measured()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var branch = await s.AddBranchAsync();
+        var mx = await s.AddSupplierAsync("MX", 5);
+        var product = await s.AddProductAsync(await s.AddLineAsync(), mx);
+
+        // 2 a day until the last units sell on 2026-11-10; the shelf is empty from then on. No StockoutDay rows exist:
+        // nothing has brought the item back and nobody ran POST /stock/stockout-days.
+        await s.SellDailyAsync(branch, product, Scenario.WindowStart, new DateOnly(2026, 11, 10), 2);
+        await s.SetOnHandAsync(branch, product, 0);
+
+        await s.RecalculateTargetsAsync(branch);
+        var target = await s.ExplainAsync(branch, product);
+
+        // The recalculation records 2026-11-11..2026-11-30 (20 days) first: 140 units over 70 counted days = 2/day,
+        // not 140 / 90 = 1.5556.
+        Assert.Equal((20, 70, 140, 2m), (target.Demand.StockoutDays, target.Demand.CountedDays, target.Demand.DemandQty, target.Demand.AvgDailyDemand));
+        Assert.Equal((new DateOnly(2026, 11, 11), Scenario.AsOf), (target.Demand.StockoutDates[0], target.Demand.StockoutDates[^1]));
+        // 10 counted days in November are fewer than the 14 the trend needs: factor 1. Flat demand: no safety stock.
+        // Target 2 x (5 + 7) = 24; reorder point 2 x 5 = 10; suggested 24 - 0 on hand = 24.
+        Assert.Equal((1m, 0, 10, 24, 24), (target.Demand.Trend.Factor, target.SafetyStock.SafetyStockQty, target.ReorderPointQty, target.TargetQty, target.SuggestedQty));
+    }
+
+    [Fact]
     public async Task A_spike_is_capped_at_the_95th_percentile_of_the_days_with_sales()
     {
         var s = await Scenario.CreateAsync(fixture);
@@ -177,11 +202,12 @@ public sealed class PurchaseTargetCalculationTests(AnalyticsFixture fixture)
         var bestSeller = await s.AddProductAsync(crowdedLine, mx, unitCost: 100m);
         await s.SellDailyAsync(branch, bestSeller, Scenario.WindowStart, Scenario.AsOf, 1);
 
-        // Same lumpy demand for both: 4 every other day, 0 in between = 180 units, 2/day.
+        // Same lumpy demand for both: 4 every other day, 0 in between = 180 units, 2/day. The last sale is on
+        // 2026-11-29; the shelf is not empty after it (an empty one would make 2026-11-30 a stockout day).
         foreach (var product in new[] { leader, follower })
         {
             await s.SellDailyAsync(branch, product, Scenario.WindowStart, Scenario.AsOf, 4, everyDays: 2);
-            await s.SetOnHandAsync(branch, product, 0);
+            await s.SetOnHandAsync(branch, product, 6);
         }
 
         await s.ClassifyZoneAsync();
@@ -214,7 +240,8 @@ public sealed class PurchaseTargetCalculationTests(AnalyticsFixture fixture)
         // 10 single units in November, nothing before: far too few units to read a trend from.
         await s.SellDailyAsync(branch, thin, Scenario.RecentStart, new DateOnly(2026, 11, 19), 1, everyDays: 2);
         await s.SetOnHandAsync(branch, growing, 0);
-        await s.SetOnHandAsync(branch, thin, 0);
+        // A slow seller still on the shelf: at zero since its last sale, 2026-11-20..2026-11-30 would be stockout days.
+        await s.SetOnHandAsync(branch, thin, 5);
 
         await s.RecalculateTargetsAsync(branch);
         var up = await s.ExplainAsync(branch, growing);

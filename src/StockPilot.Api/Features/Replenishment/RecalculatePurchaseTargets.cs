@@ -55,7 +55,8 @@ public static class RecalculatePurchaseTargets
            .WithSummary("Recalculate purchase targets")
            .WithDescription(
                "Recalculates the purchase target of every active product in one branch (`branchId`) or in every branch, " +
-               "as of `asOf` (default: today, UTC). Demand is averaged over the last `demandDays` days excluding stockout days, " +
+               "as of `asOf` (default: today, UTC). It first records the stockout days of items still at zero stock, as " +
+               "POST /stock/stockout-days does. Demand is averaged over the last `demandDays` days excluding stockout days, " +
                "with spikes capped at the 95th percentile of the days with sales and a bounded trend factor. " +
                "Target = forecast x (supplier lead time + `reviewPeriodDays`) + safety stock by ABC class; " +
                "suggested = max(0, target - on hand - open transfers in - open purchase orders). " +
