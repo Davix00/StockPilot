@@ -24,7 +24,8 @@ public static class GetBranchStock
     public const int MaxSearchLength = 100;
 
     // Stock's primary key starts with BranchId, so a branch's rows are one range seek.
-    // OPTION (RECOMPILE) lets SQL Server drop the filters that do not apply (see GetProducts).
+    // OPTION (RECOMPILE) lets SQL Server drop the filters that do not apply, and the search ignores case under
+    // any database collation (see GetProducts).
     private const string Sql = """
         SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Branch WHERE BranchId = @BranchId) THEN 1 ELSE 0 END AS bit);
 
@@ -33,7 +34,9 @@ public static class GetBranchStock
         JOIN dbo.Product AS p ON p.ProductId = s.ProductId
         WHERE s.BranchId = @BranchId
           AND (@BelowQty IS NULL OR s.OnHand < @BelowQty)
-          AND (@SkuPattern IS NULL OR p.Sku LIKE @SkuPattern OR p.Name LIKE @NamePattern)
+          AND (@SkuPattern IS NULL
+               OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
+               OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
         OPTION (RECOMPILE);
 
         SELECT s.ProductId, p.Sku, p.Name, p.LineId, l.Name AS LineName,
@@ -44,7 +47,9 @@ public static class GetBranchStock
         JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
         WHERE s.BranchId = @BranchId
           AND (@BelowQty IS NULL OR s.OnHand < @BelowQty)
-          AND (@SkuPattern IS NULL OR p.Sku LIKE @SkuPattern OR p.Name LIKE @NamePattern)
+          AND (@SkuPattern IS NULL
+               OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
+               OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
         ORDER BY p.Sku
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
         OPTION (RECOMPILE);

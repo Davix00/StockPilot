@@ -24,11 +24,15 @@ public static class GetProducts
 
     // Catch-all filters ("@x IS NULL OR ...") get a fresh plan per execution with OPTION (RECOMPILE),
     // so SQL Server can drop the predicates that do not apply instead of reusing a one-size-fits-all plan.
+    // The search names its collation so it ignores case whatever the database's collation is. The name
+    // substring has to scan anyway, so the explicit collation costs nothing.
     private const string Sql = """
         SELECT COUNT(*)
         FROM dbo.Product AS p
         WHERE (@LineId IS NULL OR p.LineId = @LineId)
-          AND (@SkuPattern IS NULL OR p.Sku LIKE @SkuPattern OR p.Name LIKE @NamePattern)
+          AND (@SkuPattern IS NULL
+               OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
+               OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
         OPTION (RECOMPILE);
 
         SELECT p.ProductId AS Id, p.Sku, p.Name, p.LineId, l.Name AS LineName,
@@ -37,7 +41,9 @@ public static class GetProducts
         JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
         JOIN dbo.Supplier AS s ON s.SupplierId = p.SupplierId
         WHERE (@LineId IS NULL OR p.LineId = @LineId)
-          AND (@SkuPattern IS NULL OR p.Sku LIKE @SkuPattern OR p.Name LIKE @NamePattern)
+          AND (@SkuPattern IS NULL
+               OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
+               OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
         ORDER BY p.Sku
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
         OPTION (RECOMPILE);
