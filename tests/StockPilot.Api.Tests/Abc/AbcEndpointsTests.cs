@@ -26,10 +26,29 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
         Assert.Null(run.ZoneId);
         Assert.Equal(branches * activeProducts, run.BranchRows);
         Assert.Equal(zones * activeProducts, run.ZoneRows);
+        // The chain level: every store ranked as one, a row per active product.
+        Assert.Equal(activeProducts, run.ChainRows);
         Assert.Equal(run.BranchRows, run.Classes.Sum(c => c.Products));
         Assert.All(run.Classes.Where(c => c.AbcClass is "AAA" or "AA" or "A" or "B" or "C"), c => Assert.True(c.Products > 0, c.AbcClass));
         // The small profile launches products during its four months of history.
         Assert.True(run.Classes.Single(c => c.AbcClass == "NEW").Products > 0);
+    }
+
+    [Fact]
+    public async Task Recalculate_for_one_zone_leaves_the_chain_level_as_it_was()
+    {
+        var chain = await (await _client.PostAsync("/abc/recalculate?asOf=2026-11-30", content: null, Ct)).ShouldBeOkAsync<AbcRunResponse>();
+        await using var connection = await fixture.OpenConnectionAsync();
+        var zoneId = await connection.ExecuteScalarAsync<int>(new CommandDefinition("SELECT MIN(ZoneId) FROM dbo.Zone;", cancellationToken: Ct));
+
+        var zone = await (await _client.PostAsync($"/abc/recalculate?asOf=2026-11-30&zoneId={zoneId}", content: null, Ct)).ShouldBeOkAsync<AbcRunResponse>();
+
+        // A zone run has not read the other zones' stores, so it cannot rank the chain: it writes no chain rows and the
+        // ones of the whole-chain run stay.
+        Assert.Equal((zoneId, 0), (zone.ZoneId ?? 0, zone.ChainRows));
+        var chainRuns = (await connection.QueryAsync<int>(new CommandDefinition(
+            "SELECT DISTINCT AbcRunId FROM dbo.AbcChainClassification;", cancellationToken: Ct))).ToList();
+        Assert.Equal([chain.RunId], chainRuns);
     }
 
     [Fact]

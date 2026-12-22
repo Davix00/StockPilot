@@ -11,6 +11,12 @@ public sealed record AbcThresholds(decimal Aaa, decimal Aa, decimal A, decimal B
 
 public sealed record AbcRunClassCount(string AbcClass, int Products, decimal SalesValue);
 
+/// <param name="ZoneId">The zone recalculated; null for the whole chain.</param>
+/// <param name="BranchRows">Branch-level classes written (active products x branches of the scope).</param>
+/// <param name="ZoneRows">Zone-level classes written: each zone's stores ranked as one store.</param>
+/// <param name="ChainRows">Chain-level classes written: every store ranked as one, the class the distribution center's
+/// purchase targets use. Only whole-chain runs write them; 0 when <paramref name="ZoneId"/> is set.</param>
+/// <param name="Classes">Branch-level class counts.</param>
 public sealed record AbcRunResponse(
     int RunId,
     DateOnly AsOf,
@@ -21,6 +27,7 @@ public sealed record AbcRunResponse(
     int? ZoneId,
     int BranchRows,
     int ZoneRows,
+    int ChainRows,
     DateTimeOffset StartedAt,
     int DurationMs,
     IReadOnlyList<AbcRunClassCount> Classes);
@@ -38,11 +45,12 @@ public static class RecalculateAbc
            .WithName("RecalculateAbc")
            .WithSummary("Recalculate the ABC classification")
            .WithDescription(
-               "Classifies every active product per branch and per zone over the `periodDays` days ending on `asOf` " +
+               "Classifies every active product per branch, per zone and for the whole chain over the `periodDays` days ending on `asOf` " +
                "(default: today, UTC). Products are ranked by sales value (units x unit cost) against the other products " +
                "of the same line: AAA, AA, A, B, C by the cumulative share of the line held by the products ranked above " +
                "(thresholds 50%, 70%, 80%, 95%); NEW when created less than 90 days before `asOf`. " +
-               "`zoneId` limits the run to one zone. The run replaces the stored classification of its scope.")
+               "The chain level ranks the sum of every store and sets the service level of the distribution center's purchase targets. " +
+               "`zoneId` limits the run to one zone and leaves the chain level as it was. The run replaces the stored classification of its scope.")
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -90,6 +98,7 @@ public static class RecalculateAbc
             run.ZoneId,
             run.BranchRows,
             run.ZoneRows,
+            run.ChainRows,
             run.StartedAt,
             run.DurationMs ?? 0,
             classes));
@@ -109,6 +118,7 @@ public static class RecalculateAbc
         int? ZoneId,
         int BranchRows,
         int ZoneRows,
+        int ChainRows,
         DateTimeOffset StartedAt,
         int? DurationMs);
 }
