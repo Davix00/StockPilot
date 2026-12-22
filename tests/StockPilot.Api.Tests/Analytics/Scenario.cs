@@ -109,6 +109,15 @@ internal sealed class Scenario
             """,
             new { BranchId = branchId, ProductId = productId, Qty = qty, From = Day(from), To = Day(to), EveryDays = everyDays });
 
+    /// <summary>A transfer out of <paramref name="branchId"/> on <paramref name="day"/>, as the ledger sees it (no transfer document).</summary>
+    public Task ShipAsync(int branchId, int productId, DateOnly day, int qty) =>
+        ExecuteAsync(
+            """
+            INSERT dbo.InventoryMovement (BranchId, ProductId, MovementTypeId, Qty, OccurredAt)
+            VALUES (@BranchId, @ProductId, 3, -@Qty, DATEADD(hour, 12, CAST(@Day AS datetime2(0))));
+            """,
+            new { BranchId = branchId, ProductId = productId, Qty = qty, Day = Day(day) });
+
     public Task AddStockoutDaysAsync(int branchId, int productId, DateOnly from, DateOnly to) =>
         ExecuteAsync(
             """
@@ -163,6 +172,21 @@ internal sealed class Scenario
             new { BranchId = branchId, SupplierId = supplierId, ProductId = productId, OrderedQty = orderedQty, ReceivedQty = receivedQty, StatusId = statusId });
 
     public Task ExecuteAsync(string sql, object? parameters = null) => ExecuteAsync(_fixture, sql, parameters);
+
+    public Task<T> ScalarAsync<T>(string sql, object? parameters = null) => ScalarAsync<T>(_fixture, sql, parameters ?? new { });
+
+    /// <summary>The seeded distribution center: the database allows only one.</summary>
+    public Task<int> DistributionCenterIdAsync() => ScalarAsync<int>("SELECT BranchId FROM dbo.Branch WHERE IsDistributionCenter = 1;");
+
+    /// <summary>Every store of the database, the seeded ones and those of every scenario so far.</summary>
+    public Task<int> StoreCountAsync() => ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Branch WHERE IsDistributionCenter = 0;");
+
+    /// <summary>A whole-chain run: the only kind that writes the chain-level classes.</summary>
+    public async Task<AbcRunResponse> ClassifyChainAsync()
+    {
+        var response = await Client.PostAsync($"/abc/recalculate?asOf={AsOf:yyyy-MM-dd}", content: null, Ct);
+        return await response.ShouldBeOkAsync<AbcRunResponse>();
+    }
 
     public async Task<AbcRunResponse> ClassifyZoneAsync()
     {

@@ -6,7 +6,6 @@ using StockPilot.Api.Features.PurchaseOrders;
 using StockPilot.Api.Features.Replenishment;
 using StockPilot.Api.Infrastructure;
 using StockPilot.Api.Tests.Infrastructure;
-using StockPilot.Api.Tests.Inventory;
 using StockPilot.Api.Tests.PurchaseOrders;
 
 namespace StockPilot.Api.Tests.EndToEnd;
@@ -15,60 +14,78 @@ namespace StockPilot.Api.Tests.EndToEnd;
 public sealed class PurchasingChainFixture : SeededApiFixture;
 
 /// <summary>
-/// The purchasing chain end to end, through the API only, on the small seeded dataset: transfers create the
-/// distribution center's demand, then ABC, purchase targets, a suggested purchase order for the DC, its approval and
-/// a partial receipt, and a recalculation that sees the goods received and the goods still on order.
+/// The purchasing chain end to end, through the API only, on the small seeded dataset as it comes from the seeder:
+/// ABC, purchase targets (the distribution center's from the demand of the stores it supplies), the suggested purchase
+/// orders for the DC, an approval and a partial receipt, and a recalculation that sees the goods received and the goods
+/// still on order.
 /// </summary>
 public sealed class PurchasingChainTests(PurchasingChainFixture fixture) : IClassFixture<PurchasingChainFixture>
 {
-    private const int LeftAtTheDc = 2;
+    private static readonly DateOnly AsOf = new(2026, 11, 30);
 
     private readonly HttpClient _http = fixture.CreateClient();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Stock_pulled_from_the_DC_is_classified_targeted_ordered_received_and_netted_out()
+    public async Task The_distribution_center_buys_for_its_stores_and_nets_out_what_it_ordered_and_received()
     {
-        // 0. The seeded history has no transfers, so the distribution center has no demand and nothing to buy: what it
-        //    ships to the stores is its demand. A store pulls almost all the DC's stock of three products today.
-        var (dcId, storeId) = await DcAndStoreAsync();
-        var pulled = await ProductsWithMostDcStockAsync(dcId, count: 3);
-        var transfer = await _http.CreateTransferOkAsync(dcId, storeId,
-            pulled.Select(p => new MovementLine(p.ProductId, p.OnHand - LeftAtTheDc)).ToArray());
-        var shipped = await (await _http.TransitionAsync(transfer.Id, "ship", transfer.ETag)).ShouldBeOkAsync<TransferDetails>();
-        await (await _http.TransitionAsync(transfer.Id, "receive", shipped.ETag)).ShouldBeOkAsync<TransferDetails>();
-        var asOf = DateOnly.FromDateTime(shipped.ShippedAt!.Value.UtcDateTime);
+        var (dcId, storeIds) = await BranchesAsync();
 
-        // 1. ABC: the DC's sales are what it shipped, so the pulled products are the only DC products with sales.
-        await PostOkAsync<AbcRunResponse>($"/abc/recalculate?asOf={asOf:yyyy-MM-dd}");
-        var dcClasses = (await GetOkAsync<PagedResponse<AbcClassificationItem>>($"/abc?level=branch&branchId={dcId}&pageSize=100")).Items;
-        foreach (var product in pulled)
-        {
-            var item = Assert.Single(dcClasses, c => c.ProductId == product.ProductId);
-            Assert.Equal(product.OnHand - LeftAtTheDc, item.SalesQty);
-        }
+        // 1. ABC for the whole chain, including the chain level the DC's service levels come from.
+        var abc = await PostOkAsync<AbcRunResponse>($"/abc/recalculate?asOf={AsOf:yyyy-MM-dd}");
+        Assert.Equal(await ActiveProductsAsync(), abc.ChainRows);
 
-        Assert.Contains(dcClasses, c => c.AbcClass == "AAA" && pulled.Any(p => p.ProductId == c.ProductId));
-        Assert.All(dcClasses.Where(c => pulled.All(p => p.ProductId != c.ProductId)), c => Assert.Equal(0, c.SalesQty));
+        // 2. Purchase targets. The seeded history has no transfers, yet the DC has something to buy: its demand is
+        //    the sum of the stores' forecasts, measured in the same run, and its stock does not cover all of it.
+        await PostOkAsync<PurchaseTargetRunResponse>($"/purchase-targets/recalculate?asOf={AsOf:yyyy-MM-dd}");
+        var dcSuggested = await GetOkAsync<PagedResponse<PurchaseTargetListItem>>($"/purchase-targets?branchId={dcId}&onlySuggested=true&pageSize=100");
+        Assert.InRange(dcSuggested.TotalCount, 1, dcSuggested.Items.Count);
 
-        // 2. Purchase targets: the DC needs to buy back the pulled products, and nothing else.
-        await PostOkAsync<PurchaseTargetRunResponse>($"/purchase-targets/recalculate?asOf={asOf:yyyy-MM-dd}");
+        var checkedProducts = dcSuggested.Items.Take(3).ToList();
         var before = new Dictionary<int, PurchaseTargetExplanation>();
-        foreach (var product in pulled)
+        foreach (var item in checkedProducts)
         {
-            var target = await GetOkAsync<PurchaseTargetExplanation>($"/purchase-targets/{dcId}/{product.ProductId}");
-            Assert.Equal(product.OnHand - LeftAtTheDc, target.Demand.DemandQty);
-            Assert.Equal(new InventoryPositionExplanation(LeftAtTheDc, 0, 0, LeftAtTheDc), target.Position);
-            Assert.True(target.SuggestedQty > 1, $"Product {product.ProductId} should need more than one unit: {target.SuggestedQty}.");
-            Assert.Equal(target.TargetQty - LeftAtTheDc, target.SuggestedQty);
-            before[product.ProductId] = target;
+            var target = await GetOkAsync<PurchaseTargetExplanation>($"/purchase-targets/{dcId}/{item.ProductId}");
+            var echelon = Assert.IsType<EchelonExplanation>(target.Echelon);
+            Assert.Equal(storeIds.Count, echelon.Stores);
+
+            // Every store's figures are the store's own target from the same run; stores without demand are not listed.
+            var forecast = 0m;
+            var variance = 0d;
+            foreach (var storeId in storeIds)
+            {
+                var atStore = await GetOkAsync<PurchaseTargetExplanation>($"/purchase-targets/{storeId}/{item.ProductId}");
+                Assert.Equal(target.RunId, atStore.RunId);
+                forecast += atStore.Demand.ForecastDailyDemand;
+                variance += Math.Pow((double)atStore.Demand.DemandStdDev, 2);
+
+                var contribution = echelon.StoreDemand.SingleOrDefault(d => d.BranchId == storeId);
+                if (atStore.Demand.ForecastDailyDemand > 0 || atStore.Demand.DemandStdDev > 0)
+                {
+                    Assert.NotNull(contribution);
+                    Assert.Equal(
+                        (atStore.Demand.StockoutDays, atStore.Demand.CountedDays, atStore.Demand.ForecastDailyDemand, atStore.Demand.DemandStdDev),
+                        (contribution.StockoutDays, contribution.CountedDays, contribution.ForecastDailyDemand, contribution.DemandStdDev));
+                }
+                else
+                {
+                    Assert.Null(contribution);
+                }
+            }
+
+            Assert.Equal(forecast, target.Demand.ForecastDailyDemand);
+            Assert.InRange(Math.Abs((decimal)Math.Sqrt(variance) - target.Demand.DemandStdDev), 0m, 0.0001m);
+            Assert.Equal(await ChainClassAsync(item.ProductId), target.SafetyStock.AbcClass);
+            // The DC's position is its own stock: nothing is on its way to it yet.
+            Assert.Equal(new InventoryPositionExplanation(item.OnHandQty, 0, 0, item.OnHandQty), target.Position);
+            Assert.Equal(target.TargetQty - item.OnHandQty, target.SuggestedQty);
+            before[item.ProductId] = target;
         }
 
-        // 3. Suggest for the distribution center (the default branch): one draft per supplier, a line per product.
+        // 3. Suggest for the distribution center (the default branch): one draft per supplier, one line per suggestion.
         var suggestion = await PostOkAsync<SuggestPurchaseOrdersResponse>("/purchase-orders/suggest");
-        Assert.Equal(dcId, suggestion.BranchId);
-        Assert.Equal(pulled.Count, suggestion.LinesAdded);
+        Assert.Equal((dcId, dcSuggested.TotalCount), (suggestion.BranchId, suggestion.LinesAdded));
         var drafts = new List<VersionedPurchaseOrder>();
         foreach (var draft in suggestion.Orders)
         {
@@ -76,66 +93,72 @@ public sealed class PurchasingChainTests(PurchasingChainFixture fixture) : IClas
         }
 
         var orderedQty = drafts.SelectMany(d => d.Order.Lines).ToDictionary(l => l.ProductId, l => l.OrderedQty);
-        Assert.Equal(before.ToDictionary(t => t.Key, t => t.Value.SuggestedQty), orderedQty);
+        Assert.Equal(dcSuggested.Items.ToDictionary(i => i.ProductId, i => i.SuggestedQty), orderedQty);
 
         // 4. The buyer approves the order of the first product, and part of it arrives.
-        var productId = pulled[0].ProductId;
+        var productId = checkedProducts[0].ProductId;
+        var onHandBefore = checkedProducts[0].OnHandQty;
         var order = drafts.Single(d => d.Order.Lines.Any(l => l.ProductId == productId));
         order = await SendOrderAsync($"/purchase-orders/{order.Order.Id}/approve", order.ETag);
         Assert.Equal(PurchaseOrderStatus.Approved, order.Order.Status);
+        Assert.True(orderedQty[productId] > 1, "Half of a single unit is not a partial receipt.");
         var received = orderedQty[productId] / 2;
+        var receivedOn = DateOnly.FromDateTime(DateTime.UtcNow);
         order = await SendOrderAsync($"/purchase-orders/{order.Order.Id}/receive", order.ETag,
             new { lines = new[] { new { productId, qty = received } } });
         Assert.Equal(PurchaseOrderStatus.PartiallyReceived, order.Order.Status);
 
-        // 5. Stock and ledger: the receipt follows the transfer out, and the running balance is the stock.
+        // 5. Stock and ledger: the receipt is the DC's only movement today, and its running balance is the stock.
         var stock = (await GetOkAsync<PagedResponse<BranchStockItem>>($"/branches/{dcId}/stock?search={Uri.EscapeDataString(before[productId].Sku)}")).Items;
-        Assert.Equal(LeftAtTheDc + received, Assert.Single(stock, s => s.ProductId == productId).OnHand);
+        Assert.Equal(onHandBefore + received, Assert.Single(stock, s => s.ProductId == productId).OnHand);
 
-        var ledger = (await GetOkAsync<PagedResponse<ProductMovementItem>>($"/products/{productId}/movements?branchId={dcId}&from={asOf:yyyy-MM-dd}")).Items;
-        Assert.Equal(2, ledger.Count);
-        Assert.Equal((MovementType.TransferOut, -(pulled[0].OnHand - LeftAtTheDc), LeftAtTheDc), (ledger[0].Type, ledger[0].Qty, ledger[0].Balance));
-        Assert.Equal((MovementType.Receipt, received, LeftAtTheDc + received, $"PO-{order.Order.Id}", (int?)order.Order.Id),
-            (ledger[1].Type, ledger[1].Qty, ledger[1].Balance, ledger[1].Reference, ledger[1].PurchaseOrderId));
+        var ledger = (await GetOkAsync<PagedResponse<ProductMovementItem>>($"/products/{productId}/movements?branchId={dcId}&from={receivedOn:yyyy-MM-dd}")).Items;
+        var receipt = Assert.Single(ledger);
+        Assert.Equal((MovementType.Receipt, received, onHandBefore + received, $"PO-{order.Order.Id}", (int?)order.Order.Id),
+            (receipt.Type, receipt.Qty, receipt.Balance, receipt.Reference, receipt.PurchaseOrderId));
         Assert.Equal(0, await StockMinusLedgerAsync(dcId, productId));
 
-        // 6. Recalculated: the demand and the target are the same, but the units received and the units still on
-        //    order (approved or draft) cover them, so the DC is not told to buy the same goods again.
-        await PostOkAsync<PurchaseTargetRunResponse>($"/purchase-targets/recalculate?asOf={asOf:yyyy-MM-dd}");
-        foreach (var product in pulled)
+        // 6. Recalculated: the stores' demand and so the DC's targets are the same, but the units received and the units
+        //    still on order (approved or draft) cover them, so the DC is not told to buy the same goods again.
+        await PostOkAsync<PurchaseTargetRunResponse>($"/purchase-targets/recalculate?asOf={AsOf:yyyy-MM-dd}");
+        foreach (var item in checkedProducts)
         {
-            var after = await GetOkAsync<PurchaseTargetExplanation>($"/purchase-targets/{dcId}/{product.ProductId}");
-            var receivedHere = product.ProductId == productId ? received : 0;
-            Assert.Equal(before[product.ProductId].TargetQty, after.TargetQty);
+            var after = await GetOkAsync<PurchaseTargetExplanation>($"/purchase-targets/{dcId}/{item.ProductId}");
+            var receivedHere = item.ProductId == productId ? received : 0;
+            Assert.Equal((before[item.ProductId].Demand.ForecastDailyDemand, before[item.ProductId].TargetQty), (after.Demand.ForecastDailyDemand, after.TargetQty));
             Assert.Equal(
-                new InventoryPositionExplanation(LeftAtTheDc + receivedHere, 0, orderedQty[product.ProductId] - receivedHere, LeftAtTheDc + orderedQty[product.ProductId]),
+                new InventoryPositionExplanation(item.OnHandQty + receivedHere, 0, orderedQty[item.ProductId] - receivedHere, item.OnHandQty + orderedQty[item.ProductId]),
                 after.Position);
             Assert.Equal(0, after.SuggestedQty);
-            Assert.True(after.SuggestedQty < before[product.ProductId].SuggestedQty);
+            Assert.True(after.SuggestedQty < before[item.ProductId].SuggestedQty);
         }
+
+        var stillSuggested = await GetOkAsync<PagedResponse<PurchaseTargetListItem>>($"/purchase-targets?branchId={dcId}&onlySuggested=true");
+        Assert.Equal(0, stillSuggested.TotalCount);
     }
 
-    private async Task<(int DcId, int StoreId)> DcAndStoreAsync()
+    private async Task<(int DcId, List<int> StoreIds)> BranchesAsync()
     {
         await using var connection = await fixture.OpenConnectionAsync();
         var branches = (await connection.QueryAsync<(int Id, bool IsDc)>(new CommandDefinition(
             "SELECT BranchId, IsDistributionCenter FROM dbo.Branch ORDER BY BranchId;", cancellationToken: Ct))).AsList();
-        return (branches.Single(b => b.IsDc).Id, branches.First(b => !b.IsDc).Id);
+        return (branches.Single(b => b.IsDc).Id, branches.Where(b => !b.IsDc).Select(b => b.Id).ToList());
     }
 
-    private async Task<List<(int ProductId, int OnHand)>> ProductsWithMostDcStockAsync(int dcId, int count)
+    private async Task<int> ActiveProductsAsync()
     {
         await using var connection = await fixture.OpenConnectionAsync();
-        return (await connection.QueryAsync<(int, int)>(new CommandDefinition(
-            """
-            SELECT TOP (@Count) s.ProductId, s.OnHand
-            FROM dbo.Stock AS s
-            JOIN dbo.Product AS p ON p.ProductId = s.ProductId
-            WHERE s.BranchId = @DcId AND p.IsActive = 1
-            ORDER BY s.OnHand DESC, s.ProductId;
-            """,
-            new { Count = count, DcId = dcId },
-            cancellationToken: Ct))).AsList();
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM dbo.Product WHERE IsActive = 1;", cancellationToken: Ct));
+    }
+
+    private async Task<string?> ChainClassAsync(int productId)
+    {
+        await using var connection = await fixture.OpenConnectionAsync();
+        return await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT AbcClass FROM dbo.AbcChainClassification WHERE ProductId = @ProductId;",
+            new { ProductId = productId },
+            cancellationToken: Ct));
     }
 
     private async Task<int> StockMinusLedgerAsync(int branchId, int productId)

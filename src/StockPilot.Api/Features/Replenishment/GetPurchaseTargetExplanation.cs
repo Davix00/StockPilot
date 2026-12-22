@@ -56,7 +56,7 @@ public sealed record LeadTimeExplanation(
     int ReviewPeriodDays,
     int CoverageDays);
 
-/// <param name="AbcClass">The product's ABC class at the branch; null when it had none.</param>
+/// <param name="AbcClass">The product's ABC class at the branch (at the distribution center: its chain-level class); null when it had none.</param>
 /// <param name="ClassApplied">The class whose service level was used.</param>
 /// <param name="SafetyFactor">z, the standard normal quantile of the service level.</param>
 public sealed record SafetyStockExplanation(
@@ -68,6 +68,41 @@ public sealed record SafetyStockExplanation(
     int SafetyStockQty);
 
 public sealed record InventoryPositionExplanation(int OnHandQty, int InTransitQty, int OnOrderQty, int TotalQty);
+
+/// <summary>One store's demand behind a distribution center target, as measured at the store by the same run.</summary>
+/// <param name="StockoutDays">Stockout days left out at the store.</param>
+/// <param name="CountedDays">Days counted at the store (window - pre-launch - stockout days).</param>
+/// <param name="DemandQty">Units counted at the store after its spike cap.</param>
+/// <param name="ForecastDailyDemand">The store's average x its bounded trend factor.</param>
+/// <param name="DemandStdDev">Sample standard deviation of the store's counted daily demand.</param>
+/// <param name="Share">The store's part of the distribution center's forecast.</param>
+public sealed record StoreDemandExplanation(
+    int BranchId,
+    string BranchCode,
+    string BranchName,
+    int StockoutDays,
+    int CountedDays,
+    int DemandQty,
+    decimal AvgDailyDemand,
+    decimal TrendFactor,
+    decimal ForecastDailyDemand,
+    decimal DemandStdDev,
+    decimal Share);
+
+/// <summary>
+/// Echelon demand: the distribution center sells nothing, so its demand is that of the stores it supplies.
+/// </summary>
+/// <param name="Stores">Stores the distribution center supplies.</param>
+/// <param name="StoreDemand">The stores with demand for the product, biggest forecast first.</param>
+/// <param name="ForecastDailyDemand">Sum of the stores' forecasts.</param>
+/// <param name="PooledStdDev">sqrt(sum of the stores' variances): independent swings partly cancel out.</param>
+/// <param name="SumOfStoreStdDevs">What the deviation would be if every store's swings coincided.</param>
+public sealed record EchelonExplanation(
+    int Stores,
+    IReadOnlyList<StoreDemandExplanation> StoreDemand,
+    decimal ForecastDailyDemand,
+    decimal PooledStdDev,
+    decimal SumOfStoreStdDevs);
 
 public sealed record PurchaseTargetExplanation(
     int BranchId,
@@ -81,6 +116,7 @@ public sealed record PurchaseTargetExplanation(
     DateTimeOffset CalculatedAt,
     int? RunId,
     DemandExplanation Demand,
+    EchelonExplanation? Echelon,
     LeadTimeExplanation LeadTime,
     SafetyStockExplanation SafetyStock,
     int ReorderPointQty,
@@ -91,7 +127,8 @@ public sealed record PurchaseTargetExplanation(
 
 public static class GetPurchaseTargetExplanation
 {
-    // The stored target, then the evidence behind it: the excluded stockout days and the capped days.
+    // The stored target, then the evidence behind it: the excluded stockout days and the capped days of a branch's own
+    // demand, or the stores' demand behind a distribution center target.
     private const string Sql = """
         SELECT pt.BranchId, b.Code AS BranchCode, b.Name AS BranchName,
                pt.ProductId, p.Sku, p.Name AS ProductName, l.Name AS LineName,
@@ -105,7 +142,7 @@ public static class GetPurchaseTargetExplanation
                pt.AbcClass, ISNULL(pt.AbcClass, r.DefaultAbcClass) AS ClassApplied, pt.ServiceLevel, pt.SafetyFactor,
                pt.SafetyStockQty, pt.ReorderPointQty, pt.TargetQty,
                pt.OnHandQty, pt.InTransitQty, pt.OnOrderQty, pt.SuggestedQty,
-               r.TrendDays, r.MinTrendQty, r.TrendFloor, r.TrendCeiling, r.SpikePercentile
+               r.TrendDays, r.MinTrendQty, r.TrendFloor, r.TrendCeiling, r.SpikePercentile, pt.EchelonStores
         FROM dbo.PurchaseTarget AS pt
         JOIN dbo.Branch AS b ON b.BranchId = pt.BranchId
         JOIN dbo.Product AS p ON p.ProductId = pt.ProductId
@@ -114,27 +151,37 @@ public static class GetPurchaseTargetExplanation
         LEFT JOIN dbo.ReplenishmentRun AS r ON r.ReplenishmentRunId = pt.ReplenishmentRunId
         WHERE pt.BranchId = @BranchId AND pt.ProductId = @ProductId;
 
-        DECLARE @AsOf date, @WindowStart date, @FirstDay date, @Cap int;
+        DECLARE @AsOf date, @WindowStart date, @FirstDay date, @Cap int, @Echelon bit;
         SELECT @AsOf = pt.AsOfDate,
                @WindowStart = DATEADD(day, 1 - pt.DemandWindowDays, pt.AsOfDate),
                @FirstDay = DATEADD(day, pt.PreLaunchDays, DATEADD(day, 1 - pt.DemandWindowDays, pt.AsOfDate)),
-               @Cap = pt.SpikeCapQty
+               @Cap = pt.SpikeCapQty,
+               @Echelon = CASE WHEN pt.EchelonStores IS NULL THEN 0 ELSE 1 END
         FROM dbo.PurchaseTarget AS pt
         WHERE pt.BranchId = @BranchId AND pt.ProductId = @ProductId;
 
         SELECT sd.StockoutDate
         FROM dbo.StockoutDay AS sd
-        WHERE sd.ProductId = @ProductId AND sd.BranchId = @BranchId
+        WHERE @Echelon = 0
+          AND sd.ProductId = @ProductId AND sd.BranchId = @BranchId
           AND sd.StockoutDate >= @FirstDay AND sd.StockoutDate <= @AsOf
         ORDER BY sd.StockoutDate;
 
         SELECT d.DemandDate AS Date, d.Qty AS SoldQty, @Cap AS CountedQty
         FROM dbo.DailyDemand(@FirstDay, @AsOf) AS d
-        WHERE d.BranchId = @BranchId AND d.ProductId = @ProductId
+        WHERE @Echelon = 0
+          AND d.BranchId = @BranchId AND d.ProductId = @ProductId
           AND d.Qty > @Cap
           AND NOT EXISTS (SELECT 1 FROM dbo.StockoutDay AS sd
                           WHERE sd.ProductId = d.ProductId AND sd.BranchId = d.BranchId AND sd.StockoutDate = d.DemandDate)
         ORDER BY d.DemandDate;
+
+        SELECT sd.StoreBranchId AS BranchId, b.Code AS BranchCode, b.Name AS BranchName, sd.StockoutDays, sd.CountedDays,
+               sd.DemandQty, sd.AvgDailyDemand, sd.TrendFactor, sd.ForecastDailyDemand, sd.DemandStdDev
+        FROM dbo.PurchaseTargetStoreDemand AS sd
+        JOIN dbo.Branch AS b ON b.BranchId = sd.StoreBranchId
+        WHERE sd.BranchId = @BranchId AND sd.ProductId = @ProductId
+        ORDER BY sd.ForecastDailyDemand DESC, b.Code;
         """;
 
     public static void Map(IEndpointRouteBuilder app) =>
@@ -144,7 +191,9 @@ public static class GetPurchaseTargetExplanation
            .WithDescription(
                "How the stored purchase target of one product in one branch was calculated, step by step: the demand window, " +
                "the stockout days left out, the capped spikes, the trend, the supplier lead time and review period, " +
-               "the safety stock from the ABC class, the target and the suggested quantity.")
+               "the safety stock from the ABC class, the target and the suggested quantity. For the distribution center " +
+               "(echelon demand) it lists the stores whose demand it adds up, the pooled standard deviation and the " +
+               "chain-level class behind its safety stock.")
            .ProducesProblem(StatusCodes.Status404NotFound);
 
     public static async Task<Results<Ok<PurchaseTargetExplanation>, ProblemHttpResult>> HandleAsync(
@@ -171,11 +220,13 @@ public static class GetPurchaseTargetExplanation
         var cappedSpikes = (await results.ReadAsync<SpikeRow>())
             .Select(s => new CappedSpike(DateOnly.FromDateTime(s.Date), s.SoldQty, s.CountedQty))
             .ToList();
+        var storeDemand = (await results.ReadAsync<StoreDemandRow>()).ToList();
 
-        return TypedResults.Ok(Explain(row, stockoutDates, cappedSpikes));
+        return TypedResults.Ok(Explain(row, stockoutDates, cappedSpikes, storeDemand));
     }
 
-    private static PurchaseTargetExplanation Explain(TargetRow row, IReadOnlyList<DateOnly> stockoutDates, IReadOnlyList<CappedSpike> cappedSpikes)
+    private static PurchaseTargetExplanation Explain(
+        TargetRow row, IReadOnlyList<DateOnly> stockoutDates, IReadOnlyList<CappedSpike> cappedSpikes, IReadOnlyList<StoreDemandRow> storeDemand)
     {
         var asOf = DateOnly.FromDateTime(row.AsOfDate);
         var windowStart = asOf.AddDays(1 - row.DemandWindowDays);
@@ -200,6 +251,19 @@ public static class GetPurchaseTargetExplanation
             new TrendExplanation(row.TrendDays, row.RecentDailyDemand, row.OlderDailyDemand, row.TrendFactor, row.TrendFloor, row.TrendCeiling, row.MinTrendQty),
             row.ForecastDailyDemand);
 
+        var echelon = row.EchelonStores is { } stores
+            ? new EchelonExplanation(
+                stores,
+                storeDemand.Select(s => new StoreDemandExplanation(
+                        s.BranchId, s.BranchCode, s.BranchName, s.StockoutDays, s.CountedDays, s.DemandQty, s.AvgDailyDemand,
+                        s.TrendFactor, s.ForecastDailyDemand, s.DemandStdDev,
+                        row.ForecastDailyDemand > 0 ? Math.Round(s.ForecastDailyDemand / row.ForecastDailyDemand, 4) : 0m))
+                    .ToList(),
+                row.ForecastDailyDemand,
+                row.DemandStdDev,
+                storeDemand.Sum(s => s.DemandStdDev))
+            : null;
+
         return new PurchaseTargetExplanation(
             row.BranchId,
             row.BranchCode,
@@ -212,13 +276,16 @@ public static class GetPurchaseTargetExplanation
             row.CalculatedAt,
             row.RunId,
             demand,
+            echelon,
             new LeadTimeExplanation(row.SupplierId, row.SupplierCode, row.SupplierName, row.SupplierOrigin, row.LeadTimeDays, row.ReviewPeriodDays, coverageDays),
             new SafetyStockExplanation(row.AbcClass, row.ClassApplied, row.ServiceLevel, row.SafetyFactor, row.DemandStdDev, row.SafetyStockQty),
             row.ReorderPointQty,
             row.TargetQty,
             new InventoryPositionExplanation(row.OnHandQty, row.InTransitQty, row.OnOrderQty, onTheWay),
             row.SuggestedQty,
-            Steps(row, windowStart, coverageDays, onTheWay, cappedSpikes));
+            echelon is null
+                ? Steps(row, windowStart, coverageDays, onTheWay, cappedSpikes)
+                : EchelonSteps(row, echelon, windowStart, coverageDays, onTheWay));
     }
 
     private static List<string> Steps(TargetRow row, DateOnly windowStart, int coverageDays, int onTheWay, IReadOnlyList<CappedSpike> cappedSpikes)
@@ -265,25 +332,106 @@ public static class GetPurchaseTargetExplanation
         }
 
         steps.Add(F($"Forecast daily demand: {row.AvgDailyDemand:0.####} x {row.TrendFactor:0.####} = {row.ForecastDailyDemand:0.####}."));
-        steps.Add(F($"Lead time: {row.SupplierName} ({row.SupplierOrigin}) quotes {row.LeadTimeDays} days; plus a {row.ReviewPeriodDays}-day review period: {coverageDays} days to cover."));
+        steps.Add(LeadTimeStep(row, coverageDays));
 
         var classText = row.AbcClass is null
             ? F($"no ABC class at this branch, so class {row.ClassApplied} applies")
             : F($"class {row.AbcClass}");
-        var rawSafetyStock = (double)(row.SafetyFactor ?? 0) * (double)row.DemandStdDev * Math.Sqrt(coverageDays);
-        steps.Add(F($"Safety stock: {classText}, service level {row.ServiceLevel * 100:0.#}%, z = {row.SafetyFactor:0.####}; ")
-                  + F($"{row.SafetyFactor:0.####} x stddev {row.DemandStdDev:0.####} x sqrt({coverageDays}) = {rawSafetyStock:0.##}, rounded up to {row.SafetyStockQty}."));
-        steps.Add(F($"Reorder point: {row.ForecastDailyDemand:0.####} x {row.LeadTimeDays} + {row.SafetyStockQty} = {row.ForecastDailyDemand * row.LeadTimeDays + row.SafetyStockQty:0.##}, rounded up to {row.ReorderPointQty}."));
-        steps.Add(F($"Target (order-up-to): {row.ForecastDailyDemand:0.####} x {coverageDays} + {row.SafetyStockQty} = {row.ForecastDailyDemand * coverageDays + row.SafetyStockQty:0.##}, rounded up to {row.TargetQty}."));
+        steps.Add(SafetyStockStep(row, classText, "stddev", coverageDays));
+        AddLevelSteps(steps, row, coverageDays);
         steps.Add(F($"Inventory position: {row.OnHandQty} on hand + {row.InTransitQty} on open transfers + {row.OnOrderQty} on open purchase orders = {onTheWay}."));
         steps.Add(F($"Suggested order: max(0, {row.TargetQty} - {onTheWay}) = {row.SuggestedQty}."));
 
         return steps;
     }
 
+    // The distribution center sells nothing: its demand is the stores', each measured at the store by the same run.
+    private static List<string> EchelonSteps(TargetRow row, EchelonExplanation echelon, DateOnly windowStart, int coverageDays, int onTheWay)
+    {
+        var steps = new List<string>
+        {
+            F($"Echelon demand: {row.BranchName} sells nothing; it supplies {echelon.Stores} stores, so its demand is theirs, ")
+            + F($"each measured at the store over {windowStart:yyyy-MM-dd} to {row.AsOfDate:yyyy-MM-dd} ({row.DemandWindowDays} days) ")
+            + "with its own stockout days left out, spikes capped and trend bounded. Its own transfers out are not counted.",
+        };
+
+        foreach (var store in echelon.StoreDemand)
+        {
+            var stockouts = store.StockoutDays > 0 ? F($" ({store.StockoutDays} stockout days left out)") : string.Empty;
+            steps.Add(F($"{store.BranchCode} {store.BranchName}: {store.DemandQty} units / {store.CountedDays} days{stockouts} = {store.AvgDailyDemand:0.####}/day")
+                      + F($" x trend {store.TrendFactor:0.####} = {store.ForecastDailyDemand:0.####}/day ({store.Share * 100:0.#}%), stddev {store.DemandStdDev:0.####}."));
+        }
+
+        var withoutDemand = echelon.Stores - echelon.StoreDemand.Count;
+        if (echelon.StoreDemand.Count == 0)
+        {
+            steps.Add("No store had demand for it in the window.");
+        }
+        else if (withoutDemand > 0)
+        {
+            steps.Add(F($"{withoutDemand} other store(s) had no demand for it."));
+        }
+
+        // Spell the sums out while they stay readable.
+        var listed = echelon.StoreDemand.Count is > 1 and <= 4;
+        var sum = listed
+            ? string.Join(" + ", echelon.StoreDemand.Select(s => F($"{s.ForecastDailyDemand:0.####}"))) + " = "
+            : string.Empty;
+        steps.Add(F($"Forecast daily demand: the sum of the stores' forecasts, {sum}{row.ForecastDailyDemand:0.####}."));
+
+        var squares = listed
+            ? "sqrt(" + string.Join(" + ", echelon.StoreDemand.Select(s => F($"{s.DemandStdDev:0.####}^2"))) + ")"
+            : "sqrt(sum of the stores' variances)";
+        steps.Add(F($"Pooled standard deviation: {squares} = {echelon.PooledStdDev:0.####}. ")
+                  + (echelon.StoreDemand.Count > 1
+                      ? F($"The stores' swings partly cancel out, so it is below the {echelon.SumOfStoreStdDevs:0.####} they would add up to if they always coincided.")
+                      : "With a single store there is nothing to pool."));
+
+        steps.Add(LeadTimeStep(row, coverageDays));
+
+        var classText = row.AbcClass is null
+            ? F($"no chain-level ABC class yet, so class {row.ClassApplied} applies")
+            : F($"chain-level class {row.AbcClass} (the sales of every store ranked as one)");
+        steps.Add(SafetyStockStep(row, classText, "pooled stddev", coverageDays));
+        AddLevelSteps(steps, row, coverageDays);
+        steps.Add(F($"Inventory position at the distribution center: {row.OnHandQty} on hand + {row.InTransitQty} on open transfers to it + {row.OnOrderQty} on open purchase orders = {onTheWay}. ")
+                  + "The stores' stock is their own position.");
+        steps.Add(F($"Suggested order: max(0, {row.TargetQty} - {onTheWay}) = {row.SuggestedQty}."));
+
+        return steps;
+    }
+
+    private static string LeadTimeStep(TargetRow row, int coverageDays) =>
+        F($"Lead time: {row.SupplierName} ({row.SupplierOrigin}) quotes {row.LeadTimeDays} days; plus a {row.ReviewPeriodDays}-day review period: {coverageDays} days to cover.");
+
+    private static string SafetyStockStep(TargetRow row, string classText, string deviation, int coverageDays)
+    {
+        var rawSafetyStock = (double)(row.SafetyFactor ?? 0) * (double)row.DemandStdDev * Math.Sqrt(coverageDays);
+        return F($"Safety stock: {classText}, service level {row.ServiceLevel * 100:0.#}%, z = {row.SafetyFactor:0.####}; ")
+               + F($"{row.SafetyFactor:0.####} x {deviation} {row.DemandStdDev:0.####} x sqrt({coverageDays}) = {rawSafetyStock:0.##}, rounded up to {row.SafetyStockQty}.");
+    }
+
+    private static void AddLevelSteps(List<string> steps, TargetRow row, int coverageDays)
+    {
+        steps.Add(F($"Reorder point: {row.ForecastDailyDemand:0.####} x {row.LeadTimeDays} + {row.SafetyStockQty} = {row.ForecastDailyDemand * row.LeadTimeDays + row.SafetyStockQty:0.##}, rounded up to {row.ReorderPointQty}."));
+        steps.Add(F($"Target (order-up-to): {row.ForecastDailyDemand:0.####} x {coverageDays} + {row.SafetyStockQty} = {row.ForecastDailyDemand * coverageDays + row.SafetyStockQty:0.##}, rounded up to {row.TargetQty}."));
+    }
+
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
     private sealed record SpikeRow(DateTime Date, int SoldQty, int CountedQty);
+
+    private sealed record StoreDemandRow(
+        int BranchId,
+        string BranchCode,
+        string BranchName,
+        int StockoutDays,
+        int CountedDays,
+        int DemandQty,
+        decimal AvgDailyDemand,
+        decimal TrendFactor,
+        decimal ForecastDailyDemand,
+        decimal DemandStdDev);
 
     // Dapper materializes date columns as DateTime; the response exposes DateOnly.
     private sealed record TargetRow(
@@ -333,5 +481,6 @@ public static class GetPurchaseTargetExplanation
         int? MinTrendQty,
         decimal? TrendFloor,
         decimal? TrendCeiling,
-        decimal? SpikePercentile);
+        decimal? SpikePercentile,
+        int? EchelonStores);
 }

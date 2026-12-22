@@ -59,7 +59,11 @@ public static class RecalculatePurchaseTargets
                "POST /stock/stockout-days does. Demand is averaged over the last `demandDays` days excluding stockout days, " +
                "with spikes capped at the 95th percentile of the days with sales and a bounded trend factor. " +
                "Target = forecast x (supplier lead time + `reviewPeriodDays`) + safety stock by ABC class; " +
-               "suggested = max(0, target - on hand - open transfers in - open purchase orders). " +
+               "suggested = max(0, target - on hand - open transfers in - open purchase orders). A store's suggestion is what " +
+               "to transfer from the distribution center. The distribution center sells nothing: its demand is the sum of the " +
+               "stores' forecasts, its standard deviation pools theirs (sqrt of the sum of variances) and its service level " +
+               "comes from the chain-level ABC class; its position is its own stock, transfers to it and orders for it. " +
+               "A run for the distribution center measures every store but stores only its targets; a store run leaves it as it was. " +
                "Run POST /abc/recalculate first: safety stock depends on the ABC class.")
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound);
