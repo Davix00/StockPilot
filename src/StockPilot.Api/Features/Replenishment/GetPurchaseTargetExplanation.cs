@@ -345,19 +345,21 @@ public static class GetPurchaseTargetExplanation
         return steps;
     }
 
+    private static string Plural(int count) => count == 1 ? string.Empty : "s";
+
     // The distribution center sells nothing: its demand is the stores', each measured at the store by the same run.
     private static List<string> EchelonSteps(TargetRow row, EchelonExplanation echelon, DateOnly windowStart, int coverageDays, int onTheWay)
     {
         var steps = new List<string>
         {
-            F($"Echelon demand: {row.BranchName} sells nothing; it supplies {echelon.Stores} stores, so its demand is theirs, ")
+            F($"Echelon demand: {row.BranchName} sells nothing; it supplies {echelon.Stores} store{Plural(echelon.Stores)}, so its demand is theirs, ")
             + F($"each measured at the store over {windowStart:yyyy-MM-dd} to {row.AsOfDate:yyyy-MM-dd} ({row.DemandWindowDays} days) ")
             + "with its own stockout days left out, spikes capped and trend bounded. Its own transfers out are not counted.",
         };
 
         foreach (var store in echelon.StoreDemand)
         {
-            var stockouts = store.StockoutDays > 0 ? F($" ({store.StockoutDays} stockout days left out)") : string.Empty;
+            var stockouts = store.StockoutDays > 0 ? F($" ({store.StockoutDays} stockout day{Plural(store.StockoutDays)} left out)") : string.Empty;
             steps.Add(F($"{store.BranchCode} {store.BranchName}: {store.DemandQty} units / {store.CountedDays} days{stockouts} = {store.AvgDailyDemand:0.####}/day")
                       + F($" x trend {store.TrendFactor:0.####} = {store.ForecastDailyDemand:0.####}/day ({store.Share * 100:0.#}%), stddev {store.DemandStdDev:0.####}."));
         }
