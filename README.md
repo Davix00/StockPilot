@@ -1,6 +1,6 @@
 # StockPilot
 
-StockPilot is a purchasing and inventory API for a chain of truck-parts stores: 12 branches in Texas (one of them a distribution center), 2,000 SKUs in 40 product lines and 25 suppliers. Supplier lead times run from 3 days for Mexican suppliers to 85 days for Chinese ones. The API answers the buyer's weekly questions: what to buy, when, and how much. It ranks products within each product line (ABC). It turns two years of sales history (1.29 million ledger movements, with about 110,000 stockout days left out of demand) into a target stock level per branch and product. It subtracts what is already on hand, in transit and on order, drafts the purchase orders, and posts the goods received to the stock ledger. Recalculating all 23,436 branch-product targets takes about a second. On the seeded data, 8,911 of them suggest an order, worth $6.29M in total, and every suggestion can be explained step by step.
+StockPilot is a purchasing and inventory API for a chain of truck-parts stores: 12 branches in Texas (one of them a distribution center), 2,000 SKUs in 40 product lines and 25 suppliers. Supplier lead times run from 3 days for Mexican suppliers to 85 days for Chinese ones. The API answers the buyer's weekly questions: what to buy, when, and how much. It ranks products within each product line (ABC). It turns two years of sales history (1.29 million ledger movements, with about 110,000 stockout days left out of demand) into a target stock level per branch and product. The distribution center sells nothing, so it plans from the pooled demand of the 11 stores it supplies. The API subtracts what is already on hand, in transit and on order, drafts the purchase orders, and posts the goods received to the stock ledger. Recalculating all 23,436 branch-product targets takes about 1.2 seconds. On the seeded data, 974 of the distribution center's targets suggest a purchase, worth $2.13M, and 8,911 store targets suggest a transfer from it. Every suggestion can be explained step by step.
 
 Built with ASP.NET Core (.NET 10), Dapper and SQL Server 2025.
 
@@ -21,13 +21,13 @@ flowchart TB
         direction LR
         ledger[("InventoryMovement<br/>Stock, StockoutDay")]
         classify["Abc_Classify"]
-        calculate["Replenishment_Calculate"]
+        calculate["Replenishment_Calculate<br/>(stores, then the DC<br/>from their demand)"]
         suggest["PurchaseOrders_Suggest"]
         receive["PurchaseOrders_Receive"]
         engine["Inventory_ApplyMovements<br/>(the only writer of stock)"]
 
         ledger -- "sales value by line" --> classify
-        classify -- "AbcClassification:<br/>service level" --> calculate
+        classify -- "class per branch, zone, chain:<br/>service level" --> calculate
         ledger -- "daily demand without<br/>stockout days" --> calculate
         calculate -- "PurchaseTarget:<br/>suggested qty" --> suggest
         suggest -- "PurchaseOrder:<br/>draft, approved" --> receive
@@ -47,20 +47,27 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 | `InventoryMovement` | The signed ledger: `Receipt` and `TransferIn` (+), `Sale` and `TransferOut` (−), `Adjustment` (±) |
 | `Stock`, `StockoutDay` | On hand per branch and product (always the sum of the ledger); every whole day an active product spent at zero |
 | `Transfer`, `TransferLine` | Stock moving between branches: `Draft`, `InTransit`, `Received` |
-| `AbcClassification`, `AbcZoneClassification`, `AbcRun` | The latest class per branch and per zone, and a log of runs |
-| `PurchaseTarget`, `ReplenishmentServiceLevel`, `ReplenishmentRun` | The latest target per branch and product, with every input of its calculation |
+| `AbcClassification`, `AbcZoneClassification`, `AbcChainClassification`, `AbcRun` | The latest class per branch, per zone and for the whole chain, and a log of runs |
+| `PurchaseTarget`, `PurchaseTargetStoreDemand`, `ReplenishmentServiceLevel`, `ReplenishmentRun` | The latest target per branch and product, with every input of its calculation; for the DC, each store's share of its demand |
 | `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled` |
 
 ## How it decides what to buy
 
-- **ABC within the product line.** Products are ranked by sales value (units × cost, last 180 days) against the other products of their line in the same branch, and also per zone. The class comes from the share of the line's value held by the products ranked above: `AAA` below 50%, `AA` below 70%, `A` below 80%, `B` below 95%, `C` for the rest and for products with no sales. Products created less than 90 days ago are `NEW` and are not ranked.
+- **ABC within the product line.** Products are ranked by sales value (units × cost, last 180 days) against the other products of their line in the same branch, per zone, and across the whole chain (the stores' sales ranked as one, for the distribution center). The class comes from the share of the line's value held by the products ranked above: `AAA` below 50%, `AA` below 70%, `A` below 80%, `B` below 95%, `C` for the rest and for products with no sales. Products created less than 90 days ago are `NEW` and are not ranked.
 - **Demand without stockout days.** Average daily demand covers the last 90 days, minus the days before launch and minus `StockoutDay` days (a whole day at zero stock). An empty shelf is not zero demand. The days of stockouts that are still open are recorded before every calculation.
 - **P95 spike cap.** Each day is capped at the 95th percentile of the counted days with sales, so a fleet order does not inflate the average. Zero days are left out of the percentile, so slow movers keep their regular sales.
 - **Bounded trend.** The last 30 days are compared with the older 60, and the factor is bounded to 0.8–1.25. It is applied only with at least 14 counted days in each part and 60 units, because a ratio of small counts is noise.
 - **Lead time by supplier origin.** Coverage is the supplier's quoted lead time plus a 7-day review period. Mexico quotes 3–9 days, the US 12–25 and China 51–85.
 - **Safety stock by class.** Safety stock is ⌈z × σ × √coverage⌉, with z from the class's service level: AAA 99%, AA 98%, A 95%, B 90%, C 85%, NEW 95%.
 - **Netting.** Target (order-up-to) = ⌈forecast × coverage + safety stock⌉. Suggested = max(0, target − on hand − in transit − on order). In transit means open transfers to the branch. On order means open purchase order lines (ordered − received), drafts included, so a second run does not suggest the same goods again.
-- **The distribution center's demand is what it ships to the stores** (transfers out). The seeded history has no transfers, so the DC has nothing to buy until the stores pull stock from it.
+- **The distribution center plans from its stores (echelon demand).** The DC sells nothing; it supplies the 11 stores. Its demand is theirs, measured in the same run, stores first, then the DC:
+  - Forecast daily demand = the sum of the stores' forecasts, each after its own stockout exclusion, spike cap and bounded trend. The DC's own transfers out are not demand: shipping stock to a store moves it, it does not sell it.
+  - Safety stock = ⌈z × σ<sub>pooled</sub> × √coverage⌉, with σ<sub>pooled</sub> = √(Σ σ<sub>store</sub>²). Independent swings at different stores partly cancel out (risk pooling): on the seeded data, the pooled deviations add up to 34% of the plain sum.
+  - The service level comes from the product's **chain-level** ABC class. One DC serves every store in every zone, so a zone class would rank it against part of its demand, and the DC's own branch class would rank its transfers. Without a chain class yet, class B applies.
+  - Coverage is the supplier's lead time plus the review period, as for any branch.
+  - Inventory position = DC on hand + open transfers to the DC + open purchase order lines for the DC. The stores' stock is their own position and is not subtracted.
+  - A whole-chain run plans the stores and then the DC. `branchId=<DC>` measures every store but writes only the DC's targets; `branchId=<store>` leaves the DC as it was.
+- **A store's suggestion is a transfer from the DC.** Store targets follow the rules above unchanged. Their suggested quantity is what to request from the distribution center, not a purchase from the supplier. `POST /purchase-orders/suggest?branchId=<store>` still drafts supplier orders, for a store that buys direct.
 
 ## API
 
@@ -76,11 +83,11 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | | `POST /movements` | Post receipts, sales or adjustments (all or nothing; 409 on negative stock) |
 | | `POST /stock/stockout-days?asOf=` | Record the days of stockouts that are still open (idempotent) |
 | | `POST /transfers`, `GET /transfers/{id}`, `POST /transfers/{id}/ship`, `POST /transfers/{id}/receive` | Move stock between branches: Draft, InTransit, Received |
-| ABC | `POST /abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch and per zone |
+| ABC | `POST /abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch, per zone and (without `zoneId`) for the whole chain |
 | | `GET /abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /abc/summary?branchId=` | Classes ranked within each line; value and units per class |
-| Replenishment | `POST /purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch, or of one |
+| Replenishment | `POST /purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch (stores, then the DC), or of one |
 | | `GET /purchase-targets?branchId=&onlySuggested=&supplierId=` | Targets, largest suggested order value first |
-| | `GET /purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step** |
+| | `GET /purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step**; for the DC, each store's demand, the pooled deviation and the safety stock |
 | Purchase orders | `POST /purchase-orders/suggest?branchId=` | Draft one order per supplier from the suggestions (default: the DC; safe to repeat) |
 | | `GET /purchase-orders?status=&supplierId=&branchId=`, `GET /purchase-orders/{id}` | Orders with lines, totals and ETag |
 | | `POST /purchase-orders`, `PUT /purchase-orders/{id}/lines` | Manual drafts and line edits |
@@ -92,30 +99,34 @@ The OpenAPI document is at `/openapi/v1.json` and the Scalar UI at `/scalar`.
 
 Seed the database and start the API (see [Run it locally](#run-it-locally)), then open http://localhost:5080/scalar. Every operation has a **Test Request** button.
 
-1. **Classify.** `POST /abc/recalculate` with `asOf=2026-11-30`, the last day of the seeded history. This produces 23,436 branch classes; AAA products hold 54% of the sales value. `GET /abc/summary?branchId=2` shows the Fort Worth store.
-2. **Calculate.** `POST /purchase-targets/recalculate` with `asOf=2026-11-30` returns 23,436 targets, 8,911 of them with a suggested order. `GET /purchase-targets?branchId=2&onlySuggested=true` lists Fort Worth's 922, biggest order value first.
-3. **Ask why.** `GET /purchase-targets/2/1308` explains one suggestion, an air filter bought from China:
+1. **Classify.** `POST /abc/recalculate` with `asOf=2026-11-30`, the last day of the seeded history. This produces 23,436 branch classes, 5,859 zone classes and 1,953 chain classes; at branch level, AAA products hold 54% of the sales value. `GET /abc/summary?branchId=2` shows the Fort Worth store.
+2. **Calculate.** `POST /purchase-targets/recalculate` with `asOf=2026-11-30` returns 23,436 targets, 9,885 of them with a suggested quantity: 8,911 at the stores and 974 at the distribution center (branch 1, Dallas). `GET /purchase-targets?branchId=1&onlySuggested=true` lists the DC's 974, biggest order value first. The first is an air spring from China: 620 units, $107,700.
+3. **Ask why.** `GET /purchase-targets/1/1735` shows how the DC's demand is built from its stores (7 of the 11 store lines are left out here):
 
    ```text
-   Demand window: 2026-09-02 to 2026-11-30 (90 days).
-   9 stockout days are not counted, so sales lost to empty shelves do not look like zero demand: 81 days counted.
-   Spike cap: 6 units a day, the 95th percentile of the counted days with sales; 2 day(s) capped, 7 units left out: ...
-   Average daily demand: 117 units / 81 days = 1.4444.
-   Trend: last 30 days 1.5667/day vs older 1.3725/day: factor 1.1414, bounded to 0.8-1.25.
-   Forecast daily demand: 1.4444 x 1.1414 = 1.6486.
-   Lead time: Wenzhou Hengfeng Auto Parts Co., Ltd. (CN) quotes 59 days; plus a 7-day review period: 66 days to cover.
-   Safety stock: class AAA, service level 99%, z = 2.3263; 2.3263 x stddev 1.5811 x sqrt(66) = 29.88, rounded up to 30.
-   Reorder point: 1.6486 x 59 + 30 = 127.27, rounded up to 128.
-   Target (order-up-to): 1.6486 x 66 + 30 = 138.81, rounded up to 139.
-   Inventory position: 34 on hand + 0 on open transfers + 0 on open purchase orders = 34.
-   Suggested order: max(0, 139 - 34) = 105.
+   Echelon demand: Dallas Distribution Center sells nothing; it supplies 11 stores, so its demand is theirs, each measured at the store over 2026-09-02 to 2026-11-30 (90 days) with its own stockout days left out, spikes capped and trend bounded. Its own transfers out are not counted.
+   HOU Houston Store: 206 units / 85 days (5 stockout days left out) = 2.4235/day x trend 0.8 = 1.9388/day (14.3%), stddev 2.8965.
+   FTW Fort Worth Store: 171 units / 90 days = 1.9/day x trend 0.9231 = 1.7539/day (12.9%), stddev 2.3514.
+   ...
+   CRP Corpus Christi Store: 67 units / 74 days (16 stockout days left out) = 0.9054/day x trend 1.1193 = 1.0134/day (7.5%), stddev 1.5186.
+   ...
+   WFS Wichita Falls Store: 63 units / 90 days = 0.7/day x trend 0.8 = 0.56/day (4.1%), stddev 1.2671.
+   Forecast daily demand: the sum of the stores' forecasts, 13.5705.
+   Pooled standard deviation: sqrt(sum of the stores' variances) = 6.4079. The stores' swings partly cancel out, so it is below the 20.6621 they would add up to if they always coincided.
+   Lead time: Taizhou Kaiyuan Auto Parts Co., Ltd. (CN) quotes 75 days; plus a 7-day review period: 82 days to cover.
+   Safety stock: chain-level class AAA (the sales of every store ranked as one), service level 99%, z = 2.3263; 2.3263 x pooled stddev 6.4079 x sqrt(82) = 134.99, rounded up to 135.
+   Reorder point: 13.5705 x 75 + 135 = 1152.79, rounded up to 1153.
+   Target (order-up-to): 13.5705 x 82 + 135 = 1247.78, rounded up to 1248.
+   Inventory position at the distribution center: 628 on hand + 0 on open transfers to it + 0 on open purchase orders = 628. The stores' stock is their own position.
+   Suggested order: max(0, 1248 - 628) = 620.
    ```
 
-4. **Buy.** `POST /purchase-orders/suggest?branchId=2` drafts 25 orders, one per supplier, with Fort Worth's 922 lines. Take the `purchaseOrderId` of the Wenzhou Hengfeng order: it has 78 lines, including 105 units of product 1308. `GET /purchase-orders/{id}` returns the order and its `ETag`. Send that ETag as `If-Match` to `POST /purchase-orders/{id}/approve`.
-5. **Receive.** `POST /purchase-orders/{id}/receive` with the ETag returned by the approval and `{"lines": [{"productId": 1308, "qty": 50}]}`. The order becomes `PartiallyReceived`. Then check three things:
-   - `GET /branches/2/stock?search=AFL-36935` shows 84 on hand.
-   - `GET /products/1308/movements?branchId=2&from=2026-11-25` ends with a `Receipt` of 50 referencing `PO-{id}`, with a running balance of 84.
-   - Repeating step 2 for the branch (`branchId=2`) leaves 0 suggestions. Product 1308's explanation now reads `84 on hand + 0 on open transfers + 55 on open purchase orders = 139`. The other 921 lines are still drafts, and drafts count as on order.
+   Without pooling, the same 99% would take 436 units of safety stock instead of 135. Each store line is the store's own calculation: `GET /purchase-targets/9/1735` shows Houston's 5 stockout days, its spike cap and its trend step by step.
+4. **Buy.** `POST /purchase-orders/suggest` (no `branchId`: the DC) drafts 25 orders, one per supplier, with the DC's 974 lines: 35,754 units, $2.13M. Take the `purchaseOrderId` of the Taizhou Kaiyuan order: it has 75 lines, including 620 units of product 1735. `GET /purchase-orders/{id}` returns the order and its `ETag`. Send that ETag as `If-Match` to `POST /purchase-orders/{id}/approve`.
+5. **Receive.** `POST /purchase-orders/{id}/receive` with the ETag returned by the approval and `{"lines": [{"productId": 1735, "qty": 310}]}`. The order becomes `PartiallyReceived`. Then check three things:
+   - `GET /branches/1/stock?search=ASP-61606` shows 938 on hand.
+   - `GET /products/1735/movements?branchId=1&from=2026-12-01` shows a `Receipt` of 310 referencing `PO-{id}`, with a running balance of 938.
+   - Repeating step 2 for the DC (`branchId=1`) leaves it with 0 suggestions. Product 1735's explanation now reads `938 on hand + 0 on open transfers to it + 310 on open purchase orders = 1248`. Everything else on the 25 orders is still on order (drafts count too), so nothing is suggested twice.
 
 ## Performance
 
@@ -123,25 +134,38 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 
 | Operation | Volume | Time |
 | --- | --- | --- |
-| Seeder: create the database, run the 18 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 8.7–10.5 s (2 runs) |
-| `POST /abc/recalculate`, whole chain | 23,436 branch and 5,859 zone classes | 0.78–0.94 s (5 runs) |
-| `POST /purchase-targets/recalculate`, whole chain | 23,436 targets, 8,911 with an order ($6.29M), stockout catch-up included | 0.82–0.93 s (5 runs); 1.0–1.07 s on the first run after a seed |
-| `POST /purchase-targets/recalculate`, one branch | 1,953 targets | 0.25–0.38 s |
-| `POST /purchase-orders/suggest`, distribution center | 925 lines in 23 new drafts | 69 ms (rerun, nothing to add: 31 ms) |
-| `POST /purchase-orders/{id}/approve` | 23 orders | 3 ms median, 11 ms average |
-| `POST /purchase-orders/{id}/receive`, partial | 23 orders, 38 lines each on average | 17 ms average, 42 ms max |
-| Transfer create, ship and receive | 20 transfers, 366 lines each on average | 21, 33 and 33 ms average |
-| `GET /purchase-targets/{branchId}/{productId}` | One explanation | 10 ms; 50–70 ms on the first call |
+| Seeder: create the database, run the 21 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 8.9–10.8 s (2 runs) |
+| `POST /abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
+| `POST /purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
+| `POST /purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
+| `POST /purchase-targets/recalculate`, one store | 1,953 targets | 0.25–0.33 s (5 runs) |
+| `POST /purchase-orders/suggest`, distribution center | 974 lines in 25 new drafts, 35,754 units, $2.13M | 68 ms (rerun, nothing to add: 25 ms) |
+| `POST /purchase-orders/{id}/approve` | 25 orders | 2 ms median, 4 ms average |
+| `POST /purchase-orders/{id}/receive`, partial | 23 orders, 37 lines each on average | 10 ms median, 21 ms average, 137 ms max |
+| Transfer create, ship and receive | 21 transfers, 387 lines each on average | 15, 26 and 31 ms average |
+| `GET /purchase-targets/{branchId}/{productId}` | One DC explanation, 11 stores | 2 ms; 66 ms on the first call |
 
-The rows come from one end-to-end run:
+The rows come from one end-to-end run on a fresh seed:
 
-1. ABC and targets as of 2026-11-30.
-2. The stores pull their suggestions from the DC (7,324 transfer lines).
-3. ABC and targets again; the DC now has demand.
-4. Suggest for the DC, approve all 23 drafts and receive half of every line.
-5. Recalculate. The DC's 925 suggestions drop to 0, because the units received and the units still on order cover them.
+1. ABC and targets as of 2026-11-30, repeated for the timings.
+2. Suggest for the DC, approve all 25 drafts and receive half of every line.
+3. Recalculate. The DC's 974 suggestions drop to 0, because the units received and the units still on order cover them. The stores' 8,911 do not change.
+4. The stores pull their suggestions from the DC by transfer: 8,135 lines and 93,858 units. 1,129 lines are short, because the DC does not have the stock.
+5. Recalculate. The stores are left with those 1,129 lines. The DC's forecast (3,047 units a day over all products) and its safety stock stay the same, because shipping is not demand. Its stock falls from 153,620 to 59,762 units, so it now suggests 1,108 purchases worth $4.38M.
 
-After all the writes, `Stock` equals the sum of the ledger for all 24,000 rows, and no sale falls on a stockout day.
+After all the writes, `Stock` equals the sum of the ledger for all 24,000 rows.
+
+Echelon demand costs about 0.2 s per whole-chain run. On the same data and machine, the procedure without it took 0.95 s (median of 10 runs) and the current one 1.17 s. The runs alternated and were timed inside SQL Server. The DC step itself takes about 0.1 s: summing the stores, pooling their deviations, and writing the 15,709 store contributions that the explanation reads.
+
+## Known limitations
+
+- **Stores still cover the supplier's lead time.** Store targets are calculated as before, so they hold stock for the supplier's lead time plus the review period. A store replenished from the DC only needs the transfer time. On the seeded data, the stores' targets add up to 64 days of the chain's demand and the DC's to 44. A transfer lead time per store would cut the stores' share. With 2 days plus the 7-day review period, their cycle stock would fall from about 107,500 to 27,400 units. That is the next change to make.
+- **Pooling assumes independent stores.** The pooled deviation treats the stores' daily swings as unrelated. Chain-wide effects (seasonality, holidays, a fleet customer buying at several stores) move them together, and then the pooled figure is too low. The explanation shows the plain sum next to it as the upper bound.
+- **The DC's position is its own stock.** Stock sitting at an overstocked store does not reduce what the DC buys, and nothing rebalances stock between stores.
+- **A store run leaves the DC as it was.** The DC's targets are as fresh as its last whole-chain or DC run, so run one of those before `POST /purchase-orders/suggest` for the DC.
+- **The DC's target row holds totals.** Its day and unit counts are store-days and store units, and its trend factor is the forecast divided by the sum of the stores' averages. The per-store values are in `PurchaseTargetStoreDemand` and the explanation.
+- **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
+- **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.
 
 ## Design decisions
 
@@ -186,12 +210,13 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 201 integration tests and runs in about 7 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 206 integration tests and runs in about 8 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
-- The ABC and replenishment tests use hand-made datasets whose expected results are worked out in the comments.
-- The end-to-end test drives the whole chain through the API: transfers, ABC, targets, a suggested order for the DC, approval, a partial receipt, the stock and the ledger, then a recalculation.
+- The ABC and replenishment tests use hand-made datasets whose expected results are worked out in the comments. That includes the DC: three stores' demand, their sum, the pooled deviation and the netting are worked out by hand.
+- The end-to-end test drives the whole chain through the API: ABC, targets, the DC's demand checked against its stores, a suggested order for the DC, approval, a partial receipt, the stock and the ledger, then a recalculation.
+- The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
 

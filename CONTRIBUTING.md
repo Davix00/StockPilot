@@ -33,6 +33,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 - `InventoryMovement.Qty` is signed. `Stock.OnHand` must always equal `SUM(InventoryMovement.Qty)` for the branch and product: any code that writes a movement updates `Stock` in the same transaction. `Stock.OnHand` cannot go negative.
 - Status and type ids come from the lookup tables (`MovementType`, `TransferStatus`, `PurchaseOrderStatus`) and are mirrored by C# enums. Never renumber them.
 - Use the `rowversion` columns (`Stock`, `Transfer`, `PurchaseOrder`, `PurchaseOrderLine`) for optimistic concurrency on updates.
+- A procedure that changes a document's lines and then its header locks the header with `XLOCK` before it touches the lines. Readers hold the header while they read the lines, so taking an `UPDLOCK` and converting it at the end deadlocks them (see `4007-purchase-orders-lock-header-first.sql`).
 - Stored procedures start with `SET NOCOUNT ON; SET XACT_ABORT ON;` and stay set-based. Name them `<Feature>_<Action>`, for example `Abc_Classify`.
 - Don't rely on a specific collation. Development machines and the CI container can differ, so declare string columns of `#temp` tables with `COLLATE DATABASE_DEFAULT`.
 
