@@ -1,0 +1,177 @@
+import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import type { DailySales } from '../../api/types.ts'
+import { date, dayMonth, int, money, moneyTick, weekdayDate } from '../../ui/format.ts'
+import { useWidth } from '../../ui/hooks.ts'
+import { ticksUpTo, weeklyAverage } from './chart.ts'
+
+type Measure = 'value' | 'units'
+
+const margin = { top: 12, right: 4, bottom: 22, left: 48 }
+
+export function SalesChart({ days }: { days: DailySales[] }) {
+  const [measure, setMeasure] = useState<Measure>('value')
+  const [asTable, setAsTable] = useState(false)
+  const average = weeklyAverage(days, measure)
+  const format = measure === 'value' ? money : int
+  const first = days[0]
+  const last = days.at(-1)
+
+  if (!first || !last || days.every((day) => day.units === 0)) {
+    return <p className="muted">No sales in the last {days.length} days. The distribution center supplies the stores and sells nothing itself.</p>
+  }
+
+  return (
+    <>
+      <div className="chart-bar">
+        <fieldset className="segmented">
+          <legend className="visually-hidden">Measure</legend>
+          {(['value', 'units'] as const).map((option) => (
+            <label key={option}>
+              <input type="radio" name="measure" checked={measure === option} onChange={() => setMeasure(option)} />
+              <span>{option === 'value' ? 'Value at cost' : 'Units'}</span>
+            </label>
+          ))}
+        </fieldset>
+        <ul className="legend">
+          <li>
+            <i className="key-bar" /> Day
+          </li>
+          <li>
+            <i className="key-line" /> 7-day average
+          </li>
+        </ul>
+        <button type="button" className="quiet" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
+          {asTable ? 'Show chart' : 'Show table'}
+        </button>
+      </div>
+      {asTable ? (
+        <div className="chart-table" tabIndex={0} role="region" aria-label="Daily sales by day">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col" className="num">Units</th>
+                <th scope="col" className="num">Value at cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days.toReversed().map((day) => (
+                <tr key={day.date}>
+                  <td>{weekdayDate(day.date)}</td>
+                  <td className="num">{int(day.units)}</td>
+                  <td className="num">{money(day.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Plot
+          key={measure}
+          days={days}
+          average={average}
+          measure={measure}
+          format={format}
+          label={`Daily sales from ${date(first.date)} to ${date(last.date)}. Use the left and right arrows to read each day.`}
+        />
+      )}
+    </>
+  )
+}
+
+interface PlotProps {
+  days: DailySales[]
+  average: (number | null)[]
+  measure: Measure
+  format: (n: number) => string
+  label: string
+}
+
+function Plot({ days, average, measure, format, label }: PlotProps) {
+  const [width, ref] = useWidth(720)
+  const [active, setActive] = useState<number | null>(null)
+
+  const height = width < 600 ? 232 : 300
+  const ticks = ticksUpTo(Math.max(...days.map((day) => day[measure])))
+  const top = ticks.at(-1) || 1
+  const plotWidth = Math.max(width - margin.left - margin.right, 90)
+  const plotHeight = height - margin.top - margin.bottom
+  const slot = plotWidth / days.length
+  const bar = Math.max(slot - Math.min(2, slot * 0.35), 1)
+  const x = (i: number) => margin.left + i * slot
+  const y = (n: number) => margin.top + plotHeight * (1 - n / top)
+
+  const line = average
+    .map((n, i) => (n === null ? '' : `${i === 6 ? 'M' : 'L'}${(x(i) + slot / 2).toFixed(1)} ${y(n).toFixed(1)}`))
+    .join('')
+  const labelEvery = Math.ceil(days.length / Math.max(2, Math.floor(plotWidth / 90)))
+
+  const onPointer = (event: PointerEvent<SVGSVGElement>) => {
+    const left = event.currentTarget.getBoundingClientRect().left
+    const index = Math.floor((event.clientX - left - margin.left) / slot)
+    setActive(Math.min(days.length - 1, Math.max(0, index)))
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    const from = active ?? days.length - 1
+    const target = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: days.length - 1 }[event.key]
+    if (event.key === 'Escape') setActive(null)
+    if (target === undefined) return
+    event.preventDefault()
+    setActive(Math.min(days.length - 1, Math.max(0, target)))
+  }
+
+  const day = active === null ? undefined : days[active]
+  const dayAverage = active === null ? null : average[active]
+
+  return (
+    <div className="chart" ref={ref}>
+      <svg
+        width={width}
+        height={height}
+        role="img"
+        aria-label={label}
+        tabIndex={0}
+        onPointerMove={onPointer}
+        onPointerLeave={() => setActive(null)}
+        onFocus={(event) => event.currentTarget.matches(':focus-visible') && setActive(days.length - 1)}
+        onBlur={() => setActive(null)}
+        onKeyDown={onKeyDown}
+      >
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line className="grid" x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} />
+            <text x={margin.left - 6} y={y(tick)} dy="0.32em" textAnchor="end">
+              {measure === 'value' ? moneyTick(tick) : int(tick)}
+            </text>
+          </g>
+        ))}
+        {days.map((d, i) => (
+          <g key={d.date}>
+            <rect
+              className={`day-bar${i === active ? ' active' : ''}`}
+              x={x(i) + (slot - bar) / 2}
+              y={y(d[measure])}
+              width={bar}
+              height={Math.max(0, margin.top + plotHeight - y(d[measure]))}
+            />
+            {/* Counted from the last day, so the date of the figures is always labelled. */}
+            {(days.length - 1 - i) % labelEvery === 0 && x(i) > margin.left + 16 && (
+              <text x={i === days.length - 1 ? width - margin.right : x(i) + slot / 2} y={height - 6} textAnchor={i === days.length - 1 ? 'end' : 'middle'}>
+                {dayMonth(d.date)}
+              </text>
+            )}
+          </g>
+        ))}
+        <path className="average" d={line} />
+        {active !== null && <line className="crosshair" x1={x(active) + slot / 2} x2={x(active) + slot / 2} y1={margin.top} y2={margin.top + plotHeight} />}
+      </svg>
+      {day && active !== null && (
+        <div className="tooltip" role="status" style={x(active) > width / 2 ? { right: width - x(active) + 8 } : { left: x(active) + slot + 8 }}>
+          <strong>{format(day[measure])}</strong>
+          <span>{weekdayDate(day.date)}</span>
+          {dayAverage != null && <span>7-day average {format(dayAverage)}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
