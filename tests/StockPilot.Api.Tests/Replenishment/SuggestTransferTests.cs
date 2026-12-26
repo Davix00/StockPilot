@@ -57,6 +57,35 @@ public sealed class SuggestTransferTests(AnalyticsFixture fixture)
     }
 
     [Fact]
+    public async Task Cancelling_a_draft_frees_its_units_for_later_suggestions()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var dc = await s.DistributionCenterIdAsync();
+        var (first, second) = (await s.AddBranchAsync(), await s.AddBranchAsync());
+        var product = await AddProductAsync(s, dcOnHand: 30, (first, 0), (second, 0));
+        var one = await SuggestOkAsync(s, first);
+        var two = await SuggestOkAsync(s, second);
+        Assert.Equal((24, 6, 18), (one.TotalQty, two.TotalQty, two.ShortQty));
+
+        await MoveOkAsync(s, one.TransferId!.Value, "cancel");
+
+        // The first store has nothing on the way any more, and its 24 units cover what the second was short of.
+        var stock = await StockAsync(s, product);
+        Assert.Equal((0, 6, 30), (stock[first].InTransit, stock[second].InTransit, stock[dc].OnHand));
+        var rest = await SuggestOkAsync(s, second);
+        Assert.Equal((18, 0), (rest.TotalQty, rest.ShortQty));
+
+        // The first store can ask again and gets the 6 that are left.
+        var again = await SuggestOkAsync(s, first);
+        Assert.Equal((6, 18), (again.TotalQty, again.ShortQty));
+
+        // A recalculation does not count the cancelled units either.
+        await s.RecalculateTargetsAsync(first);
+        var target = await s.ExplainAsync(first, product);
+        Assert.Equal((6, 18), (target.Position.InTransitQty, target.SuggestedQty));
+    }
+
+    [Fact]
     public async Task Suggestions_running_at_the_same_time_do_not_promise_the_same_units()
     {
         var s = await Scenario.CreateAsync(fixture);
