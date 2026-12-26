@@ -1,9 +1,19 @@
 import type { Role } from '../api/types.ts'
 
-export type Action = 'runPlan' | 'draftOrders'
+export type Action =
+  | 'runPlan'
+  | 'draftOrders'
+  | 'approveOrders'
+  | 'receiveOrders'
 
 const buying: readonly Role[] = ['Buyer', 'Manager']
-const allowed: Record<Action, readonly Role[]> = { runPlan: buying, draftOrders: buying }
+const handling: readonly Role[] = ['Warehouse', 'Manager']
+const allowed: Record<Action, readonly Role[]> = {
+  runPlan: buying,
+  draftOrders: buying,
+  approveOrders: ['Manager'],
+  receiveOrders: handling,
+}
 
 /** Decides what the screens offer. The API checks every call again. */
 export const can = (role: Role, action: Action) => allowed[action].includes(role)

@@ -116,7 +116,7 @@ export class MockOrders {
     })
   }
 
-  private add(supplierId: number, branchId: number, expectedDate: string | null, user: DemoAccount): MockOrder {
+  add(supplierId: number, branchId: number, expectedDate: string | null, user: Pick<DemoAccount, 'displayName'>): MockOrder {
     const order: MockOrder = {
       id: this.nextId++,
       version: 1000,

@@ -1,9 +1,10 @@
 import { Link } from 'react-router'
 import { useDashboard } from '../../api/queries.ts'
-import type { Dashboard, DashboardBranch, PurchaseOrderStatus } from '../../api/types.ts'
+import type { Dashboard, DashboardBranch } from '../../api/types.ts'
 import { useScope, useUpdateParams, type Scope } from '../../shell/scope.ts'
 import { date, int, money, moneyShort, plural } from '../../ui/format.ts'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { statuses, statusLabels } from '../orders/status.ts'
 import { NoPlan, PlanRunner } from '../plan/PlanRunner.tsx'
 import { SalesChart } from './SalesChart.tsx'
 
@@ -56,7 +57,7 @@ export function OverviewPage() {
           </section>
           <section className="panel area-orders" aria-labelledby="orders-title">
             <h2 id="orders-title">Purchase orders by status</h2>
-            <OrdersByStatus rows={data.ordersByStatus} />
+            <OrdersByStatus rows={data.ordersByStatus} branchId={data.branchId} />
           </section>
           {data.branchId === null && (
             <section className="panel area-branches" aria-labelledby="branches-title">
@@ -107,15 +108,7 @@ function PlanSummary({ data, asOf, planAsOf, scope }: { data: Dashboard; asOf: s
   )
 }
 
-const statuses: { status: PurchaseOrderStatus; label: string }[] = [
-  { status: 'Draft', label: 'Draft' },
-  { status: 'Approved', label: 'Approved' },
-  { status: 'PartiallyReceived', label: 'Partially received' },
-  { status: 'Received', label: 'Received' },
-  { status: 'Cancelled', label: 'Cancelled' },
-]
-
-function OrdersByStatus({ rows }: { rows: Dashboard['ordersByStatus'] }) {
+function OrdersByStatus({ rows, branchId }: { rows: Dashboard['ordersByStatus']; branchId: number | null }) {
   if (rows.every((row) => row.count === 0)) return <p className="muted">No purchase orders yet. Drafts appear here once they are created from What to buy.</p>
   const max = Math.max(...rows.map((row) => row.value), 1)
   return (
@@ -129,11 +122,13 @@ function OrdersByStatus({ rows }: { rows: Dashboard['ordersByStatus'] }) {
         </tr>
       </thead>
       <tbody>
-        {statuses.map(({ status, label }) => {
+        {statuses.map((status) => {
           const row = rows.find((r) => r.status === status) ?? { count: 0, value: 0 }
           return (
             <tr key={status}>
-              <th scope="row">{label}</th>
+              <th scope="row">
+                <Link to={`/purchase-orders?status=${status}${branchId === null ? '' : `&branchId=${branchId}`}`}>{statusLabels[status]}</Link>
+              </th>
               <td className="num">{int(row.count)}</td>
               <td className="num">{money(row.value)}</td>
               <td className="bar-cell">{row.value > 0 && <i style={{ width: `${(row.value / max) * 100}%` }} />}</td>

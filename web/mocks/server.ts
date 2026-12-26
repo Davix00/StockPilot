@@ -57,6 +57,8 @@ export class MockApi {
   private nextId = 1
   /** New sessions start with the targets calculated. */
   startPlanned = false
+  /** Fills the purchase orders of new sessions. */
+  prepareOrders: (orders: MockOrders) => void = () => {}
   /** Every request as "METHOD /path?query", for assertions. */
   readonly calls: string[] = []
   /** Forced failures, checked before anything else. */
@@ -117,14 +119,16 @@ export class MockApi {
     }
     this.failedLogins.delete(userName)
     const id = `s${this.nextId++}`
+    const orders = new MockOrders()
     this.sessions.set(id, {
       account,
       planAsOf: this.startPlanned ? dashboardBase.asOf : null,
       classified: this.startPlanned,
-      orders: new MockOrders(),
+      orders,
       onOrder: new Map(),
       received: new Map(),
     })
+    this.prepareOrders(orders)
     return json(publicAccount(account), 200, { 'Set-Cookie': `mock_session=${id}; Path=/; HttpOnly; SameSite=Strict` })
   }
 

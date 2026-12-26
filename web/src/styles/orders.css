@@ -1,0 +1,286 @@
+a.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.button:hover {
+  background: var(--upright-soft);
+}
+
+a.button.primary {
+  border-color: var(--upright-fill);
+  background: var(--upright-fill);
+  color: var(--on-fill);
+}
+
+a.button.primary:hover {
+  background: color-mix(in srgb, var(--upright-fill) 85%, black);
+}
+
+.count {
+  margin-left: 2px;
+  color: var(--ink-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented span:has(.count) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A status: outlined while it is only a plan, filled once goods are committed. */
+.status-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: var(--text-s);
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.status-draft {
+  border-style: dashed;
+}
+
+.status-approved {
+  border-color: var(--upright);
+  background: var(--upright-soft);
+}
+
+.status-partiallyreceived {
+  border-color: var(--beam);
+  background: var(--beam-soft);
+  color: var(--beam-ink);
+}
+
+.status-received {
+  border-color: var(--upright-fill);
+  background: var(--upright-fill);
+  color: var(--on-fill);
+}
+
+.status-cancelled {
+  border-color: transparent;
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.orders tbody td:first-child a {
+  text-decoration: none;
+}
+
+.orders .product {
+  text-overflow: ellipsis;
+}
+
+.back {
+  margin-bottom: var(--s1);
+}
+
+.back a::before {
+  content: '‹ ';
+}
+
+.order-head {
+  align-items: center;
+}
+
+.order-head h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.order-head h1:focus {
+  outline: none;
+}
+
+.success {
+  margin-bottom: var(--s3);
+  padding: var(--s2) var(--s3);
+  background: var(--upright-soft);
+}
+
+.overtaken {
+  display: grid;
+  gap: var(--s1);
+  justify-items: start;
+  margin-bottom: var(--s3);
+  border: 1px solid var(--beam);
+}
+
+.overtaken ul {
+  padding-left: 1.2em;
+  list-style: disc;
+}
+
+.overtaken button {
+  color: var(--ink);
+}
+
+.order-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--s4);
+  align-items: start;
+  margin-top: var(--s4);
+}
+
+.order .list {
+  display: grid;
+  gap: var(--s2);
+}
+
+.history ol {
+  display: grid;
+  gap: var(--s3);
+  list-style: none;
+}
+
+.history li {
+  padding-left: var(--s3);
+  border-left: 3px solid var(--steel);
+}
+
+.history li.next {
+  border-left-color: var(--beam);
+}
+
+.history time {
+  display: block;
+  color: var(--ink-2);
+}
+
+.lines .product {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lines .sku {
+  margin-right: 0.3em;
+}
+
+.lines.editing td,
+.lines.editing th {
+  height: calc(var(--control) + 6px);
+}
+
+.lines.editing thead th,
+.lines.editing thead td {
+  height: var(--row);
+}
+
+.lines input {
+  width: 104px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lines input[aria-invalid] {
+  border-color: var(--alert-ink);
+  box-shadow: inset 0 0 0 1px var(--alert-ink);
+}
+
+.lines .changed > :first-child {
+  box-shadow: inset 3px 0 var(--upright);
+}
+
+.lines .removed > :first-child {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.lines .line-error td {
+  height: auto;
+  padding-block: var(--s1);
+  background: var(--alert-soft);
+  color: var(--alert-ink);
+  white-space: normal;
+}
+
+.add-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+.fields label {
+  display: grid;
+  gap: var(--s1);
+}
+
+@media (max-width: 999px) {
+  .order-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 859px) {
+  .add-line .search {
+    order: 0;
+  }
+
+  .fields label,
+  .fields input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+.narrow-only {
+  display: none;
+}
+
+@container list (max-width: 559px) {
+  .narrow-only {
+    display: inline;
+  }
+
+  .lines th.product {
+    height: 48px;
+  }
+
+  .lines .product .sku,
+  .lines .product .name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lines .name {
+    color: var(--ink-2);
+  }
+
+  .lines input {
+    width: 72px;
+    padding: 0 var(--s2);
+  }
+
+  .lines .quiet {
+    padding: 0 var(--s1);
+  }
+}

@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useDashboard, useDraftOrders } from '../../api/queries.ts'
 import type { Branch, SuggestResult } from '../../api/types.ts'
 import { int, money, moneyShort, plural } from '../../ui/format.ts'
@@ -86,7 +87,11 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
             <tbody>
               {result.orders.map((order) => (
                 <tr key={order.purchaseOrderId}>
-                  <td className="sku">PO-{order.purchaseOrderId}</td>
+                  <td>
+                    <Link className="sku" to={`/purchase-orders/${order.purchaseOrderId}`}>
+                      PO-{order.purchaseOrderId}
+                    </Link>
+                  </td>
                   <td>
                     {order.supplierName}
                     {!order.created && <span className="muted"> (added to an open draft)</span>}
@@ -108,6 +113,9 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
           </table>
         </div>
       )}
+      <p>
+        <Link to={`/purchase-orders?status=Draft&branchId=${result.branchId}`}>Open the drafts in Purchase orders</Link>
+      </p>
       <p>The list keeps showing these suggestions until the plan is recalculated. A new plan counts the drafts as on order.</p>
       <PlanRunner asOf={asOf} label="Recalculate the plan" primary />
     </>
