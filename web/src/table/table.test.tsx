@@ -128,6 +128,8 @@ describe('filters', () => {
     expect(screen.getByRole('button', { name: 'Filter Status: Lost' })).toHaveAccessibleDescription('This filter cannot be read. Change it or clear it.')
     expect(screen.getByRole('searchbox', { name: 'Filter Units' })).toBeInvalid()
     expect(api.calls).toContain('GET /purchase-orders?page=1&pageSize=50')
+    expect(screen.getByText('1 row')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Clear the filters' })).toBeVisible()
   })
 
   it('does not undo a filter that applies while a header is clicked', async () => {

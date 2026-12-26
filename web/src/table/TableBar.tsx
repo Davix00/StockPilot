@@ -42,7 +42,7 @@ export function TableBar<T>({ columns, view, shown, total, refused, children }: 
           {shown !== undefined && (!filtered ? !children && t.rows(shown) : total === undefined ? t.matching(shown) : t.rowsOf(shown, total))}
         </span>
       </p>
-      {filtered && (
+      {(filtered || view.unread) && (
         <button type="button" onClick={clear}>
           {texts.common.clearFilters}
         </button>
@@ -101,7 +101,7 @@ function FilterPanel<T>({ columns, view, shown, refused, onClose }: Pick<TableBa
         ))}
       </div>
       <div className="modal-actions">
-        {view.count > 0 && (
+        {(view.count > 0 || view.unread) && (
           <button type="button" onClick={view.clear}>
             {texts.common.clearFilters}
           </button>

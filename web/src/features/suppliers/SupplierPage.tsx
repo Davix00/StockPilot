@@ -74,7 +74,7 @@ function SupplierView({ supplier }: { supplier: Supplier }) {
       num: true,
       cell: (row) => int(row.orderedQty - row.receivedQty),
     },
-    { head: texts.orders.orderValue, field: 'orderedValue', kind: 'number', value: (row) => row.orderedValue, num: true, cell: (row) => money(row.orderedValue) },
+    { head: texts.orders.orderValue, field: 'orderedValue', kind: 'number', value: (row) => row.orderedValue, num: true, leaves: 1, cell: (row) => money(row.orderedValue) },
   ]
   const ordersView = useUrlView({ columns: orderColumns, prefix: 'orders' })
   const columns = productColumns(texts, (row) => linkTo(`/products/${row.id}`), { supplier: false })

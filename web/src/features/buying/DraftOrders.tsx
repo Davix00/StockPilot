@@ -46,7 +46,7 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
           <p>{t.question(lines, moneyShort(plan.data.purchaseValue))}</p>
           <ul>
             <li>
-              {t.always(lines, money(plan.data.purchaseValue))}
+              {t.always}
               {filtered && ` ${t.filterIgnored}`}
             </li>
             {plan.data.changedTargets > 0 && <li>{t.outdated(plan.data.changedTargets)}</li>}
@@ -85,7 +85,7 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
       head: texts.fields.supplier,
       field: 'supplier',
       value: (order) => `${order.supplierName} ${order.supplierCode}`,
-      className: 'spare',
+      className: 'spare wraps',
       cell: (order) => (
         <>
           {order.supplierName}

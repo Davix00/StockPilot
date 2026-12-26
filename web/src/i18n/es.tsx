@@ -368,7 +368,7 @@ export const es: Messages = {
         para que las cantidades tomen en cuenta el cambio.
       </>
     ),
-    always: (n, value) => `Siempre se toman todas las sugerencias del CEDIS: ${lines(n)} por ${value}.`,
+    always: 'Siempre se toman todas las sugerencias del CEDIS.',
     filterIgnored: 'Los filtros de la lista no aplican: también se piden las líneas que ahora no ves.',
     skipping: 'Se omiten los productos que ya están en un borrador abierto, para no pedir dos veces lo mismo.',
     notSent: 'No se envía nada a los proveedores. Un gerente aprueba o cancela cada borrador.',

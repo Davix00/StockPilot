@@ -7,6 +7,8 @@ import { canRead, cleanNumber, sortField, sortName, writeSpan, type Field, type 
 export interface View extends Sorting {
   /** How many filters are on. */
   count: number
+  /** Something is written that cannot be read, and filters nothing. */
+  unread: boolean
   /** Changes when everything is cleared, so that half-typed filters go too. */
   epoch: number
   setSort: (sort: string | null) => void
@@ -31,6 +33,7 @@ export function useLocalView(): View {
   return {
     ...view,
     count: Object.keys(view.filters).length,
+    unread: false,
     setSort: (sort) => setView((now) => ({ ...now, sort })),
     setFilter: (field, text) =>
       setView((now) => {
@@ -88,6 +91,7 @@ export function useUrlView({ columns, prefix = '', older = NO_OLDER, resets = []
     return found
   }
   const filters = readFilters(params)
+  const readable = Object.entries(filters).filter(([field, text]) => canRead(byField.get(field) ?? {}, text))
   const asked = params.get(`${lead}sort`)
   const sort = columns.some((column) => sortName(column) === sortField(asked)) ? asked : null
 
@@ -114,12 +118,11 @@ export function useUrlView({ columns, prefix = '', older = NO_OLDER, resets = []
     query: {
       sort,
       ...Object.fromEntries(
-        Object.entries(filters)
-          .filter(([field, text]) => canRead(byField.get(field) ?? {}, text))
-          .map(([field, text]) => [`f.${field}`, field === 'id' ? cleanNumber(text) : byField.get(field)?.kind === 'time' ? writeSpan(text) : text]),
+        readable.map(([field, text]) => [`f.${field}`, field === 'id' ? cleanNumber(text) : byField.get(field)?.kind === 'time' ? writeSpan(text) : text]),
       ),
     },
-    count: Object.keys(filters).length,
+    count: readable.length,
+    unread: readable.length < Object.keys(filters).length,
     setSort: (next) => write((now) => now, { [`${lead}sort`]: next }),
     setFilter: (field, text, typing) => write((now) => ({ ...now, [field]: text }), {}, typing),
     clear: () => {

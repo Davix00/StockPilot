@@ -77,7 +77,7 @@ it('drafts orders after a confirmation, and a new plan counts them', async () =>
   await user.click(await screen.findByRole('button', { name: 'Draft the orders of the whole plan' }))
   const confirm = within(await screen.findByRole('dialog', { name: 'Draft purchase orders for Dallas Distribution Center' }))
   expect(await confirm.findByText('60 suggested lines')).toBeVisible()
-  expect(confirm.getByText(/^It always takes every suggestion of the distribution center: 60 lines worth \$[\d,]+\. The filters of the list do not apply/)).toBeVisible()
+  expect(confirm.getByText(/^It always takes every suggestion of the distribution center\. The filters of the list do not apply/)).toBeVisible()
   expect(api.calls.some((call) => call.startsWith('POST'))).toBe(false)
 
   await user.click(confirm.getByRole('button', { name: 'Draft the orders' }))

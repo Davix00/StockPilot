@@ -14,7 +14,9 @@ const withLongTexts = (page: Page) =>
     let movements = 0
     const text = JSON.stringify(await response.json(), (key, value: unknown) => {
       if (/^(b|fromB|toB)ranchName$/.test(key)) return LONG_BRANCH
-      if (value === null || typeof value !== 'object' || !('movementId' in value)) return value
+      if (value === null || typeof value !== 'object') return value
+      if ('orderedValue' in value) return { ...value, status: 'PartiallyReceived' }
+      if (!('movementId' in value)) return value
       const n = movements++
       return {
         ...value,

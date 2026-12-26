@@ -429,7 +429,7 @@ export const en = {
         that count the change.
       </>
     ),
-    always: (n: number, value: string) => `It always takes every suggestion of the distribution center: ${lines(n)} worth ${value}.`,
+    always: 'It always takes every suggestion of the distribution center.',
     filterIgnored: 'The filters of the list do not apply, so lines you do not see now are drafted too.',
     skipping: 'Products already on an open draft are skipped, so nothing is ordered twice.',
     notSent: 'Nothing is sent to a supplier. A manager approves or cancels each draft.',
