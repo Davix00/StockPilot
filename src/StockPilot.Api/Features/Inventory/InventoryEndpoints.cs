@@ -16,6 +16,7 @@ public static class InventoryEndpoints
         PostMovements.Map(group);
         RecordStockoutDays.Map(group);
         CreateTransfer.Map(group);
+        GetTransfers.Map(group);
         GetTransferById.Map(group);
         ShipTransfer.Map(group);
         ReceiveTransfer.Map(group);
