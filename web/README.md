@@ -1,0 +1,75 @@
+# StockPilot web
+
+The web client of StockPilot: sign in, see the state of the chain, read the purchase plan, follow the calculation behind each suggestion and draft the purchase orders.
+
+Phase 1 has four screens: sign in, the application shell, Overview and What to buy. The other modules in the navigation open a page that says they are not built yet.
+
+## Run it
+
+Prerequisites: Node.js 22.13 or later.
+
+```bash
+npm ci
+
+# Without the API: an in-memory stand-in with a sample of the seeded data
+npm run dev:mock
+
+# Against the API at http://localhost:5080 (or STOCKPILOT_API_URL)
+npm run dev
+```
+
+Both serve http://localhost:5183. In development Vite forwards `/api` to the API. In production the API and the files of `npm run build` share one origin, and the server has to answer `index.html` for any path that is not a file, `/api`, `/health`, `/openapi` or `/scalar`.
+
+## Checks
+
+```bash
+npm run lint
+npm run typecheck
+npm test          # Vitest and Testing Library, over the mock API
+npm run e2e       # Playwright, over the mock API
+npm run build
+```
+
+Playwright drives the browser already installed: Edge on Windows, Chrome elsewhere. Set `PLAYWRIGHT_CHANNEL` to use another one.
+
+## Dependencies
+
+| Package | Why |
+| --- | --- |
+| `react`, `react-dom` | The interface |
+| `react-router` | Routes, and the filters kept in the URL |
+| `@tanstack/react-query` | Server state: caching, cancelling and refreshing after a recalculation |
+| `@fontsource/barlow`, `@fontsource/barlow-condensed` | The typeface, served from this site instead of a third party |
+
+The chart, the tables, the dialogs and the styles are plain SVG, HTML and CSS. For development: Vite, TypeScript, Vitest with jsdom and Testing Library, ESLint with the TypeScript and React Hooks rules, and Playwright with axe for the accessibility checks. TypeScript stays on 6.0 because typescript-eslint does not support 7 yet.
+
+## How it is organised
+
+```
+src/api/        the HTTP client, the JSON shapes and every query
+src/auth/       session, roles and the sign-in page
+src/shell/      navigation, branch selector, product search, user menu
+src/features/   one folder per screen; plan/ is shared by Overview and What to buy
+src/ui/         formatting, dialog, states, theme
+src/styles/     tokens first, then base, shell and screens
+mocks/          the in-memory API and its data
+e2e/            Playwright tests
+```
+
+- **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme choice is kept in `localStorage`.
+- **Roles decide what a screen offers, not what is allowed.** `src/auth/roles.ts` hides the actions a role lacks. The API checks every call.
+- **The URL holds the state worth sharing:** branch, supplier, page and the open calculation.
+- **A store asks, the distribution center buys.** What to buy starts at the distribution center. For a store it shows transfer requests and does not offer to draft purchase orders.
+- **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
+
+## Design
+
+The palette comes from a parts warehouse. Pallet racking has blue uprights and orange beams: blue marks what can be acted on and orange what is missing from the shelf. The greys are galvanized steel and the white is label stock. Barlow is drawn after road signs and licence plates, reads well at 14 px and has tabular figures. Its condensed cut sets the codes, as on a shelf label. The tokens are in `src/styles/tokens.css`, and a test checks their contrast against WCAG AA in both themes.
+
+| Key | Action |
+| --- | --- |
+| `/` | Go to the product search |
+| Up, Down, Home, End | Move through the rows of What to buy; an open calculation follows |
+| Enter | Open the calculation of the row |
+| Escape | Close the calculation, a dialog or a menu |
+| Left, Right | Read the sales chart day by day |
