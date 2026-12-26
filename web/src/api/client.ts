@@ -1,4 +1,5 @@
 import type { ProblemParams } from '../i18n/en.tsx'
+import { MONTH_USED_UP, monthUsedUp, untilAwake, WAKING } from './waking.ts'
 
 type Params = Record<string, string | number | boolean | null | undefined>
 
@@ -59,6 +60,9 @@ export interface Versioned<T> {
   etag: string
 }
 
+/** More than once, the wait does not help this call. */
+const MAX_WAKINGS = 2
+
 type Method = 'GET' | 'POST' | 'PUT'
 
 interface RequestOptions {
@@ -68,7 +72,21 @@ interface RequestOptions {
   etag?: string | null
 }
 
-async function request<T>(method: Method, url: string, { body, signal, etag }: RequestOptions = {}): Promise<Versioned<T>> {
+/** Sends a call, and sends it again when it arrived while the database was asleep: the API did nothing with it, so a change is not repeated. */
+async function request<T>(method: Method, url: string, options: RequestOptions = {}): Promise<Versioned<T>> {
+  for (let wakings = 0; ; wakings++) {
+    try {
+      return await send<T>(method, url, options)
+    } catch (error) {
+      const code = error instanceof ApiError ? error.problem.code : undefined
+      if (code === MONTH_USED_UP) monthUsedUp()
+      if (code !== WAKING || wakings === MAX_WAKINGS || !(await untilAwake())) throw error
+      options.signal?.throwIfAborted()
+    }
+  }
+}
+
+async function send<T>(method: Method, url: string, { body, signal, etag }: RequestOptions): Promise<Versioned<T>> {
   let response: Response
   try {
     response = await fetch(url, {

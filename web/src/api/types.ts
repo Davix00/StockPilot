@@ -12,6 +12,11 @@ export interface DemoAccount extends Session {
   password: string
 }
 
+export interface Demo {
+  /** When the data goes back to its start, or null when it does not. */
+  nextResetAt: string | null
+}
+
 export interface Paged<T> {
   items: T[]
   page: number

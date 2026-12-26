@@ -122,6 +122,13 @@
   top: calc(48px + var(--s3));
 }
 
+.demo-note {
+  margin-top: var(--s4);
+  padding: 0 var(--s4);
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+
 .nav-group + .nav-group {
   margin-top: var(--s4);
 }
@@ -177,6 +184,44 @@
   place-content: center;
   min-height: 100dvh;
   padding: var(--s4);
+}
+
+.waking {
+  width: min(480px, calc(100vw - 2 * var(--s4)));
+  margin: auto;
+  padding: var(--s5);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* Opaque: what is behind is not ready. */
+.waking::backdrop {
+  background: var(--ground);
+}
+
+.waking p,
+.waking button,
+.waking-bar {
+  margin-top: var(--s3);
+}
+
+.waking-bar {
+  height: 8px;
+  background: linear-gradient(90deg, transparent, var(--beam), transparent) 0 0 / 40% 100% repeat-x var(--line);
+  animation: waking 2.4s linear infinite;
+}
+
+@keyframes waking {
+  to {
+    background-position-x: 166.7%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waking-bar {
+    animation: none;
+  }
 }
 
 .topbar .language {

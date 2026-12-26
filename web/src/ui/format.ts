@@ -45,6 +45,7 @@ export const percentColumn = (n: number) => f().fixedShare.format(n)
 export const date = (value: string) => f().longDate.format(toDay(value))
 export const dateTime = (value: string) => f().moment.format(new Date(value))
 /** The day of a moment for the reader, who may be in another one than UTC. */
+export const timeOf = (value: string) => f().momentTime.format(new Date(value))
 export const dayOf = (value: string) => f().momentDate.format(new Date(value))
 /** The two halves of `dateTime`, for where they go on separate lines. */
 export const dateTimeParts = (value: string) => [f().momentDate.format(new Date(value)), f().momentTime.format(new Date(value))] as const

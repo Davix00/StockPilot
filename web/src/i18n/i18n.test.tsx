@@ -97,8 +97,9 @@ describe('problems', () => {
     const problems = [
       ...[...code.matchAll(/Extensions\("(\w+)"/g)].map((match) => match[1]),
       ...[...code.matchAll(/error\.Message, "(\w+)"\)/g)].map((match) => match[1]),
+      ...[...code.matchAll(/^\s+"(database\w+|outcomeUnknown|demo\w+Full)",/gm)].map((match) => match[1]),
     ]
-    const fields = [...code.matchAll(/(?:FieldErrors\.Single\(|errors\.Add\(|=> \("(?:ProductId|Qty)", )[^;\n]*", "(\w+)"/g)].map((match) => match[1])
+    const fields = [...code.matchAll(/(?:FieldErrors\.Single\(|\.Add\(|=> \("(?:ProductId|Qty)", )[^;\n]*", "(\w+)"/g)].map((match) => match[1])
     expect(problems.length).toBeGreaterThan(30)
     expect(problems.filter((name) => !Object.hasOwn(en.problems.codes, String(name)))).toEqual([])
     // An issue that this version of the API does not know either.

@@ -138,6 +138,17 @@ export const es: Messages = {
     failedHint: 'Intenta de nuevo.',
   },
 
+  demo: {
+    reset: (time) => `Prueba lo que quieras: cada día a las ${time} los datos regresan a como estaban.`,
+    resetShort: (time) => `Datos de demostración. Regresan a su inicio cada día a las ${time}.`,
+    wakingTitle: 'Despertando la demo',
+    waking: 'La base de datos duerme cuando nadie la usa. Tarda cerca de un minuto en arrancar y después esta página continúa sola.',
+    wakingSlow: 'Está tardando más de lo normal. Puedes dejar esta página abierta o volver más tarde.',
+    monthTitle: 'La demo está en pausa hasta el próximo mes',
+    month: 'Funciona con un plan gratuito de tiempo limitado al mes, y el de este mes ya se agotó. Regresa el primer día del próximo mes.',
+    tryAgain: 'Reintentar',
+  },
+
   shell: {
     skip: 'Ir al contenido',
     menu: 'Menú',
@@ -240,6 +251,13 @@ export const es: Messages = {
       unknown_sort: { title: 'La lista no se puede ordenar así', detail: () => 'La dirección pide una columna que esta lista no tiene. Haz clic en un encabezado para ordenar.' },
       unknown_filter: { title: 'La lista no tiene ese filtro', detail: () => 'La dirección filtra por una columna que esta lista no tiene. Limpia los filtros e intenta de nuevo.' },
       invalid_filter: { title: 'Un filtro no se puede leer', detail: () => 'Revisa lo que está escrito bajo los encabezados o limpia los filtros.' },
+      databaseWaking: { title: 'La demo todavía está despertando', detail: () => 'No se guardó nada. Intenta de nuevo en un minuto.' },
+      databaseMonthUsedUp: { title: 'La demo está en pausa hasta el próximo mes', detail: () => 'Agotó su tiempo gratuito. Regresa el primer día del mes.' },
+      outcomeUnknown: { title: 'Se perdió la conexión al guardar', detail: () => 'El cambio pudo guardarse o no. Recarga la página y revisa antes de repetirlo.' },
+      tooManyRequests: { title: 'Demasiadas solicitudes', detail: ({ seconds }) => `Intenta de nuevo en ${plural(seconds ?? 60, 'segundo')}.` },
+      tooManyChangesToday: { title: 'Demasiados cambios en un día', detail: ({ hours }) => `La demo limita cuánto puede cambiar una misma conexión. Intenta de nuevo en ${plural(hours ?? 24, 'hora')}.` },
+      demoDocumentsFull: { title: 'La demo está llena por hoy', detail: ({ max }) => `Los visitantes ya crearon ${int(max ?? 0)} órdenes y traspasos. Los datos regresan a su inicio cada día.` },
+      demoMovementsFull: { title: 'La demo está llena por hoy', detail: ({ max }) => `Los visitantes ya registraron ${int(max ?? 0)} movimientos. Los datos regresan a su inicio cada día.` },
     },
     fields: {
       unknownProduct: ({ productId }) => `El producto ${productId} no existe.`,
@@ -253,6 +271,7 @@ export const es: Messages = {
       endBeforeStart: () => 'El último día no puede ser anterior al primero.',
       unknownOption: () => 'Uno de los filtros tiene un valor desconocido.',
       branchOrZone: () => 'Elige una sucursal o una zona, no ambas.',
+      demoTooManyLines: ({ max }) => `La demo acepta como máximo ${lines(max ?? 0)} en un documento.`,
     },
   },
 

@@ -7,6 +7,7 @@ import { demoAccounts, MockApi } from '../../mocks/server.ts'
 import { createQueryClient } from '../api/queryClient.ts'
 import type { Role } from '../api/types.ts'
 import { routes } from '../routes.tsx'
+import { WakingScreen } from '../shell/WakingScreen.tsx'
 
 interface Options {
   path?: string
@@ -41,6 +42,7 @@ export async function renderApp({ path = '/', role = 'Buyer', planned = true, or
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
+      <WakingScreen />
     </QueryClientProvider>,
   )
   const location = () => router.state.location.pathname + router.state.location.search

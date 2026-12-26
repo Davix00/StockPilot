@@ -65,6 +65,10 @@ export class MockApi {
   startPlanned = false
   /** Fills the purchase orders of new sessions. */
   prepareOrders: (orders: MockOrders) => void = () => {}
+  /** Answers "waking up" this many times, as the public demo does when its database is paused. */
+  asleepFor = 0
+  /** When the data goes back to its start: 06:00 UTC, as in the public demo. Null: it does not. */
+  nextResetAt: string | null = '2026-12-01T06:00:00Z'
   /** Every request as "METHOD /path?query", for assertions. */
   readonly calls: string[] = []
   /** Forced failures, checked before anything else. */
@@ -80,6 +84,12 @@ export class MockApi {
     if (failure) return problem(failure.status, failure.title, failure.detail, failure.code ? { code: failure.code, params: failure.params } : undefined)
 
     if (path === '/auth/demo-accounts') return json(demoAccounts)
+    if (path === '/demo') return json({ nextResetAt: this.nextResetAt })
+    if (this.asleepFor > 0) {
+      this.asleepFor--
+      return problem(503, 'The database is waking up', 'Nothing was changed.', { code: 'databaseWaking' })
+    }
+    if (path === '/demo/database') return new Response(null, { status: 204 })
     if (path === '/auth/login') return this.login((await request.json()) as { userName: string; password: string })
 
     const id = /(?:^|;\s*)mock_session=(\w+)/.exec(request.headers.get('cookie') ?? '')?.[1] ?? ''

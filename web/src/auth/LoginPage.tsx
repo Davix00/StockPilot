@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client.ts'
-import { sessionQuery, useDemoAccounts, useSignIn } from '../api/queries.ts'
+import { sessionQuery, useDemoAccounts, useNextReset, useSignIn } from '../api/queries.ts'
+import { timeOf } from '../ui/format.ts'
 import { Brand } from '../ui/tags.tsx'
 import { safeReturnTo } from './session.ts'
 import { LanguageSwitch } from '../i18n/LanguageSwitch.tsx'
@@ -25,6 +26,7 @@ export function LoginPage() {
   const [params] = useSearchParams()
   const { data: session } = useQuery(sessionQuery)
   const { data: accounts = [] } = useDemoAccounts()
+  const nextReset = useNextReset()
   const signIn = useSignIn()
   const password = useRef<HTMLInputElement>(null)
 
@@ -78,7 +80,9 @@ export function LoginPage() {
       {accounts.length > 0 && (
         <section className="demo" aria-labelledby="demo-title">
           <h2 id="demo-title">{t.demoTitle}</h2>
-          <p className="muted">{t.demoHelp}</p>
+          <p className="muted">
+            {t.demoHelp} {nextReset && texts.demo.reset(timeOf(nextReset))}
+          </p>
           <ul className="rack">
             {accounts.map(({ userName, displayName, role, password: demoPassword }) => (
               <li key={userName}>

@@ -11,6 +11,8 @@ export interface ProblemParams {
   productId?: number
   qty?: number
   seconds?: number
+  hours?: number
+  max?: number
   status?: string
   field?: string
 }
@@ -65,6 +67,13 @@ export type ProblemCode =
   | 'unknown_sort'
   | 'unknown_filter'
   | 'invalid_filter'
+  | 'databaseWaking'
+  | 'databaseMonthUsedUp'
+  | 'outcomeUnknown'
+  | 'tooManyRequests'
+  | 'tooManyChangesToday'
+  | 'demoDocumentsFull'
+  | 'demoMovementsFull'
 
 const problemCodes: Record<ProblemCode, ProblemText> = {
   unreadableAnswer: { title: 'The server sent an answer this page cannot read', detail: () => '' },
@@ -104,6 +113,13 @@ const problemCodes: Record<ProblemCode, ProblemText> = {
   unknown_sort: { title: 'The list cannot be sorted like that', detail: () => 'The address asks for a column this list does not have. Click on a heading to sort by it.' },
   unknown_filter: { title: 'The list does not have that filter', detail: () => 'The address filters by a column this list does not have. Clear the filters and try again.' },
   invalid_filter: { title: 'A filter cannot be read', detail: () => 'Check what is written under the headings, or clear the filters.' },
+  databaseWaking: { title: 'The demo is still waking up', detail: () => 'Nothing was saved. Try again in a minute.' },
+  databaseMonthUsedUp: { title: 'The demo is paused until next month', detail: () => 'It used up its free time. It comes back on the first day of the month.' },
+  outcomeUnknown: { title: 'The connection was lost while saving', detail: () => 'The change may have been saved or not. Reload the page and check before you repeat it.' },
+  tooManyRequests: { title: 'Too many requests', detail: ({ seconds }) => `Try again in ${plural(seconds ?? 60, 'second')}.` },
+  tooManyChangesToday: { title: 'Too many changes for one day', detail: ({ hours }) => `The demo limits how much one connection can change. Try again in ${plural(hours ?? 24, 'hour')}.` },
+  demoDocumentsFull: { title: 'The demo is full for today', detail: ({ max }) => `Visitors have already created ${int(max ?? 0)} orders and transfers. The data goes back to its start every day.` },
+  demoMovementsFull: { title: 'The demo is full for today', detail: ({ max }) => `Visitors have already posted ${int(max ?? 0)} movements. The data goes back to its start every day.` },
 }
 
 /**
@@ -234,6 +250,17 @@ export const en = {
     failedHint: 'Try again.',
   },
 
+  demo: {
+    reset: (time: string) => `Try anything: every day at ${time} the data goes back to how it was.`,
+    resetShort: (time: string) => `Demo data. It goes back to its start every day at ${time}.`,
+    wakingTitle: 'Waking up the demo',
+    waking: 'The database sleeps when nobody uses it. It takes about a minute to start, and then this page continues by itself.',
+    wakingSlow: 'It is taking longer than usual. You can leave this page open or come back later.',
+    monthTitle: 'The demo is paused until next month',
+    month: 'It runs on a free plan with a limited time per month, and this month’s is used up. It comes back on the first day of next month.',
+    tryAgain: 'Try again',
+  },
+
   shell: {
     skip: 'Skip to content',
     menu: 'Menu',
@@ -313,6 +340,7 @@ export const en = {
       endBeforeStart: () => 'The last day must be on or after the first.',
       unknownOption: () => 'One of the filters has an unknown value.',
       branchOrZone: () => 'Choose a branch or a zone, not both.',
+      demoTooManyLines: ({ max }: ProblemParams) => `The demo accepts at most ${lines(max ?? 0)} in a document.`,
     },
   },
 

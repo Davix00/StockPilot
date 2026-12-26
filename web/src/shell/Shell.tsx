@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useSearchParams } from 'react-router'
+import { useNextReset } from '../api/queries.ts'
+import { timeOf } from '../ui/format.ts'
 import { useMediaQuery } from '../ui/hooks.ts'
 import { Modal } from '../ui/Modal.tsx'
 import { Brand } from '../ui/tags.tsx'
@@ -12,7 +14,8 @@ import { useMessages } from '../i18n/index.ts'
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   const [params] = useSearchParams()
-  const t = useMessages().shell
+  const { shell: t, demo } = useMessages()
+  const nextReset = useNextReset()
   // Moving between screens keeps the branch, not the filters of the screen left behind.
   const branchId = params.get('branchId')
   const search = branchId ? `?branchId=${branchId}` : ''
@@ -32,6 +35,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
           </ul>
         </div>
       ))}
+      {nextReset && <p className="demo-note">{demo.resetShort(timeOf(nextReset))}</p>}
     </nav>
   )
 }

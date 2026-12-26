@@ -5,6 +5,7 @@ import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { createQueryClient } from './api/queryClient.ts'
 import { routes } from './routes.tsx'
+import { WakingScreen } from './shell/WakingScreen.tsx'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -27,6 +28,7 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={createBrowserRouter(routes)} />
+      <WakingScreen />
     </QueryClientProvider>
   </StrictMode>,
 )

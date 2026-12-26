@@ -4,7 +4,7 @@ import type {
   AbcRun,
   Branch,
   Dashboard,
-  DemoAccount,
+  Demo, DemoAccount,
   Paged,
   Product,
   Session,
@@ -36,6 +36,10 @@ export const useDemoAccounts = () =>
     queryFn: ({ signal }) => api.get<DemoAccount[]>('/auth/demo-accounts', undefined, signal),
     staleTime: Infinity,
   })
+
+/** When the data of the public demo goes back to its start; null outside the demo. */
+export const useNextReset = () =>
+  useQuery({ queryKey: ['demo'], queryFn: ({ signal }) => api.get<Demo>('/demo', undefined, signal), staleTime: Infinity }).data?.nextResetAt ?? null
 
 /** Drops everything the previous user loaded. */
 function clearBusinessData(client: QueryClient) {
