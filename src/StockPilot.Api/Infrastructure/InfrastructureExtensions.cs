@@ -69,6 +69,7 @@ public static class InfrastructureExtensions
                 : StatusCodes.Status500InternalServerError,
         });
         app.UseStatusCodePages();
+        app.UseWebApp();
         app.UseCrossOriginGuard();
         app.UseRateLimiter();
         app.UseAuthentication();
