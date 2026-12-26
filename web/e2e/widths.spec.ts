@@ -74,7 +74,7 @@ for (const [language, locale] of [['English', 'en-US'], ['Spanish', 'es-MX']] as
             }
             if (!path.startsWith('/products/')) continue
             const recent = page.getByRole('table', { name: await say(page, 'Recent movements', 'Movimientos recientes') })
-            await expect(recent.getByRole('row').nth(1), address).toContainText(LONG_REFERENCE)
+            await expect(recent.getByRole('row').nth(2), address).toContainText(LONG_REFERENCE)
             await expect(recent.getByText(/^, [A-Z]{3}$/).first(), address).toBeVisible({ visible: wholeChain })
           }
         })
