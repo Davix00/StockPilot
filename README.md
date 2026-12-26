@@ -172,12 +172,12 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 | `POST /api/purchase-orders/{id}/receive`, partial | 23 orders, 37 lines each on average | 10 ms median, 21 ms average, 137 ms max |
 | Transfer create, ship and receive | 21 transfers, 387 lines each on average | 15, 26 and 31 ms average |
 | `GET /api/purchase-targets/{branchId}/{productId}` | One DC explanation, 11 stores | 2 ms; 66 ms on the first call |
-| `GET /api/dashboard`, whole chain | 24,000 stock rows, 23,436 targets, 90 days of sales | 102 ms median of 20 |
-| `GET /api/dashboard`, one branch | The DC; a store | 39 and 51 ms median of 20 |
+| `GET /api/dashboard`, whole chain | 24,000 stock rows, 23,436 targets, 90 days of sales | 111 ms median of 20 |
+| `GET /api/dashboard`, one branch | The DC; a store | 47 and 61 ms median of 20 |
 | `GET /api/movements`, default 30 days | 52,854 movements in the range, 50 per page | 12 ms median of 12; 11–14 ms filtered by branch, product or type |
 | `GET /api/movements`, all two years | 1,287,420 movements | 31 ms median of 12; 97 ms for page 10,000 of 100 rows |
 | `GET /api/products/{id}/stock` | 12 branches | 2 ms median of 12 |
-| `GET /api/purchase-targets` | First page of 23,436 targets | 47 ms median of 12 |
+| `GET /api/purchase-targets` | First page of 23,436 targets | 69 ms median of 20 |
 | `POST /api/transfers/suggest` | 11 stores, 2 in turn and 9 at once: 7,400 lines, 77,671 units, 1,928 lines short | 24–99 ms (rerun, nothing to add: 15–50 ms) |
 | `GET /api/transfers` | 20,000 generated transfers with 800,000 lines | 14 ms median of 20; 16 ms for 100 rows of one branch |
 

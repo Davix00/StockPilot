@@ -781,6 +781,7 @@ tr.selected > * {
   display: grid;
   gap: var(--s2);
   justify-items: start;
+  margin-bottom: var(--s3);
   border: 1px solid var(--beam);
 }
 
