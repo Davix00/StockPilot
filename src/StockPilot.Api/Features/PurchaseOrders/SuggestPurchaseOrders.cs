@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
+using System.Security.Claims;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using StockPilot.Api.Features.Auth;
@@ -46,6 +47,7 @@ public static class SuggestPurchaseOrders
            .ProducesProblem(StatusCodes.Status404NotFound);
 
     public static async Task<Results<Ok<SuggestPurchaseOrdersResponse>, ProblemHttpResult>> HandleAsync(
+        ClaimsPrincipal user,
         SqlConnectionFactory db,
         CancellationToken cancellationToken,
         [Range(1, int.MaxValue)] int? branchId = null)
@@ -53,7 +55,7 @@ public static class SuggestPurchaseOrders
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(new CommandDefinition(
             "dbo.PurchaseOrders_Suggest",
-            new { BranchId = branchId },
+            new { BranchId = branchId, CreatedByUserId = user.GetUserId() },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 

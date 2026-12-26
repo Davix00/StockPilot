@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
 using StockPilot.Api.Features.Auth;
@@ -34,6 +35,7 @@ public static class CreatePurchaseOrder
 
     public static async Task<Results<Created<PurchaseOrderDetails>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         CreatePurchaseOrderRequest request,
+        ClaimsPrincipal user,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken)
@@ -52,6 +54,7 @@ public static class CreatePurchaseOrder
             request.BranchId,
             ExpectedDate = request.ExpectedDate?.ToDateTime(TimeOnly.MinValue),
             Lines = PurchaseOrderCommands.ToLineList(lines),
+            CreatedByUserId = user.GetUserId(),
         };
 
         await using var connection = await db.OpenAsync(cancellationToken);

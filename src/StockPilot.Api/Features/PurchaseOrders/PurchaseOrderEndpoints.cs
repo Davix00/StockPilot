@@ -2,7 +2,7 @@ namespace StockPilot.Api.Features.PurchaseOrders;
 
 /// <summary>
 /// Purchase orders to suppliers: drafting (from purchase suggestions or by hand), approval, cancellation and
-/// receiving. The data work is in the <c>PurchaseOrders_*</c> procedures (scripts 4001-4005).
+/// receiving. The data work is in the <c>PurchaseOrders_*</c> procedures (scripts 4001-4008).
 /// Changes use optimistic concurrency through ETag / If-Match (see <see cref="PurchaseOrderETag"/>).
 /// </summary>
 public static class PurchaseOrderEndpoints
