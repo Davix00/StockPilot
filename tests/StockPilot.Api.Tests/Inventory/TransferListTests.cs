@@ -5,14 +5,14 @@ using StockPilot.Api.Tests.Infrastructure;
 
 namespace StockPilot.Api.Tests.Inventory;
 
-/// <summary>Five transfers in a database of their own, so totals are exact while other tests create transfers.</summary>
+/// <summary>Six transfers in a database of their own, so totals are exact while other tests create transfers.</summary>
 public sealed class TransferListFixture : SeededApiFixture
 {
     public const int Dc = 1;
     public const int North = 2;
     public const int South = 3;
 
-    /// <summary>In creation order: DC to North (Draft, InTransit, Received), DC to South (Draft), North to South (Draft).</summary>
+    /// <summary>In creation order: DC to North (Draft, InTransit, Received), DC to South (Draft), North to South (Draft, Cancelled).</summary>
     public IReadOnlyList<TransferDetails> Transfers { get; private set; } = [];
 
     protected override async ValueTask OnSeededAsync()
@@ -33,7 +33,8 @@ public sealed class TransferListFixture : SeededApiFixture
         received = await MoveAsync(await MoveAsync(received, "ship"), "receive");
         var toSouth = await client.CreateTransferOkAsync(Dc, South, new MovementLine(first, 5));
         var betweenStores = await client.CreateTransferOkAsync(North, South, new MovementLine(first, 6));
-        Transfers = [draft, inTransit, received, toSouth, betweenStores];
+        var cancelled = await MoveAsync(await client.CreateTransferOkAsync(North, South, new MovementLine(second, 7)), "cancel");
+        Transfers = [draft, inTransit, received, toSouth, betweenStores, cancelled];
 
         async Task<TransferDetails> MoveAsync(TransferDetails transfer, string action) =>
             await (await client.TransitionAsync(transfer.Id, action, transfer.ETag)).ShouldBeOkAsync<TransferDetails>();
@@ -55,7 +56,7 @@ public sealed class TransferListTests(TransferListFixture fixture) : IClassFixtu
             t.Id, t.FromBranchId, t.FromBranchName, t.ToBranchId, t.ToBranchName, t.Status,
             t.Lines.Count, t.Lines.Sum(line => line.Qty), t.CreatedAt, t.ShippedAt, t.ReceivedAt));
         Assert.Equal(expected, page.Items);
-        Assert.Equal((1, 25, 5, 1), (page.Page, page.PageSize, page.TotalCount, page.TotalPages));
+        Assert.Equal((1, 25, 6, 1), (page.Page, page.PageSize, page.TotalCount, page.TotalPages));
     }
 
     // Positions in the fixture's list, newest first. A branch matches as origin or destination.
@@ -63,9 +64,10 @@ public sealed class TransferListTests(TransferListFixture fixture) : IClassFixtu
     [InlineData("status=Draft", new[] { 4, 3, 0 })]
     [InlineData("status=InTransit", new[] { 1 })]
     [InlineData("status=Received", new[] { 2 })]
+    [InlineData("status=Cancelled", new[] { 5 })]
     [InlineData("branchId=1", new[] { 3, 2, 1, 0 })]
-    [InlineData("branchId=2", new[] { 4, 2, 1, 0 })]
-    [InlineData("branchId=3", new[] { 4, 3 })]
+    [InlineData("branchId=2", new[] { 5, 4, 2, 1, 0 })]
+    [InlineData("branchId=3", new[] { 5, 4, 3 })]
     [InlineData("branchId=2&status=Draft", new[] { 4, 0 })]
     [InlineData("branchId=999999", new int[0])]
     public async Task GetTransfers_filters_by_status_and_branch(string query, int[] expected)
@@ -83,7 +85,7 @@ public sealed class TransferListTests(TransferListFixture fixture) : IClassFixtu
         for (var number = 1; number <= 3; number++)
         {
             var page = await GetPageAsync($"page={number}&pageSize=2");
-            Assert.Equal((5, 3), (page.TotalCount, page.TotalPages));
+            Assert.Equal((6, 3), (page.TotalCount, page.TotalPages));
             ids.AddRange(page.Items.Select(item => item.Id));
         }
 

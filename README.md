@@ -46,7 +46,7 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 | `Zone`, `Branch`, `Supplier`, `ProductLine`, `Product` | The chain (one branch is the DC), suppliers with origin and lead time, the catalog with current unit cost |
 | `InventoryMovement` | The signed ledger: `Receipt` and `TransferIn` (+), `Sale` and `TransferOut` (−), `Adjustment` (±) |
 | `Stock`, `StockoutDay` | On hand per branch and product (always the sum of the ledger); every whole day an active product spent at zero |
-| `Transfer`, `TransferLine` | Stock moving between branches: `Draft`, `InTransit`, `Received` |
+| `Transfer`, `TransferLine` | Stock moving between branches: `Draft`, `InTransit`, `Received`, `Cancelled` |
 | `AbcClassification`, `AbcZoneClassification`, `AbcChainClassification`, `AbcRun` | The latest class per branch, per zone and for the whole chain, and a log of runs |
 | `PurchaseTarget`, `PurchaseTargetStoreDemand`, `ReplenishmentServiceLevel`, `ReplenishmentRun` | The latest target per branch and product, with every input of its calculation; for the DC, each store's share of its demand |
 | `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled`; who created and approved them |
@@ -72,7 +72,7 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 
 ## API
 
-Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a `traceId`. Lists that can grow are paginated (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). Transfers and purchase orders return an `ETag`. Changing an existing one (ship, receive, approve, cancel, edit lines) requires `If-Match`: 428 without it, 412 when it is stale. Everything under `/api` needs a session (see [Sign-in and roles](#sign-in-and-roles)).
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a `traceId`. Lists that can grow are paginated (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). Transfers and purchase orders return an `ETag`. Changing an existing one (ship, receive, cancel, approve, edit lines) requires `If-Match`: 428 without it, 412 when it is stale. Everything under `/api` needs a session (see [Sign-in and roles](#sign-in-and-roles)).
 
 | Feature | Endpoint | Purpose |
 | --- | --- | --- |
@@ -91,6 +91,7 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | | `GET /api/transfers?status=&branchId=` | Transfers, newest first; the branch matches as origin or destination |
 | | `POST /api/transfers/suggest?branchId=` | Draft a store's transfer from its suggestions, limited to what the DC has available (safe to repeat) |
 | | `POST /api/transfers`, `GET /api/transfers/{id}`, `POST /api/transfers/{id}/ship`, `POST /api/transfers/{id}/receive` | Move stock between branches: Draft, InTransit, Received |
+| | `POST /api/transfers/{id}/cancel` | Cancel a draft: its units stop counting as in transit and are available to suggestions again (409 once shipped) |
 | ABC | `POST /api/abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch, per zone and (without `zoneId`) for the whole chain |
 | | `GET /api/abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /api/abc/summary?branchId=&zoneId=` | Classes ranked within each line; value and units per class |
 | Replenishment | `POST /api/purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch (stores, then the DC), or of one |
@@ -110,8 +111,8 @@ In Development, the OpenAPI document is at `/openapi/v1.json` and the Scalar UI 
 | Role | May |
 | --- | --- |
 | `Viewer` | Read everything |
-| `Buyer` | Also recalculate ABC and targets, run the suggestions (purchase orders and transfers), create and edit purchase orders |
-| `Warehouse` | Also post movements and stockout days, suggest, create, ship and receive transfers, and receive purchase orders |
+| `Buyer` | Also recalculate ABC and targets, run the suggestions (purchase orders and transfers), create and edit purchase orders, and cancel draft transfers |
+| `Warehouse` | Also post movements and stockout days, suggest, create, ship, receive and cancel transfers, and receive purchase orders |
 | `Manager` | Everything; the only one who approves or cancels purchase orders |
 
 - Passwords are stored as ASP.NET Core Identity hashes (`PasswordHasher`). An unknown user, a wrong password and a deactivated user get the same answer after the same hash calculation.
@@ -160,7 +161,7 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 
 | Operation | Volume | Time |
 | --- | --- | --- |
-| Seeder: create the database, run the 26 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
+| Seeder: create the database, run the 27 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
 | `POST /api/abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
 | `POST /api/purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
 | `POST /api/purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
@@ -199,7 +200,7 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **A store run leaves the DC as it was.** The DC's targets are as fresh as its last whole-chain or DC run, so run one of those before `POST /api/purchase-orders/suggest` for the DC.
 - **The DC's target row holds totals.** Its day and unit counts are store-days and store units, and its trend factor is the forecast divided by the sum of the stores' averages. The per-store values are in `PurchaseTargetStoreDemand` and the explanation.
 - **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /api/abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
-- **A draft transfer does not reserve stock.** `POST /api/transfers/suggest` leaves out the units on the DC's open drafts, but `POST /api/transfers` accepts any quantity. Shipping checks the stock again and answers 409 instead of going below zero. Stores are served in the order they ask, and drafts cannot be cancelled.
+- **A draft transfer does not reserve stock.** `POST /api/transfers/suggest` leaves out the units on the DC's open drafts, but `POST /api/transfers` accepts any quantity. Shipping checks the stock again and answers 409 instead of going below zero. Stores are served in the order they ask. Cancelling a draft frees its units, but if the store's targets were recalculated while the draft was open, recalculate them before suggesting again: the stored suggestion had already left those units out.
 - **A sale posted today moves the dashboard to today.** `asOf` is the last sale of the chain. Receipts, adjustments and transfers do not move it, but a sale posted weeks after the seeded history does: the 90 days of the chart and the demand window then include the days in between, without sales.
 - **Signing out only removes the browser's cookie.** Sessions are not stored on the server, so a copied cookie works until it expires or the user is deactivated.
 - **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.
@@ -248,13 +249,13 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 312 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 321 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
 - The ABC and replenishment tests use hand-made datasets whose expected results are worked out in the comments. That includes the DC: three stores' demand, their sum, the pooled deviation and the netting are worked out by hand.
 - The end-to-end test drives the whole chain through the API: ABC, targets, the DC's demand checked against its stores, a suggested order for the DC, approval, a partial receipt, the stock and the ledger, then a recalculation.
-- The transfer suggestion tests cover two stores drawing on the same DC stock, several asking at once, repeats, and shipping what was suggested.
+- The transfer suggestion tests cover two stores drawing on the same DC stock, several asking at once, repeats, shipping what was suggested, and reusing the units of a cancelled draft.
 - The access tests take the list of endpoints from the running app, call each one without a session and with every role, and fail when a new endpoint that changes data has no row in the role matrix.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 

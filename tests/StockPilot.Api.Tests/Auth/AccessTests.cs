@@ -37,6 +37,7 @@ public sealed partial class AccessTests(AuthFixture fixture)
         ["POST /api/stock/stockout-days"] = Warehousing,
         ["POST /api/transfers"] = Warehousing,
         ["POST /api/transfers/suggest"] = TransferRequests,
+        ["POST /api/transfers/{id:int}/cancel"] = TransferRequests,
         ["POST /api/transfers/{id:int}/ship"] = Warehousing,
         ["POST /api/transfers/{id:int}/receive"] = Warehousing,
     };

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.Inventory;
 using StockPilot.Api.Tests.Infrastructure;
 
@@ -118,6 +119,73 @@ public sealed class TransferTests(InventoryFixture fixture)
         Assert.Equal(2, (await fixture.TransferMovementsAsync(transfer.Id)).Count);
     }
 
+    [Theory]
+    [InlineData(UserRole.Buyer)]
+    [InlineData(UserRole.Warehouse)]
+    [InlineData(UserRole.Manager)]
+    public async Task CancelTransfer_ends_a_draft_without_moving_stock(UserRole role)
+    {
+        var productId = fixture.ReserveDcProduct();
+        var dcOnHand = await fixture.OnHandAsync(fixture.DistributionCenterId, productId);
+        var transfer = await _client.CreateTransferOkAsync(fixture.DistributionCenterId, fixture.OtherStoreId, new MovementLine(productId, 2));
+        using var client = fixture.CreateClient(role);
+
+        var response = await client.TransitionAsync(transfer.Id, "cancel", transfer.ETag);
+
+        var cancelled = await response.ShouldBeOkAsync<TransferDetails>();
+        Assert.Equal((TransferStatus.Cancelled, null, null), (cancelled.Status, cancelled.ShippedAt, cancelled.ReceivedAt));
+        Assert.Equal(transfer.Lines, cancelled.Lines);
+        Assert.NotEqual(transfer.ETag, cancelled.ETag);
+        Assert.Equal(cancelled.ETag, response.Headers.ETag?.Tag);
+        Assert.Equal(dcOnHand, await fixture.OnHandAsync(fixture.DistributionCenterId, productId));
+        Assert.Empty(await fixture.TransferMovementsAsync(transfer.Id));
+
+        // Final: it cannot be shipped, received or cancelled again.
+        foreach (var action in new[] { "ship", "receive", "cancel" })
+        {
+            var problem = await (await _client.TransitionAsync(transfer.Id, action, cancelled.ETag)).ShouldBeProblemAsync(HttpStatusCode.Conflict);
+            Assert.Contains("is Cancelled", problem.Detail);
+        }
+    }
+
+    [Fact]
+    public async Task CancelTransfer_of_a_shipped_or_received_transfer_returns_conflict_problem()
+    {
+        var transfer = await CreateDraftAsync();
+        var current = transfer;
+        foreach (var (action, status) in new[] { ("ship", "InTransit"), ("receive", "Received") })
+        {
+            current = await (await _client.TransitionAsync(transfer.Id, action, current.ETag)).ShouldBeOkAsync<TransferDetails>();
+
+            var problem = await (await _client.TransitionAsync(transfer.Id, "cancel", current.ETag)).ShouldBeProblemAsync(HttpStatusCode.Conflict);
+
+            Assert.Equal("Invalid transfer status", problem.Title);
+            Assert.Contains(status, problem.Detail);
+        }
+    }
+
+    [Fact]
+    public async Task CancelTransfer_needs_the_current_etag()
+    {
+        var transfer = await CreateDraftAsync();
+        await (await _client.TransitionAsync(transfer.Id, "cancel", ifMatch: null)).ShouldBeProblemAsync(HttpStatusCode.PreconditionRequired);
+        await (await _client.TransitionAsync(transfer.Id, "ship", transfer.ETag)).ShouldBeOkAsync<TransferDetails>();
+
+        await (await _client.TransitionAsync(transfer.Id, "cancel", transfer.ETag)).ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed);
+    }
+
+    [Fact]
+    public async Task Shipping_and_cancelling_at_the_same_time_does_only_one_of_them()
+    {
+        var transfer = await CreateDraftAsync();
+
+        var responses = await Task.WhenAll(new[] { "ship", "cancel", "ship", "cancel" }.Select(action => _client.TransitionAsync(transfer.Id, action, "*")));
+
+        var done = await Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK).ShouldBeOkAsync<TransferDetails>();
+        Assert.Equal(3, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        Assert.Equal(done.Status == TransferStatus.InTransit ? 1 : 0, (await fixture.TransferMovementsAsync(transfer.Id)).Count);
+    }
+
     [Fact]
     public async Task ReceiveTransfer_with_a_stale_etag_returns_precondition_failed_problem()
     {
@@ -187,6 +255,7 @@ public sealed class TransferTests(InventoryFixture fixture)
     [Theory]
     [InlineData("ship")]
     [InlineData("receive")]
+    [InlineData("cancel")]
     public async Task Transitions_of_an_unknown_transfer_return_not_found_problem(string action)
     {
         var response = await _client.TransitionAsync(999_999, action, "*");

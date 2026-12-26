@@ -25,7 +25,7 @@ public static class AccessPolicies
     /// <summary>Movements, stockout days, transfers and receiving purchase orders.</summary>
     public const string Warehousing = nameof(Warehousing);
 
-    /// <summary>Draft the transfer a store's targets suggest: buyers plan it, the warehouse carries it out.</summary>
+    /// <summary>Draft the transfer a store's targets suggest and cancel drafts: buyers plan them, the warehouse carries them out.</summary>
     public const string TransferRequests = nameof(TransferRequests);
 
     /// <summary>Approve and cancel purchase orders.</summary>
