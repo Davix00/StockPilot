@@ -23,23 +23,47 @@ public static class GetTransfers
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
 
-    // Page the transfer ids first, then join names and add up lines for that page only (see GetPurchaseOrders).
-    private const string Sql = """
-        SELECT COUNT(*)
-        FROM dbo.Transfer AS t
-        WHERE (@StatusId IS NULL OR t.TransferStatusId = @StatusId)
+    // The page finds the transfer ids first; names and line totals are read for those rows only, unless the request sorts
+    // or filters by them (see GetPurchaseOrders).
+    public static ListColumns Columns { get; } = new(
+        "dbo.Transfer AS t",
+        """
+        (@StatusId IS NULL OR t.TransferStatusId = @StatusId)
           AND (@BranchId IS NULL OR t.FromBranchId = @BranchId OR t.ToBranchId = @BranchId)
-        OPTION (RECOMPILE);
+        """,
+        defaultOrder: "t.TransferId DESC",
+        key: [("t.TransferId", true)],
+        joins:
+        [
+            new("JOIN dbo.Branch AS fb ON fb.BranchId = t.FromBranchId", "fb"),
+            new("JOIN dbo.Branch AS tb ON tb.BranchId = t.ToBranchId", "tb"),
+            new("""
+                CROSS APPLY (
+                    SELECT COUNT(*) AS LineCount, COALESCE(SUM(tl.Qty), 0) AS TotalQty
+                    FROM dbo.TransferLine AS tl
+                    WHERE tl.TransferId = t.TransferId
+                ) AS l
+                """, "l"),
+        ],
+        columns:
+        [
+            ListColumn.Text("source", "fb.Name", "fb.Code"),
+            ListColumn.Text("destination", "tb.Name", "tb.Code"),
+            ListColumn.Whole("id", "t.TransferId"),
+            ListColumn.Whole("fromBranchId", "t.FromBranchId"),
+            ListColumn.Text("fromBranchName", "fb.Name"),
+            ListColumn.Whole("toBranchId", "t.ToBranchId"),
+            ListColumn.Text("toBranchName", "tb.Name"),
+            ListColumn.Codes<TransferStatus>("status", "t.TransferStatusId"),
+            ListColumn.Whole("lineCount", "l.LineCount"),
+            ListColumn.Whole("totalQty", "l.TotalQty"),
+            ListColumn.Moment("createdAt", "t.CreatedAt"),
+            ListColumn.Moment("shippedAt", "t.ShippedAt", nullable: true),
+            ListColumn.Moment("receivedAt", "t.ReceivedAt", nullable: true),
+        ]);
 
-        WITH PageOfTransfers AS (
-            SELECT t.TransferId
-            FROM dbo.Transfer AS t
-            WHERE (@StatusId IS NULL OR t.TransferStatusId = @StatusId)
-              AND (@BranchId IS NULL OR t.FromBranchId = @BranchId OR t.ToBranchId = @BranchId)
-            ORDER BY t.TransferId DESC
-            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        )
-        SELECT t.TransferId AS Id,
+    private const string Select = """
+        t.TransferId AS Id,
                t.FromBranchId, fb.Name AS FromBranchName,
                t.ToBranchId, tb.Name AS ToBranchName,
                t.TransferStatusId AS Status,
@@ -47,17 +71,6 @@ public static class GetTransfers
                TODATETIMEOFFSET(t.CreatedAt, 0) AS CreatedAt,
                TODATETIMEOFFSET(t.ShippedAt, 0) AS ShippedAt,
                TODATETIMEOFFSET(t.ReceivedAt, 0) AS ReceivedAt
-        FROM PageOfTransfers AS pg
-        JOIN dbo.Transfer AS t ON t.TransferId = pg.TransferId
-        JOIN dbo.Branch AS fb ON fb.BranchId = t.FromBranchId
-        JOIN dbo.Branch AS tb ON tb.BranchId = t.ToBranchId
-        CROSS APPLY (
-            SELECT COUNT(*) AS LineCount, COALESCE(SUM(tl.Qty), 0) AS TotalQty
-            FROM dbo.TransferLine AS tl
-            WHERE tl.TransferId = t.TransferId
-        ) AS l
-        ORDER BY t.TransferId DESC
-        OPTION (RECOMPILE);
         """;
 
     public static void Map(IEndpointRouteBuilder app) =>
@@ -67,9 +80,10 @@ public static class GetTransfers
            .WithDescription(
                "Paginated transfers, newest first, with line count and units. Filter by `status` (Draft, InTransit, Received, Cancelled) " +
                $"and by `branchId`, which matches the origin or the destination. `page` is 1-based, `pageSize` is 1..{MaxPageSize}.")
-           .ProducesValidationProblem();
+           .WithColumns(Columns);
 
     public static async Task<Results<Ok<PagedResponse<TransferListItem>>, ValidationProblem>> HandleAsync(
+        HttpRequest request,
         SqlConnectionFactory db,
         CancellationToken cancellationToken,
         TransferStatus? status = null,
@@ -84,6 +98,12 @@ public static class GetTransfers
                 "status", $"Unknown status. Use one of: {string.Join(", ", Enum.GetNames<TransferStatus>())}.", "unknownOption");
         }
 
+        var (query, problem) = Columns.Read(request.Query);
+        if (query is null)
+        {
+            return problem!;
+        }
+
         var parameters = new
         {
             StatusId = (byte?)status,
@@ -94,7 +114,7 @@ public static class GetTransfers
 
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(
-            new CommandDefinition(Sql, parameters, cancellationToken: cancellationToken));
+            new CommandDefinition(query.PageSql(Select, "TransferId"), query.Parameters(parameters), cancellationToken: cancellationToken));
 
         var totalCount = await results.ReadSingleAsync<int>();
         var items = (await results.ReadAsync<TransferListItem>()).AsList();

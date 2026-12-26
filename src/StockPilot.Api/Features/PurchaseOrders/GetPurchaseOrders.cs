@@ -5,6 +5,7 @@ using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
 
+/// <param name="OutstandingQty">Units still to arrive: ordered - received, and 0 once the order is cancelled.</param>
 public sealed record PurchaseOrderListItem(
     int Id,
     PurchaseOrderStatus Status,
@@ -19,6 +20,7 @@ public sealed record PurchaseOrderListItem(
     int LineCount,
     int OrderedQty,
     int ReceivedQty,
+    int OutstandingQty,
     decimal OrderedValue,
     string? CreatedBy,
     string? ApprovedBy);
@@ -28,48 +30,67 @@ public static class GetPurchaseOrders
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
 
-    // Page the order ids first, then join names and aggregate lines for that page only.
-    // OPTION (RECOMPILE) lets SQL Server drop the filters that do not apply (see GetProducts).
-    private const string Sql = """
-        SELECT COUNT(*)
-        FROM dbo.PurchaseOrder AS po
-        WHERE (@StatusId IS NULL OR po.PurchaseOrderStatusId = @StatusId)
+    private const string OutstandingQty = "CASE WHEN po.PurchaseOrderStatusId = 5 THEN 0 ELSE t.OrderedQty - t.ReceivedQty END"; // 5: Cancelled
+
+    // The page finds the order ids first; names and line totals are read for those rows only, unless the request sorts or
+    // filters by them.
+    public static ListColumns Columns { get; } = new(
+        "dbo.PurchaseOrder AS po",
+        """
+        (@StatusId IS NULL OR po.PurchaseOrderStatusId = @StatusId)
           AND (@SupplierId IS NULL OR po.SupplierId = @SupplierId)
           AND (@BranchId IS NULL OR po.BranchId = @BranchId)
-        OPTION (RECOMPILE);
+        """,
+        defaultOrder: "po.PurchaseOrderId DESC",
+        key: [("po.PurchaseOrderId", true)],
+        joins:
+        [
+            new("JOIN dbo.Supplier AS s ON s.SupplierId = po.SupplierId", "s"),
+            new("JOIN dbo.Branch AS b ON b.BranchId = po.BranchId", "b"),
+            new("LEFT JOIN dbo.AppUser AS creator ON creator.AppUserId = po.CreatedByUserId", "creator"),
+            new("LEFT JOIN dbo.AppUser AS approver ON approver.AppUserId = po.ApprovedByUserId", "approver"),
+            new("""
+                CROSS APPLY (
+                    SELECT COUNT(*) AS LineCount,
+                           COALESCE(SUM(l.OrderedQty), 0) AS OrderedQty,
+                           COALESCE(SUM(l.ReceivedQty), 0) AS ReceivedQty,
+                           COALESCE(SUM(l.OrderedQty * l.UnitCost), 0) AS OrderedValue
+                    FROM dbo.PurchaseOrderLine AS l
+                    WHERE l.PurchaseOrderId = po.PurchaseOrderId
+                ) AS t
+                """, "t"),
+        ],
+        columns:
+        [
+            ListColumn.Text("supplier", "s.Code", "s.Name"),
+            ListColumn.Text("branch", "b.Code", "b.Name"),
+            ListColumn.Whole("id", "po.PurchaseOrderId"),
+            ListColumn.Codes<PurchaseOrderStatus>("status", "po.PurchaseOrderStatusId"),
+            ListColumn.Whole("supplierId", "po.SupplierId"),
+            ListColumn.Text("supplierCode", "s.Code"),
+            ListColumn.Text("supplierName", "s.Name"),
+            ListColumn.Whole("branchId", "po.BranchId"),
+            ListColumn.Text("branchCode", "b.Code"),
+            ListColumn.Moment("createdAt", "po.CreatedAt"),
+            ListColumn.Moment("approvedAt", "po.ApprovedAt", nullable: true),
+            ListColumn.Day("expectedDate", "po.ExpectedDate", nullable: true),
+            ListColumn.Whole("lineCount", "t.LineCount"),
+            ListColumn.Whole("orderedQty", "t.OrderedQty"),
+            ListColumn.Whole("receivedQty", "t.ReceivedQty"),
+            ListColumn.Whole("outstandingQty", OutstandingQty),
+            ListColumn.Decimal("orderedValue", "t.OrderedValue"),
+            ListColumn.OptionalText("createdBy", "creator.DisplayName"),
+            ListColumn.OptionalText("approvedBy", "approver.DisplayName"),
+        ]);
 
-        WITH PageOfOrders AS (
-            SELECT po.PurchaseOrderId
-            FROM dbo.PurchaseOrder AS po
-            WHERE (@StatusId IS NULL OR po.PurchaseOrderStatusId = @StatusId)
-              AND (@SupplierId IS NULL OR po.SupplierId = @SupplierId)
-              AND (@BranchId IS NULL OR po.BranchId = @BranchId)
-            ORDER BY po.PurchaseOrderId DESC
-            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        )
-        SELECT po.PurchaseOrderId AS Id, po.PurchaseOrderStatusId AS Status,
+    private const string Select = $"""
+        po.PurchaseOrderId AS Id, po.PurchaseOrderStatusId AS Status,
                po.SupplierId, s.Code AS SupplierCode, s.Name AS SupplierName,
                po.BranchId, b.Code AS BranchCode,
                TODATETIMEOFFSET(po.CreatedAt, 0) AS CreatedAt, TODATETIMEOFFSET(po.ApprovedAt, 0) AS ApprovedAt,
                po.ExpectedDate,
-               t.LineCount, t.OrderedQty, t.ReceivedQty, t.OrderedValue,
+               t.LineCount, t.OrderedQty, t.ReceivedQty, {OutstandingQty} AS OutstandingQty, t.OrderedValue,
                creator.DisplayName AS CreatedBy, approver.DisplayName AS ApprovedBy
-        FROM PageOfOrders AS pg
-        JOIN dbo.PurchaseOrder AS po ON po.PurchaseOrderId = pg.PurchaseOrderId
-        JOIN dbo.Supplier AS s ON s.SupplierId = po.SupplierId
-        JOIN dbo.Branch AS b ON b.BranchId = po.BranchId
-        LEFT JOIN dbo.AppUser AS creator ON creator.AppUserId = po.CreatedByUserId
-        LEFT JOIN dbo.AppUser AS approver ON approver.AppUserId = po.ApprovedByUserId
-        CROSS APPLY (
-            SELECT COUNT(*) AS LineCount,
-                   COALESCE(SUM(l.OrderedQty), 0) AS OrderedQty,
-                   COALESCE(SUM(l.ReceivedQty), 0) AS ReceivedQty,
-                   COALESCE(SUM(l.OrderedQty * l.UnitCost), 0) AS OrderedValue
-            FROM dbo.PurchaseOrderLine AS l
-            WHERE l.PurchaseOrderId = po.PurchaseOrderId
-        ) AS t
-        ORDER BY po.PurchaseOrderId DESC
-        OPTION (RECOMPILE);
         """;
 
     public static void Map(IEndpointRouteBuilder app) =>
@@ -80,9 +101,10 @@ public static class GetPurchaseOrders
                "Paginated purchase orders, newest first, with line count, units and value. Filter by `status` " +
                "(Draft, Approved, PartiallyReceived, Received, Cancelled), `supplierId` and ship-to `branchId`. " +
                $"`page` is 1-based, `pageSize` is 1..{MaxPageSize}.")
-           .ProducesValidationProblem();
+           .WithColumns(Columns);
 
     public static async Task<Results<Ok<PagedResponse<PurchaseOrderListItem>>, ValidationProblem>> HandleAsync(
+        HttpRequest request,
         SqlConnectionFactory db,
         CancellationToken cancellationToken,
         PurchaseOrderStatus? status = null,
@@ -98,6 +120,12 @@ public static class GetPurchaseOrders
                 "status", $"Unknown status. Use one of: {string.Join(", ", Enum.GetNames<PurchaseOrderStatus>())}.", "unknownOption");
         }
 
+        var (query, problem) = Columns.Read(request.Query);
+        if (query is null)
+        {
+            return problem!;
+        }
+
         var parameters = new
         {
             StatusId = (byte?)status,
@@ -109,7 +137,7 @@ public static class GetPurchaseOrders
 
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(
-            new CommandDefinition(Sql, parameters, cancellationToken: cancellationToken));
+            new CommandDefinition(query.PageSql(Select, "PurchaseOrderId"), query.Parameters(parameters), cancellationToken: cancellationToken));
 
         var totalCount = await results.ReadSingleAsync<int>();
         var items = (await results.ReadAsync<ListRow>()).Select(row => row.ToItem()).ToList();
@@ -131,6 +159,7 @@ public static class GetPurchaseOrders
         int LineCount,
         int OrderedQty,
         int ReceivedQty,
+        int OutstandingQty,
         decimal OrderedValue,
         string? CreatedBy,
         string? ApprovedBy)
@@ -138,6 +167,6 @@ public static class GetPurchaseOrders
         public PurchaseOrderListItem ToItem() => new(
             Id, Status, SupplierId, SupplierCode, SupplierName, BranchId, BranchCode, CreatedAt, ApprovedAt,
             ExpectedDate is { } expected ? DateOnly.FromDateTime(expected) : null,
-            LineCount, OrderedQty, ReceivedQty, OrderedValue, CreatedBy, ApprovedBy);
+            LineCount, OrderedQty, ReceivedQty, OutstandingQty, OrderedValue, CreatedBy, ApprovedBy);
     }
 }
