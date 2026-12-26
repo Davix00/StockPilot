@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { draftOrders, expectNoOverflow, runPlan, signInAs } from './session.ts'
+import { draftOrders, expectNoOverflow, runPlan, say, signInAs } from './session.ts'
 
 const LONG_BRANCH = 'Dallas Distribution Center'
 const LONG_REFERENCE = 'RETURN-2026-11-30-CORPUS-CHRISTI-000184'
@@ -32,43 +32,53 @@ const withLongTexts = (page: Page) =>
 const parts = {
   stock: ['/', '/stock', '/movements', '/movements?productId=1735', '/movements?productId=1735&type=Sale', '/transfers'],
   catalog: ['/products', '/products/467', '/products/1735', '/suppliers', '/suppliers/6', '/branches'],
-  buying: ['/what-to-buy', '/purchase-orders', '/abc', '/abc?level=zone'],
+  buying: ['/what-to-buy', '/what-to-buy?calc=1-1735', '/purchase-orders', '/suppliers/6', '/abc', '/abc?level=zone'],
 }
 const seed: Partial<Record<string, (page: Page) => Promise<void>>> = {
   stock: async (page) => {
     await page.goto('/transfers?branchId=9')
-    await page.getByRole('button', { name: 'Request suggested stock' }).click()
-    await page.getByRole('button', { name: 'Draft the transfer' }).click()
-    await expect(page.getByRole('button', { name: 'Open TRANSFER-1' })).toBeVisible()
+    await page.getByRole('button', { name: await say(page, 'Request suggested stock', 'Solicitar lo sugerido') }).click()
+    await page.getByRole('button', { name: await say(page, 'Draft the transfer', 'Crear el borrador') }).click()
+    await expect(page.getByRole('button', { name: await say(page, 'Open TRANSFER-1', 'Abrir TRANSFER-1') })).toBeVisible()
   },
   buying: draftOrders,
 }
-// The orders buy for the distribution center.
-const branchOf = (path: string) => (path === '/purchase-orders' ? '1' : '9')
+// The orders and that calculation are of the distribution center.
+const branchOf = (path: string) => (path === '/purchase-orders' || path.includes('calc=1-') ? '1' : '9')
 
-for (const [part, paths] of Object.entries(parts)) {
-  for (const scope of ['whole chain', 'one branch']) {
-    test(`the ${part} lists fit a phone and a small tablet, ${scope}`, async ({ page }) => {
-      test.setTimeout(45_000)
-      const wholeChain = scope === 'whole chain'
-      await signInAs(page, 'Manager')
-      await runPlan(page)
-      await seed[part]?.(page)
-      await withLongTexts(page)
-      for (const path of paths) {
-        const address = `${path}${path.includes('?') ? '&' : '?'}branchId=${wholeChain ? 'all' : branchOf(path)}`
-        await page.goto(address)
-        // The overview of one branch has no table.
-        await expect(page.locator(path === '/' ? 'main h2' : 'main table').first(), address).toBeVisible()
-        for (const width of [600, 390, 360]) {
-          await page.setViewportSize({ width, height: 740 })
-          await expectNoOverflow(page, width, `${address} at ${width} px`)
-        }
-        if (!path.startsWith('/products/')) continue
-        const recent = page.getByRole('table', { name: 'Recent movements' })
-        await expect(recent.getByRole('row').nth(1), address).toContainText(LONG_REFERENCE)
-        await expect(recent.getByText(/^, [A-Z]{3}$/).first(), address).toBeVisible({ visible: wholeChain })
+for (const [language, locale] of [['English', 'en-US'], ['Spanish', 'es-MX']] as const) {
+  test.describe(language, () => {
+    test.use({ locale })
+    for (const [part, paths] of Object.entries(parts)) {
+      for (const scope of ['whole chain', 'one branch']) {
+        test(`the ${part} lists fit every width, ${scope}`, async ({ page }) => {
+          test.setTimeout(60_000)
+          const wholeChain = scope === 'whole chain'
+          await signInAs(page, 'Manager')
+          await runPlan(page)
+          await seed[part]?.(page)
+          await withLongTexts(page)
+          for (const path of paths) {
+            const address = `${path}${path.includes('?') ? '&' : '?'}branchId=${wholeChain ? 'all' : branchOf(path)}`
+            await page.goto(address)
+            // The overview of one branch has no table.
+            await expect(page.locator(path === '/' ? 'main h2' : 'main table').first(), address).toBeVisible()
+            for (const width of [1280, 768, 600, 390, 360]) {
+              await page.setViewportSize({ width, height: 740 })
+              await expectNoOverflow(page, width, `${address} at ${width} px`)
+            }
+            if (path === '/movements') {
+              // The branch is by its name, or by its code where the name does not fit.
+              await page.setViewportSize({ width: 768, height: 740 })
+              await expect(page.locator('.when-medium').first(), address).toBeVisible({ visible: wholeChain })
+            }
+            if (!path.startsWith('/products/')) continue
+            const recent = page.getByRole('table', { name: await say(page, 'Recent movements', 'Movimientos recientes') })
+            await expect(recent.getByRole('row').nth(1), address).toContainText(LONG_REFERENCE)
+            await expect(recent.getByText(/^, [A-Z]{3}$/).first(), address).toBeVisible({ visible: wholeChain })
+          }
+        })
       }
-    })
-  }
+    }
+  })
 }
