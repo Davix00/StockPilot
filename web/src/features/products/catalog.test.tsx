@@ -56,7 +56,7 @@ it('filters the suppliers by origin and opens one with its products', async () =
   expect(location()).toBe('/suppliers?origin=MX')
   expect(within(screen.getByRole('table')).queryByText('China')).toBeNull()
   await user.click(screen.getByRole('radio', { name: 'All' }))
-  await user.click(screen.getByRole('link', { name: /Taizhou Kaiyuan/ }))
+  await user.click(screen.getByRole('link', { name: /Folded Crane/ }))
   expect(location()).toBe('/suppliers/6')
   expect(await screen.findByText(/China\. Quotes 75 days from order to delivery/)).toBeVisible()
   expect(await screen.findByText('Nothing is on order. Drafts come from What to buy.')).toBeVisible()

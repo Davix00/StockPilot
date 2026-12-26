@@ -57,7 +57,7 @@ test('buying: from the plan to the last receipt', async ({ page }) => {
   await page.getByRole('link', { name: 'Ver qué comprar' }).click()
   await page.getByRole('button', { name: /^ASP-61606/ }).press('Enter')
   const panel = page.getByRole('complementary')
-  await expect(panel.getByText('Compra 620 unidades a Taizhou Kaiyuan Auto Parts Co., Ltd.')).toBeVisible()
+  await expect(panel.getByText('Compra 620 unidades a Folded Crane Auto Parts Co., Ltd.')).toBeVisible()
   await expect(panel.getByRole('heading', { name: /^Ideal de compra/ })).toBeVisible()
   await check(page, 'calculation of the distribution center')
   await panel.getByRole('button', { name: /Houston/ }).click()

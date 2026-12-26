@@ -46,7 +46,7 @@ it('moves through the rows with the keyboard and brings the panel along', async 
 it('explains the order of the distribution center and opens a store behind it', async () => {
   const { location, screen, user } = await renderApp({ path: '/what-to-buy?calc=1-1735' })
   const panel = within(await screen.findByRole('complementary'))
-  expect(await panel.findByText('Buy 620 units from Taizhou Kaiyuan Auto Parts Co., Ltd.')).toBeVisible()
+  expect(await panel.findByText('Buy 620 units from Folded Crane Auto Parts Co., Ltd.')).toBeVisible()
   expect(panel.getByText('1,247.78, rounded up')).toBeVisible()
   expect(panel.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
     'Demand of its stores 13.5705 a day',
@@ -104,7 +104,7 @@ it('says which suggestions are old after a receipt, and why, until the plan is c
   await user.click(screen.getByRole('button', { name: rowButton }))
   const panel = within(await screen.findByRole('complementary'))
   expect(await panel.findByText('On open purchase orders: 0 then, 620 now')).toBeVisible()
-  expect(panel.getByText('Buy 620 units from Taizhou Kaiyuan Auto Parts Co., Ltd.')).toBeVisible()
+  expect(panel.getByText('Buy 620 units from Folded Crane Auto Parts Co., Ltd.')).toBeVisible()
 
   await user.click(screen.getByRole('button', { name: 'Recalculate the plan' }))
   expect(await panel.findByText('Nothing to order: the stock covers the target.')).toBeVisible()

@@ -141,7 +141,7 @@ Seed the database and start the API (see [Run it locally](#run-it-locally)), the
    WFS Wichita Falls Store: 63 units / 90 days = 0.7/day x trend 0.8 = 0.56/day (4.1%), stddev 1.2671.
    Forecast daily demand: the sum of the stores' forecasts, 13.5705.
    Pooled standard deviation: sqrt(sum of the stores' variances) = 6.4079. The stores' swings partly cancel out, so it is below the 20.6621 they would add up to if they always coincided.
-   Lead time: Taizhou Kaiyuan Auto Parts Co., Ltd. (CN) quotes 75 days; plus a 7-day review period: 82 days to cover.
+   Lead time: Folded Crane Auto Parts Co., Ltd. (CN) quotes 75 days; plus a 7-day review period: 82 days to cover.
    Safety stock: chain-level class AAA (the sales of every store ranked as one), service level 99%, z = 2.3263; 2.3263 x pooled stddev 6.4079 x sqrt(82) = 134.99, rounded up to 135.
    Reorder point: 13.5705 x 75 + 135 = 1152.79, rounded up to 1153.
    Target (order-up-to): 13.5705 x 82 + 135 = 1247.78, rounded up to 1248.
@@ -150,7 +150,7 @@ Seed the database and start the API (see [Run it locally](#run-it-locally)), the
    ```
 
    Without pooling, the same 99% would take 436 units of safety stock instead of 135. Each store line is the store's own calculation: `GET /api/purchase-targets/9/1735` shows Houston's 5 stockout days, its spike cap and its trend step by step.
-4. **Buy.** `POST /api/purchase-orders/suggest` (no `branchId`: the DC) drafts 25 orders, one per supplier, with the DC's 974 lines: 35,754 units, $2.13M. Take the `purchaseOrderId` of the Taizhou Kaiyuan order: it has 75 lines, including 620 units of product 1735. `GET /api/purchase-orders/{id}` returns the order and its `ETag`. Send that ETag as `If-Match` to `POST /api/purchase-orders/{id}/approve`.
+4. **Buy.** `POST /api/purchase-orders/suggest` (no `branchId`: the DC) drafts 25 orders, one per supplier, with the DC's 974 lines: 35,754 units, $2.13M. Take the `purchaseOrderId` of the Folded Crane order: it has 75 lines, including 620 units of product 1735. `GET /api/purchase-orders/{id}` returns the order and its `ETag`. Send that ETag as `If-Match` to `POST /api/purchase-orders/{id}/approve`.
 5. **Receive.** `POST /api/purchase-orders/{id}/receive` with the ETag returned by the approval and `{"lines": [{"productId": 1735, "qty": 310}]}`. The order becomes `PartiallyReceived`. Then check three things:
    - `GET /api/branches/1/stock?search=ASP-61606` shows 938 on hand.
    - `GET /api/products/1735/movements?branchId=1&from=2026-12-01` shows a `Receipt` of 310 referencing `PO-{id}`, with a running balance of 938.

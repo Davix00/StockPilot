@@ -85,7 +85,7 @@ test('catalog: a product, its supplier and the branches', async ({ page }) => {
   await expect(page.getByRole('option', { name: /ASP-61606/ })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL('/products/1735')
-  await page.getByRole('link', { name: /Taizhou Kaiyuan/ }).click()
+  await page.getByRole('link', { name: /Folded Crane/ }).click()
   await expect(page.getByText(/Quotes 75 days/)).toBeVisible()
   await open(page, 'Branches')
   await page.getByRole('link', { name: 'HOU Houston Store' }).click()

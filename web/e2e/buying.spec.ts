@@ -25,7 +25,7 @@ test('runs the plan, reads a calculation and drafts the orders', async ({ page }
 
   await page.getByRole('button', { name: /^ASP-61606/ }).press('Enter')
   const panel = page.getByRole('complementary')
-  await expect(panel.getByText('Buy 620 units from Taizhou Kaiyuan Auto Parts Co., Ltd.')).toBeVisible()
+  await expect(panel.getByText('Buy 620 units from Folded Crane Auto Parts Co., Ltd.')).toBeVisible()
   await panel.getByRole('button', { name: /Houston/ }).click()
   await expect(panel.getByText('Request 172 units from the distribution center')).toBeVisible()
   await page.goBack()

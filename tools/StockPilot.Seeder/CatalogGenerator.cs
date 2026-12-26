@@ -48,30 +48,70 @@ internal static class CatalogGenerator
 
     private static readonly DateTime OldestProductDate = new(2016, 1, 4);
 
-    private static readonly string[] ChineseCities = ["Ningbo", "Wenzhou", "Hangzhou", "Xiamen", "Qingdao", "Jinan", "Changzhou", "Foshan", "Taizhou", "Shiyan"];
-    private static readonly string[] ChineseNames = ["Hengfeng", "Tianyu", "Jinrui", "Haoda", "Xinyuan", "Baolong", "Huatai", "Ruixiang", "Dongsheng", "Kaiyuan"];
+    /// <summary>Invented names, by origin. None is a real place, person or company.</summary>
+    private static readonly Dictionary<string, string[]> SupplierNames = new()
+    {
+        ["MX"] =
+        [
+            "Refacciones Luna de Papel S.A. de C.V.",
+            "Autopartes Nube de Cobre S.A. de C.V.",
+            "Grupo Industrial Faro de Cristal S.A. de C.V.",
+            "Frenos y Partes Colibrí de Hojalata S.A. de C.V.",
+            "Diesel Cometa de Madera S.A. de C.V.",
+            "Refacciones Zorro de Terciopelo S.A. de C.V.",
+            "Autopartes Farol de Barro S.A. de C.V.",
+            "Grupo Industrial Tortuga de Mármol S.A. de C.V.",
+            "Frenos y Partes Caracol de Viento S.A. de C.V.",
+            "Diesel Trompo de Ámbar S.A. de C.V.",
+        ],
+        ["US"] =
+        [
+            "Paper Lantern Truck Parts",
+            "Wooden Comet Heavy Duty Supply",
+            "Marble Acorn Fleet Components",
+            "Velvet Anchor Diesel Distributors",
+            "Striped Umbrella Manufacturing",
+            "Copper Snowflake Truck Parts",
+            "Crooked Candle Heavy Duty Supply",
+            "Painted Walrus Fleet Components",
+            "Tin Feather Diesel Distributors",
+            "Glass Pumpkin Manufacturing",
+            "Wandering Teacup Truck Parts",
+            "Quiet Thimble Heavy Duty Supply",
+        ],
+        ["CN"] =
+        [
+            "Silver Heron Auto Parts Co., Ltd.",
+            "Jade Teapot Auto Parts Co., Ltd.",
+            "Folded Crane Auto Parts Co., Ltd.",
+            "Velvet Dragonfly Auto Parts Co., Ltd.",
+            "Porcelain Carp Auto Parts Co., Ltd.",
+            "Quiet Bamboo Auto Parts Co., Ltd.",
+            "Copper Cricket Auto Parts Co., Ltd.",
+            "Painted Parasol Auto Parts Co., Ltd.",
+            "Misty Pagoda Auto Parts Co., Ltd.",
+            "Amber Firefly Auto Parts Co., Ltd.",
+        ],
+    };
 
     public static Catalog Generate(SeedProfile profile)
     {
-        var faker = new Faker("en_US") { Random = new Randomizer(profile.Seed) };
-        var mexicanFaker = new Faker("es_MX") { Random = new Randomizer(profile.Seed + 1) };
-        var random = faker.Random;
+        var random = new Randomizer(profile.Seed);
 
         var zones = ReferenceData.Zones.Select((zone, index) => new ZoneRow(index + 1, zone.Code, zone.Name)).ToList();
         var branches = ReferenceData.Branches
             .Select((branch, index) => new BranchRow(index + 1, zones.Single(z => z.Code == branch.ZoneCode).ZoneId, branch))
             .ToList();
 
-        var suppliers = GenerateSuppliers(profile.SupplierCount, faker, mexicanFaker);
+        var suppliers = GenerateSuppliers(profile.SupplierCount, random);
         var lines = SelectLines(profile.LineCount);
         var products = GenerateProducts(profile, lines, suppliers, random);
 
         return new Catalog(zones, branches, suppliers, lines, products);
     }
 
-    private static List<SupplierRow> GenerateSuppliers(int count, Faker faker, Faker mexicanFaker)
+    private static List<SupplierRow> GenerateSuppliers(int count, Randomizer random)
     {
-        var random = faker.Random;
         var mexican = (int)Math.Round(count * 0.32);
         var chinese = (int)Math.Round(count * 0.28);
         var american = count - mexican - chinese;
@@ -82,22 +122,13 @@ internal static class CatalogGenerator
             .ToList();
         origins = random.Shuffle(origins).ToList();
 
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var used = SupplierNames.Keys.ToDictionary(origin => origin, _ => 0);
         var suppliers = new List<SupplierRow>(count);
         for (var i = 0; i < count; i++)
         {
             var origin = origins[i];
-            string name;
-            do
-            {
-                name = origin switch
-                {
-                    "MX" => MexicanName(mexicanFaker),
-                    "US" => AmericanName(faker),
-                    _ => $"{random.ArrayElement(ChineseCities)} {random.ArrayElement(ChineseNames)} Auto Parts Co., Ltd.",
-                };
-            }
-            while (!names.Add(name));
+            var name = SupplierName(origin, used[origin]++);
+            SkipNameDraws(origin, random);
 
             var leadTimeDays = origin switch
             {
@@ -112,31 +143,43 @@ internal static class CatalogGenerator
         return suppliers;
     }
 
-    private static string MexicanName(Faker faker)
+    /// <summary>The names of the list in order. After the last one they start again with a number: "Jade Teapot 2 Auto Parts Co., Ltd.".</summary>
+    private static string SupplierName(string origin, int index)
     {
-        var surname = faker.Name.LastName();
-        var name = faker.Random.Int(0, 4) switch
+        var names = SupplierNames[origin];
+        var name = names[index % names.Length];
+        var round = index / names.Length + 1;
+        if (round == 1)
         {
-            0 => $"Refacciones {surname}",
-            1 => $"Autopartes {surname} del Norte",
-            2 => $"Grupo Industrial {surname}",
-            3 => $"Frenos y Partes {surname}",
-            _ => $"Diesel {surname} y Asociados",
+            return name;
+        }
+
+        var suffix = origin switch
+        {
+            "MX" => " S.A. de C.V.",
+            "CN" => " Auto Parts Co., Ltd.",
+            _ => "",
         };
-        return name + " S.A. de C.V.";
+        return $"{name[..^suffix.Length]} {round}{suffix}";
     }
 
-    private static string AmericanName(Faker faker)
+    /// <summary>
+    /// Names were once drawn at random. The same number of draws is still taken, because every value generated
+    /// after a supplier depends on them: without them the same seed would give other products, sales and stock.
+    /// </summary>
+    private static void SkipNameDraws(string origin, Randomizer random)
     {
-        var surname = faker.Name.LastName();
-        return faker.Random.Int(0, 4) switch
+        if (origin == "MX")
         {
-            0 => $"{surname} Heavy Duty Supply",
-            1 => $"{surname} Fleet Components",
-            2 => $"{surname} & {faker.Name.LastName()} Truck Parts",
-            3 => $"{surname} Diesel Distributors",
-            _ => $"{surname} Brothers Manufacturing",
-        };
+            return;
+        }
+
+        random.Int(0, 9);
+        var second = random.Int(0, 4);
+        if (origin == "US" && second == 2)
+        {
+            random.Int(0, 9);
+        }
     }
 
     /// <summary>Spreads a smaller profile across the whole list so it still covers fast, slow and seasonal lines.</summary>

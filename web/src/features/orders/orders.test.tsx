@@ -33,7 +33,7 @@ describe('the list', () => {
     const { api, location, screen, user } = await renderApp({ path: '/purchase-orders', orders })
     const rows = within(await screen.findByRole('table')).getAllByRole('row')
     expect(rows.slice(1).map((row) => within(row).getByRole('link').textContent)).toEqual(['PO-3', 'PO-2', 'PO-1'])
-    expect(rows[2]).toHaveTextContent('Taizhou Kaiyuan Auto Parts Co., Ltd.')
+    expect(rows[2]).toHaveTextContent('Folded Crane Auto Parts Co., Ltd.')
     expect(rows[2]).toHaveTextContent('Ben Castillo')
     expect(rows[2]).toHaveTextContent('Maya Ortiz')
     expect(await screen.findByRole('radio', { name: 'All 3' })).toBeChecked()
@@ -303,7 +303,7 @@ describe('a new draft', () => {
   it('takes a supplier, a branch and products of that supplier, and opens the order', async () => {
     const { api, location, screen, user } = await renderApp({ path: '/purchase-orders/new?branchId=9' })
     expect(await screen.findByLabelText('Deliver to')).toHaveValue('9')
-    await screen.findByRole('option', { name: /^Taizhou Kaiyuan/ })
+    await screen.findByRole('option', { name: /^Folded Crane/ })
     await user.selectOptions(screen.getByLabelText('Supplier'), '6')
     await user.click(screen.getByRole('combobox', { name: 'Add a product of this supplier' }))
     // The supplier's products are offered before anything is typed.
