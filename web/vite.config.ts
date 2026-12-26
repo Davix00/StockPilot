@@ -1,0 +1,23 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vitest/config'
+
+const API_URL = process.env.STOCKPILOT_API_URL ?? 'http://localhost:5080'
+
+export default defineConfig(async ({ command, mode }) => ({
+  plugins: [
+    react(),
+    // The mock API is dev-server middleware: it is loaded only here, so a build cannot include it.
+    command === 'serve' && mode === 'mock' ? (await import('./mocks/vite-plugin.ts')).mockApi() : null,
+  ],
+  server: {
+    port: 5183,
+    strictPort: true,
+    proxy: mode === 'mock' ? undefined : { '/api': { target: API_URL } },
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.test.{ts,tsx}'],
+    css: false,
+  },
+}))

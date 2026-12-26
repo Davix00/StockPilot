@@ -483,3 +483,12 @@ $RECYCLE.BIN/
 
 # StockPilot: local, untracked artifacts (screenshots, seeder logs, scratch files)
 .local/
+
+# Web client: build output, test output and review screenshots
+web/dist/
+web/captures/
+web/test-results/
+web/playwright-report/
+
+# The web build copied next to the API to serve both from one origin
+src/StockPilot.Api/wwwroot/
