@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -10,6 +11,7 @@ public static class ShipTransfer
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/transfers/{id:int}/ship", HandleAsync)
            .WithName("ShipTransfer")
+           .CreatesMovements()
            .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Ship a transfer")
            .WithDescription(

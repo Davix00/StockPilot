@@ -4,12 +4,16 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
 
 public sealed record ReplacePurchaseOrderLinesRequest(
-    [Required, MaxLength(PurchaseOrderCommands.MaxLines)] IReadOnlyList<PurchaseOrderLineRequest>? Lines);
+    [Required, MaxLength(PurchaseOrderCommands.MaxLines)] IReadOnlyList<PurchaseOrderLineRequest>? Lines) : IHasLines
+{
+    int IHasLines.LineCount => Lines?.Count ?? 0;
+}
 
 public static class ReplacePurchaseOrderLines
 {

@@ -14,6 +14,8 @@ public sealed record LoginRequest(
 
 public static class Login
 {
+    public const string Path = ApiRoutes.Prefix + "/auth/login";
+
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/auth/login", HandleAsync)
            .WithName("Login")

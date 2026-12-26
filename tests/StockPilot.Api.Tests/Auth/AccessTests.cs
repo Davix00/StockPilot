@@ -14,7 +14,7 @@ namespace StockPilot.Api.Tests.Auth;
 /// </summary>
 public sealed partial class AccessTests(AuthFixture fixture)
 {
-    private static readonly string[] Anonymous = ["POST /api/auth/login", "GET /api/auth/demo-accounts"];
+    private static readonly string[] Anonymous = ["POST /api/auth/login", "GET /api/auth/demo-accounts", "GET /api/demo", "GET /api/demo/database"];
 
     private static readonly UserRole[] Everyone = Enum.GetValues<UserRole>();
     private static readonly UserRole[] Purchasing = [UserRole.Buyer, UserRole.Manager];

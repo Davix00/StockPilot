@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Database;
 
 namespace StockPilot.Api.Infrastructure;
@@ -14,7 +15,8 @@ public static class InfrastructureExtensions
         // Resolved from the final configuration, so test hosts and environment variables can override it.
         services.AddSingleton(serviceProvider =>
         {
-            var connectionString = serviceProvider.GetRequiredService<IConfiguration>().GetConnectionString(ConnectionStringName);
+            var configuration = serviceProvider.GetRequiredService<IConfiguration>();
+            var connectionString = configuration.GetConnectionString(ConnectionStringName);
             if (string.IsNullOrWhiteSpace(connectionString))
             {
                 throw new InvalidOperationException(
@@ -22,8 +24,13 @@ public static class InfrastructureExtensions
                     "Set it with user-secrets or the ConnectionStrings__StockPilot environment variable (see README).");
             }
 
-            return new SqlConnectionFactory(connectionString);
+            return new SqlConnectionFactory(connectionString, configuration.GetValue<bool>(DatabaseGate.SleepsKey));
         });
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DemoReset>();
+        services.AddSingleton<DatabaseGate>();
+        services.AddExceptionHandler<DatabaseExceptionHandler>();
+        services.AddDatabaseKeyRing();
 
         // RFC 9457 problem details for every error response: exceptions, status codes, validation.
         services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
@@ -61,6 +68,7 @@ public static class InfrastructureExtensions
         // Fail at startup, not on the first request, when the connection string is missing.
         _ = app.Services.GetRequiredService<SqlConnectionFactory>();
 
+        app.UseForwardedAddress();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             // Malformed requests are the client's fault: 400, not 500.
@@ -68,10 +76,16 @@ public static class InfrastructureExtensions
                 ? badRequest.StatusCode
                 : StatusCodes.Status500InternalServerError,
         });
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+        }
+
         app.UseStatusCodePages();
         app.UseWebApp();
         app.UseCrossOriginGuard();
         app.UseRateLimiter();
+        app.UseDatabaseGate();
         app.UseAuthentication();
         app.UseAuthorization();
 
@@ -81,7 +95,9 @@ public static class InfrastructureExtensions
             app.MapScalarApiReference(options => options.WithTitle("StockPilot API"));
         }
 
-        app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync });
+        // Checking a database that sleeps would keep it awake, and it costs money while it is.
+        var sleeps = app.Configuration.GetValue<bool>(DatabaseGate.SleepsKey);
+        app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponseWriter.WriteAsync, Predicate = _ => !sleeps });
 
         return app;
     }

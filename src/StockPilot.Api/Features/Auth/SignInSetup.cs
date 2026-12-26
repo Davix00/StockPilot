@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Auth;
@@ -48,6 +49,7 @@ public static class SignInSetup
 
         services.AddRateLimiter(options =>
         {
+            options.GlobalLimiter = DemoLimits.PerAddress();
             options.AddPolicy(LoginRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientAddress(context.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions
@@ -102,7 +104,7 @@ public static class SignInSetup
             && (http.GetEndpoint() is null || !http.Request.Path.StartsWithSegments(ApiRoutes.Prefix)));
 
     /// <summary>One IPv4 address, or one IPv6 /64: a single subscriber usually holds the whole /64.</summary>
-    private static string ClientAddress(IPAddress? address)
+    internal static string ClientAddress(IPAddress? address)
     {
         if (address is null)
         {
@@ -124,6 +126,12 @@ public static class SignInSetup
         var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : LoginWindow;
         var seconds = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
         context.HttpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+
+        if (!context.HttpContext.Request.Path.StartsWithSegments(Login.Path))
+        {
+            await DemoLimits.Rejected(wait).ExecuteAsync(context.HttpContext);
+            return;
+        }
 
         await TypedResults.Problem(
             statusCode: StatusCodes.Status429TooManyRequests,

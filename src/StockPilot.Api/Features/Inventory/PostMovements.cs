@@ -4,6 +4,7 @@ using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.SqlClient;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -18,8 +19,10 @@ public sealed record PostMovementsRequest(
     [property: Required] DirectMovementType? Type,
     DateTimeOffset? OccurredAt,
     [property: StringLength(PostMovementsRequest.MaxReferenceLength)] string? Reference,
-    [property: Required, MinLength(1), MaxLength(MovementLines.MaxLines)] IReadOnlyList<MovementLine>? Lines) : IValidatableObject
+    [property: Required, MinLength(1), MaxLength(MovementLines.MaxLines)] IReadOnlyList<MovementLine>? Lines) : IValidatableObject, IHasLines
 {
+    int IHasLines.LineCount => Lines?.Count ?? 0;
+
     public const int MaxReferenceLength = 50;
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -70,6 +73,7 @@ public static class PostMovements
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/movements", HandleAsync)
            .WithName("PostMovements")
+           .CreatesMovements()
            .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Post receipts, sales or adjustments")
            .WithDescription(

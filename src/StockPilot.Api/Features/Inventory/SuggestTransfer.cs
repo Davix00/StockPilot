@@ -4,6 +4,7 @@ using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.SqlClient;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -20,6 +21,7 @@ public static class SuggestTransfer
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/transfers/suggest", HandleAsync)
            .WithName("SuggestTransfer")
+           .CreatesDocuments()
            .RequirePolicy(AccessPolicies.TransferRequests)
            .WithSummary("Draft a store's suggested transfer")
            .WithDescription(

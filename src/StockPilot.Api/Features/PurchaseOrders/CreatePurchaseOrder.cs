@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -17,13 +18,17 @@ public sealed record CreatePurchaseOrderRequest(
     [Range(1, int.MaxValue)] int SupplierId,
     [Range(1, int.MaxValue)] int BranchId,
     DateOnly? ExpectedDate = null,
-    [MaxLength(PurchaseOrderCommands.MaxLines)] IReadOnlyList<PurchaseOrderLineRequest>? Lines = null);
+    [MaxLength(PurchaseOrderCommands.MaxLines)] IReadOnlyList<PurchaseOrderLineRequest>? Lines = null) : IHasLines
+{
+    int IHasLines.LineCount => Lines?.Count ?? 0;
+}
 
 public static class CreatePurchaseOrder
 {
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders", HandleAsync)
            .WithName("CreatePurchaseOrder")
+           .CreatesDocuments()
            .RequirePolicy(AccessPolicies.Purchasing)
            .WithSummary("Create a draft purchase order")
            .WithDescription(

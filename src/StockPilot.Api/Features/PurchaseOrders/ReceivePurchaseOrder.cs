@@ -6,6 +6,7 @@ using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -22,6 +23,7 @@ public static class ReceivePurchaseOrder
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders/{id:int}/receive", HandleAsync)
            .WithName("ReceivePurchaseOrder")
+           .CreatesMovements()
            .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Receive goods")
            .WithDescription(

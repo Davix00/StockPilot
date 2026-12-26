@@ -4,6 +4,7 @@ using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.SqlClient;
 using StockPilot.Api.Features.Auth;
+using StockPilot.Api.Features.Demo;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -14,8 +15,10 @@ namespace StockPilot.Api.Features.Inventory;
 public sealed record CreateTransferRequest(
     [property: Range(1, int.MaxValue)] int FromBranchId,
     [property: Range(1, int.MaxValue)] int ToBranchId,
-    [property: Required, MinLength(1), MaxLength(MovementLines.MaxLines)] IReadOnlyList<MovementLine>? Lines) : IValidatableObject
+    [property: Required, MinLength(1), MaxLength(MovementLines.MaxLines)] IReadOnlyList<MovementLine>? Lines) : IValidatableObject, IHasLines
 {
+    int IHasLines.LineCount => Lines?.Count ?? 0;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (FromBranchId == ToBranchId)
@@ -48,6 +51,7 @@ public static class CreateTransfer
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/transfers", HandleAsync)
            .WithName("CreateTransfer")
+           .CreatesDocuments()
            .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Create a transfer")
            .WithDescription(
