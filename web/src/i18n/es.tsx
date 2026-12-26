@@ -25,6 +25,7 @@ export const es: Messages = {
     wholeChain: 'Toda la cadena',
     distributionCenter: 'el CEDIS',
     all: 'Todos',
+    allFeminine: 'Todas',
     total: 'Total',
     none: 'Ninguna',
     close: 'Cerrar',

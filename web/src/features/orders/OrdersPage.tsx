@@ -128,7 +128,7 @@ function StatusFilter({ value, counts, onChange }: StatusFilterProps) {
   return (
     <fieldset className="segmented">
       <legend className="visually-hidden">{texts.fields.status}</legend>
-      {option(null, texts.common.all, total)}
+      {option(null, texts.common.allFeminine, total)}
       {statuses.map((status) => option(status, texts.orders.statuses[status], counts?.get(status)))}
     </fieldset>
   )

@@ -127,3 +127,24 @@ it('shows the menu, the role and the figures of the overview in Spanish', async 
   expect(screen.getByRole('heading', { level: 1, name: 'Toda la cadena' })).toBeInTheDocument()
   expect(await screen.findByText(/^Ventas hasta el 30 nov 2026/)).toBeInTheDocument()
 })
+
+it.each([
+  ['/abc', 'Clase', 'Todas'],
+  ['/abc', 'Línea', 'Todas las líneas'],
+  ['/movements', 'Tipo', 'Todos los tipos'],
+])('offers every value with the gender of the filter: %s, %s', async (path, filter, option) => {
+  setLanguage('es')
+  await renderApp({ path })
+  const select = await screen.findByRole('combobox', { name: filter })
+  expect(within(select).getAllByRole('option')[0]).toHaveTextContent(new RegExp(`^${option}$`))
+})
+
+it.each([
+  ['/purchase-orders', 'Todas'],
+  ['/transfers', 'Todos'],
+  ['/suppliers', 'Todos'],
+])('offers every value with the gender of the list: %s', async (path, all) => {
+  setLanguage('es')
+  await renderApp({ path })
+  expect(await screen.findByRole('radio', { name: new RegExp(`^${all}`) })).toBeInTheDocument()
+})

@@ -110,6 +110,8 @@ export const en = {
     wholeChain: 'Whole chain',
     distributionCenter: 'the distribution center',
     all: 'All',
+    /** Where Spanish needs the feminine: classes, purchase orders. */
+    allFeminine: 'All',
     total: 'Total',
     none: 'None',
     close: 'Close',

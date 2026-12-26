@@ -114,7 +114,7 @@ export function AbcPage() {
               <label>
                 {texts.fields.class}
                 <select className="short" value={abcClass ?? ''} onChange={(event) => updateParams({ class: event.target.value || null, page: null })}>
-                  <option value="">{texts.common.all}</option>
+                  <option value="">{texts.common.allFeminine}</option>
                   {abcClasses.map((value) => (
                     <option key={value} value={value}>
                       {className(value)}
