@@ -2,7 +2,16 @@ import type { RouteObject } from 'react-router'
 import { LoginPage } from './auth/LoginPage.tsx'
 import { RequireSession } from './auth/RequireSession.tsx'
 import { BuyingPage } from './features/buying/BuyingPage.tsx'
+import { BranchesPage } from './features/branches/BranchesPage.tsx'
+import { MovementsPage } from './features/movements/MovementsPage.tsx'
 import { OverviewPage } from './features/overview/OverviewPage.tsx'
+import { ProductPage } from './features/products/ProductPage.tsx'
+import { ProductsPage } from './features/products/ProductsPage.tsx'
+import { StockPage } from './features/stock/StockPage.tsx'
+import { SupplierPage } from './features/suppliers/SupplierPage.tsx'
+import { SuppliersPage } from './features/suppliers/SuppliersPage.tsx'
+import { TransferPage } from './features/transfers/TransferPage.tsx'
+import { TransfersPage } from './features/transfers/TransfersPage.tsx'
 import { plannedModules } from './shell/modules.ts'
 import { NotBuilt, NotFound, PageError } from './shell/pages.tsx'
 import { Shell } from './shell/Shell.tsx'
@@ -18,6 +27,15 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <OverviewPage /> },
           { path: 'what-to-buy', element: <BuyingPage /> },
+          { path: 'stock', element: <StockPage /> },
+          { path: 'movements', element: <MovementsPage /> },
+          { path: 'transfers', element: <TransfersPage /> },
+          { path: 'transfers/:id', element: <TransferPage /> },
+          { path: 'products', element: <ProductsPage /> },
+          { path: 'products/:id', element: <ProductPage /> },
+          { path: 'suppliers', element: <SuppliersPage /> },
+          { path: 'suppliers/:id', element: <SupplierPage /> },
+          { path: 'branches', element: <BranchesPage /> },
           ...plannedModules.map((module) => ({ path: module.path.slice(1), element: <NotBuilt module={module} /> })),
           { path: '*', element: <NotFound /> },
         ],

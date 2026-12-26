@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderApp } from '../test/app.tsx'
 
-it('finds a product with / and opens its calculation', async () => {
+it('finds a product with / and opens its page', async () => {
   const { location, screen, user } = await renderApp()
   await screen.findByRole('heading', { name: 'Daily sales' })
   await user.keyboard('/')
@@ -11,8 +11,8 @@ it('finds a product with / and opens its calculation', async () => {
   await user.type(search, 'asp-616')
   await screen.findByRole('option', { name: /ASP-61606/ })
   await user.keyboard('{Enter}')
-  expect(location()).toBe('/what-to-buy?branchId=1&calc=1-1735')
-  expect(await screen.findByText(/^Buy 620 units/)).toBeVisible()
+  expect(location()).toBe('/products/1735')
+  expect(await screen.findByRole('heading', { name: /^ASP-61606/ })).toBeVisible()
 })
 
 it('says when nothing matches', async () => {
@@ -21,10 +21,10 @@ it('says when nothing matches', async () => {
   expect(await screen.findByText(/No product matches “zzz”/)).toBeVisible()
 })
 
-it('labels unfinished modules as not built and keeps the branch on the way', async () => {
+it('keeps the branch, not the filters, on the way to another module', async () => {
   const { location, screen, user } = await renderApp({ path: '/what-to-buy?branchId=9&supplierId=6' })
   await user.click(await screen.findByRole('link', { name: 'Transfers' }))
-  expect(await screen.findByRole('heading', { name: 'Not built yet' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Transfers' })).toBeVisible()
   expect(location()).toBe('/transfers?branchId=9')
 })
 

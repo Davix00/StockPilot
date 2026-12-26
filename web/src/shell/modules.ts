@@ -21,9 +21,9 @@ export const navigation: { group: string | null; modules: Module[] }[] = [
   {
     group: 'Inventory',
     modules: [
-      { path: '/stock', label: 'Stock', planned: 'It will show the stock on hand and its value per product at each branch.' },
-      { path: '/movements', label: 'Movements', planned: 'It will show the ledger of a product and post receipts and adjustments.' },
-      { path: '/transfers', label: 'Transfers', planned: 'It will create, ship and receive transfers between branches.' },
+      { path: '/stock', label: 'Stock' },
+      { path: '/movements', label: 'Movements' },
+      { path: '/transfers', label: 'Transfers' },
     ],
   },
   {
@@ -33,9 +33,9 @@ export const navigation: { group: string | null; modules: Module[] }[] = [
   {
     group: 'Catalog',
     modules: [
-      { path: '/products', label: 'Products', planned: 'It will list the catalog with each product’s line, supplier and cost.' },
-      { path: '/suppliers', label: 'Suppliers', planned: 'It will list the suppliers with their origin and lead time.' },
-      { path: '/branches', label: 'Branches', planned: 'It will list the stores and the distribution center by zone.' },
+      { path: '/products', label: 'Products' },
+      { path: '/suppliers', label: 'Suppliers' },
+      { path: '/branches', label: 'Branches' },
     ],
   },
 ]

@@ -1,0 +1,60 @@
+import { waitFor, within } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import { renderApp } from '../../test/app.tsx'
+
+it('lists the products of a line', async () => {
+  const { api, location, screen, user } = await renderApp({ path: '/products' })
+  await screen.findByRole('option', { name: /^Air Filters/ })
+  await user.selectOptions(screen.getByLabelText('Line'), '11')
+  expect(location()).toBe('/products?lineId=11')
+  await waitFor(() => expect(api.calls).toContain('GET /products?lineId=11&page=1&pageSize=50'))
+  await waitFor(() => expect(within(screen.getByRole('table')).queryByText('Air Brake Valves')).toBeNull())
+})
+
+it('shows a product with its stock by branch and a way to each calculation', async () => {
+  const { location, screen, user } = await renderApp({ path: '/products/1735?branchId=9' })
+  const stock = within(await screen.findByRole('table', { name: 'Stock by branch' }))
+  const rows = stock.getAllByRole('row')
+  expect(rows).toHaveLength(14)
+  expect(rows[1]).toHaveTextContent('Dallas Distribution Center')
+  expect(stock.getByRole('row', { name: /Houston/ })).toHaveClass('selected')
+  expect(await screen.findByRole('heading', { name: 'Recent movements at Houston Store' })).toBeVisible()
+  await user.click(stock.getByRole('link', { name: '172 suggested for Houston Store: see the calculation' }))
+  expect(location()).toBe('/what-to-buy?branchId=9&calc=9-1735')
+  expect(await screen.findByText('Request 172 units from the distribution center')).toBeVisible()
+})
+
+it('leaves the plan out of the product until it is calculated', async () => {
+  const { screen } = await renderApp({ path: '/products/1735', planned: false })
+  expect(await screen.findByText(/appear once the plan is calculated/)).toBeVisible()
+  expect(screen.queryByRole('link', { name: /see the calculation/ })).toBeNull()
+})
+
+it('answers a product that does not exist', async () => {
+  const { screen } = await renderApp({ path: '/products/999999' })
+  expect(await screen.findByRole('alert')).toHaveTextContent('There is no product with id 999999.')
+})
+
+it('filters the suppliers by origin and opens one with its products', async () => {
+  const { api, location, screen, user } = await renderApp({ path: '/suppliers' })
+  await user.click(await screen.findByRole('radio', { name: 'Mexico' }))
+  expect(location()).toBe('/suppliers?origin=MX')
+  expect(within(screen.getByRole('table')).queryByText('China')).toBeNull()
+  await user.click(screen.getByRole('radio', { name: 'All' }))
+  await user.click(screen.getByRole('link', { name: /Taizhou Kaiyuan/ }))
+  expect(location()).toBe('/suppliers/6')
+  expect(await screen.findByText(/China\. Quotes 75 days from order to delivery/)).toBeVisible()
+  expect(await screen.findByText('Nothing is on order. Drafts come from What to buy.')).toBeVisible()
+  expect(await screen.findByRole('link', { name: /ASP-61606/ })).toBeVisible()
+  expect(api.calls).toContain('GET /products?supplierId=6&page=1&pageSize=50')
+  expect(api.calls).toContain('GET /purchase-orders?supplierId=6&status=Approved&pageSize=100')
+})
+
+it('groups the branches by zone with their figures', async () => {
+  const { location, screen, user } = await renderApp({ path: '/branches' })
+  const table = within(await screen.findByRole('table', { name: 'Branches by zone' }))
+  expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['North Texas', 'Central Texas', 'South Texas'])
+  expect(table.getAllByRole('row')).toHaveLength(16)
+  await user.click(table.getByRole('link', { name: 'HOU Houston Store' }))
+  expect(location()).toBe('/?branchId=9')
+})
