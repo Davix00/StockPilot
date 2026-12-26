@@ -230,7 +230,7 @@ dotnet run --project src/StockPilot.Api
 ```
 
 - The seeder takes `--profile full|small` and `--connection "<connection string>"`.
-- If `src/StockPilot.Api/wwwroot` holds a built web app (an `index.html`), the API serves it: files as they are, and `index.html` for page addresses. `/api`, `/health`, `/openapi` and `/scalar` keep answering for themselves. Without it, only the API runs. Remove the folder before running the .NET tests: some hosting tests expect the API without a built web app.
+- If `src/StockPilot.Api/wwwroot` holds a built web app (an `index.html`), the API serves it: files as they are, and `index.html` for page addresses. `/api`, `/health`, `/openapi` and `/scalar` keep answering for themselves. Without it, only the API runs.
 - For another server or SQL authentication, set `ConnectionStrings:StockPilot` with user-secrets or the `ConnectionStrings__StockPilot` environment variable. Never commit credentials.
 - In Development, pending migrations run at startup. A database seeded before the users existed gets the tables but no users: seed it again to sign in. Elsewhere, run `dotnet run --project src/StockPilot.Api -- --migrate`.
 

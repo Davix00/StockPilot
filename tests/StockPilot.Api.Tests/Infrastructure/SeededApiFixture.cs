@@ -62,6 +62,8 @@ public abstract class SeededApiFixture : IAsyncLifetime
         _database = await TestDatabase.CreateSeededAsync(TestContext.Current.CancellationToken);
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Development")
+            // Without a web app, even when the project's own wwwroot holds a built one.
+            .UseWebRoot(Path.Combine(AppContext.BaseDirectory, "no-web-app"))
             .UseSetting("ConnectionStrings:StockPilot", _database.ConnectionString)
             .UseSetting("Database:MigrateOnStartup", "false")
             // In-memory requests have no client address, so every test shares one rate limit partition.

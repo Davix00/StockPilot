@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <UserSecretsId>3f6c2a9e-6b1d-4f0e-9c55-2d8a7e41b0c3</UserSecretsId>
+    <!-- wwwroot is served straight from disk. The build's list of its files would go stale when the web app is copied or removed. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
   <ItemGroup>
