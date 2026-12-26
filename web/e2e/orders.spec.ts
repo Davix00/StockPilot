@@ -1,13 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { expectAccessible, expectNoOverflow, runPlan, signInAs } from './session.ts'
-
-const draftOrders = async (page: Page) => {
-  await page.goto('/what-to-buy')
-  await page.getByRole('button', { name: 'Draft purchase orders' }).click()
-  await page.getByRole('button', { name: 'Draft the orders' }).click()
-  await page.getByRole('link', { name: 'Open the drafts in Purchase orders' }).click()
-  await expect(page).toHaveURL('/purchase-orders?status=Draft&branchId=1')
-}
+import { expect, test } from '@playwright/test'
+import { draftOrders, expectAccessible, expectNoOverflow, runPlan, signInAs } from './session.ts'
 
 test('takes an order from the suggestion to the last receipt', async ({ page }) => {
   await signInAs(page, 'Manager')

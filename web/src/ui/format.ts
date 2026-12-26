@@ -11,6 +11,8 @@ const longDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZon
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 // A moment, unlike a business day, is shown in the reader's time zone.
 const moment = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' })
+const momentDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
+const momentTime = new Intl.DateTimeFormat('en-US', { timeStyle: 'short' })
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 export const DAY_MS = 86_400_000
@@ -28,6 +30,8 @@ export const percent = (n: number) => share.format(n)
 export const percentColumn = (n: number) => fixedShare.format(n)
 export const date = (value: string) => longDate.format(toDay(value))
 export const dateTime = (value: string) => moment.format(new Date(value))
+/** The two halves of `dateTime`, for where they go on separate lines. */
+export const dateTimeParts = (value: string) => [momentDate.format(new Date(value)), momentTime.format(new Date(value))] as const
 export const dayMonth = (value: string) => shortDate.format(toDay(value))
 export const weekdayDate = (value: string) => weekday.format(toDay(value))
 export const plural = (n: number, one: string, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`

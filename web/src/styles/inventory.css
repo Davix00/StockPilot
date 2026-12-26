@@ -28,6 +28,13 @@ a.row-link:hover {
   width: 100%;
 }
 
+/* A long text that gives way to the other columns. */
+.targets .cut {
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .panel .table-scroll {
   border-width: 1px 0 0;
 }
@@ -250,6 +257,14 @@ a.row-link:hover {
   gap: var(--s1);
 }
 
+@container list (max-width: 859px) {
+  .targets .capped {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @container list (max-width: 559px) {
   .targets a.row-link {
     gap: 0;
@@ -261,9 +276,14 @@ a.row-link:hover {
     text-overflow: ellipsis;
   }
 
-  .targets .narrow-only {
+  .targets .narrow-only,
+  .targets .below {
     color: var(--ink-2);
     font-size: var(--text-s);
+  }
+
+  .targets .below {
+    display: block;
   }
 }
 

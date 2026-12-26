@@ -1,0 +1,74 @@
+import { expect, test, type Page } from '@playwright/test'
+import { draftOrders, expectNoOverflow, runPlan, signInAs } from './session.ts'
+
+const LONG_BRANCH = 'Dallas Distribution Center'
+const LONG_REFERENCE = 'RETURN-2026-11-30-CORPUS-CHRISTI-000184'
+const MOVEMENT_TYPES = ['TransferOut', 'TransferIn', 'Adjustment', 'Receipt', 'Sale']
+
+/** Every list with the longest texts and figures it can hold: branch names, references, types and quantities. */
+const withLongTexts = (page: Page) =>
+  page.route('**/api/**', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    if (!response.headers()['content-type']?.includes('json')) return route.fulfill({ response })
+    let movements = 0
+    const text = JSON.stringify(await response.json(), (key, value: unknown) => {
+      if (/^(b|fromB|toB)ranchName$/.test(key)) return LONG_BRANCH
+      if (value === null || typeof value !== 'object' || !('movementId' in value)) return value
+      const n = movements++
+      return {
+        ...value,
+        type: MOVEMENT_TYPES[n % MOVEMENT_TYPES.length],
+        qty: n % 2 ? 12_480 : -12_480,
+        reference: LONG_REFERENCE,
+        transferId: n % 3 === 1 ? 1 : null,
+        purchaseOrderId: n % 3 === 2 ? 1 : null,
+      }
+    })
+    return route.fulfill({ response, body: text })
+  })
+
+/** The addresses whose tables change between the whole chain and one branch, in parts that run at the same time. */
+const parts = {
+  stock: ['/', '/stock', '/movements', '/movements?productId=1735', '/movements?productId=1735&type=Sale', '/transfers'],
+  catalog: ['/products', '/products/467', '/products/1735', '/suppliers', '/suppliers/6', '/branches'],
+  buying: ['/what-to-buy', '/purchase-orders', '/abc', '/abc?level=zone'],
+}
+const seed: Partial<Record<string, (page: Page) => Promise<void>>> = {
+  stock: async (page) => {
+    await page.goto('/transfers?branchId=9')
+    await page.getByRole('button', { name: 'Request suggested stock' }).click()
+    await page.getByRole('button', { name: 'Draft the transfer' }).click()
+    await expect(page.getByRole('button', { name: 'Open TRANSFER-1' })).toBeVisible()
+  },
+  buying: draftOrders,
+}
+// The orders buy for the distribution center.
+const branchOf = (path: string) => (path === '/purchase-orders' ? '1' : '9')
+
+for (const [part, paths] of Object.entries(parts)) {
+  for (const scope of ['whole chain', 'one branch']) {
+    test(`the ${part} lists fit a phone and a small tablet, ${scope}`, async ({ page }) => {
+      test.setTimeout(45_000)
+      const wholeChain = scope === 'whole chain'
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      await seed[part]?.(page)
+      await withLongTexts(page)
+      for (const path of paths) {
+        const address = `${path}${path.includes('?') ? '&' : '?'}branchId=${wholeChain ? 'all' : branchOf(path)}`
+        await page.goto(address)
+        // The overview of one branch has no table.
+        await expect(page.locator(path === '/' ? 'main h2' : 'main table').first(), address).toBeVisible()
+        for (const width of [600, 390, 360]) {
+          await page.setViewportSize({ width, height: 740 })
+          await expectNoOverflow(page, width, `${address} at ${width} px`)
+        }
+        if (!path.startsWith('/products/')) continue
+        const recent = page.getByRole('table', { name: 'Recent movements' })
+        await expect(recent.getByRole('row').nth(1), address).toContainText(LONG_REFERENCE)
+        await expect(recent.getByText(/^, [A-Z]{3}$/).first(), address).toBeVisible({ visible: wholeChain })
+      }
+    })
+  }
+}
