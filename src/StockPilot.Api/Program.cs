@@ -1,6 +1,7 @@
 using StockPilot.Api.Features.Abc;
 using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.Catalog;
+using StockPilot.Api.Features.Dashboard;
 using StockPilot.Api.Features.Inventory;
 using StockPilot.Api.Features.PurchaseOrders;
 using StockPilot.Api.Features.Replenishment;
@@ -31,6 +32,7 @@ app.UseInfrastructure();
 var api = app.MapGroup(ApiRoutes.Prefix).RequireAuthorization().ProducesProblem(StatusCodes.Status401Unauthorized);
 
 api.MapAuthEndpoints();
+api.MapDashboardEndpoints();
 api.MapCatalogEndpoints();
 api.MapInventoryEndpoints();
 api.MapAbcEndpoints();
