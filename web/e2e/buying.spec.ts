@@ -1,15 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-
-const signInAs = async (page: Page, role: string) => {
-  await page.goto('/login')
-  await page.getByRole('button', { name: new RegExp(`^${role}`) }).click()
-  await expect(page.getByRole('heading', { name: 'Whole chain' })).toBeVisible()
-}
-const runPlan = async (page: Page) => {
-  await page.getByRole('button', { name: /^Calculate the plan/ }).click()
-  await expect(page.getByText('Calculated as of Nov 30, 2026.')).toBeVisible()
-}
+import { expect, test } from '@playwright/test'
+import { expectAccessible, runPlan, signInAs } from './session.ts'
 
 test('signs in with a password, returns to the page asked for and signs out', async ({ page }) => {
   await page.goto('/what-to-buy?branchId=9')
@@ -83,11 +73,7 @@ test('fits a 360 px phone, with the calculation as a full page', async ({ page }
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`has no WCAG AA violations in the ${colorScheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
-    const check = async (name: string) => {
-      await page.waitForLoadState('networkidle')
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-      expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), name).toEqual([])
-    }
+    const check = (name: string) => expectAccessible(page, name)
     await page.goto('/login')
     await expect(page.getByRole('heading', { name: 'Demo accounts' })).toBeVisible()
     await check('login')
