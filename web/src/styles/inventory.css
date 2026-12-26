@@ -9,6 +9,11 @@ a.row-link:hover {
   text-decoration: underline;
 }
 
+.targets a.row-link {
+  align-items: baseline;
+  gap: 0.5em;
+}
+
 /* Rows that open nothing. */
 .targets.plain tbody tr {
   cursor: auto;
@@ -52,6 +57,7 @@ a.row-link:hover {
 }
 
 .toolbar .search {
+  order: 0;
   flex: 0 1 300px;
 }
 
@@ -244,6 +250,23 @@ a.row-link:hover {
   gap: var(--s1);
 }
 
+@container list (max-width: 559px) {
+  .targets a.row-link {
+    gap: 0;
+  }
+
+  .route span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .targets .narrow-only {
+    color: var(--ink-2);
+    font-size: var(--text-s);
+  }
+}
+
 @media (max-width: 1099px) {
   .product-page {
     grid-template-columns: minmax(0, 1fr);
@@ -263,14 +286,20 @@ a.row-link:hover {
     padding-inline: var(--s3);
   }
 
-  /* What each line leaves behind stays; what it starts from can go. */
-  .line-editor th:nth-child(2),
-  .line-editor td:nth-child(2) {
+  /* The note under a product already says when the stock does not reach. */
+  .line-editor th:nth-child(4),
+  .line-editor td:nth-child(4) {
     display: none;
   }
 
   .line-editor th,
-  .line-editor td {
+  .line-editor td,
+  .line-editor .quiet {
     padding-inline: 4px;
+  }
+
+  .line-editor td input {
+    width: 72px;
+    padding-inline: var(--s2);
   }
 }

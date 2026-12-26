@@ -143,7 +143,7 @@ function Stock({ productId }: { productId: number }) {
           />
           <p className="muted">
             {planned
-              ? `${dc?.name ?? 'The distribution center'} buys what is suggested for it; a store requests it by transfer. Each figure opens its calculation.`
+              ? `${dc?.name ?? 'The distribution center'} buys what is suggested for it; a store requests it by transfer. Class, target and suggestion are from the last calculation, which each figure opens; the stock is as it is now.`
               : 'Class, target and suggestion appear once the plan is calculated.'}
           </p>
         </>

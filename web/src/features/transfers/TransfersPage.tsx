@@ -83,9 +83,9 @@ export function TransfersPage() {
               head: 'Route',
               main: true,
               cell: (row) => (
-                <>
-                  {row.fromBranchName} <span className="muted">to</span> {row.toBranchName}
-                </>
+                <span className="route">
+                  <span>{row.fromBranchName}</span> <span>to {row.toBranchName}</span>
+                </span>
               ),
             },
             { head: 'Status', cell: (row) => <TransferTag status={row.status} /> },

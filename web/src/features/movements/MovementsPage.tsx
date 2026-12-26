@@ -119,7 +119,7 @@ export function MovementsPage() {
         )}
         {to && (
           <button type="button" disabled={from === daysBefore(to, 364)} onClick={() => setDates({ from: daysBefore(to, 364), to })}>
-            A year
+            Past year
           </button>
         )}
       </div>

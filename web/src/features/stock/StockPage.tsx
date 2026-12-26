@@ -73,7 +73,9 @@ export function StockPage() {
                   {int(summary.data.openStockouts)} out of stock.
                 </>
               )}
-              {filtered && stock.data && ` ${plural(stock.data.totalCount, 'product')} ${stock.data.totalCount === 1 ? 'matches' : 'match'} the filters.`}
+              {out && search === '' && summary.data && stock.data && !stock.isPlaceholderData && stock.data.totalCount > summary.data.openStockouts
+                ? ` ${plural(stock.data.totalCount, 'product')} at zero in all: the rest are discontinued or never had stock here.`
+                : filtered && stock.data && ` ${plural(stock.data.totalCount, 'product')} ${stock.data.totalCount === 1 ? 'matches' : 'match'} the filters.`}
             </p>
             <PagedTable
               label={`Stock of ${branch.name}`}

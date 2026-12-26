@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import type { Movement } from '../../api/inventory.ts'
 import { useLinkTo } from '../../shell/scope.ts'
 import type { Column } from '../../ui/DataTable.tsx'
-import { dateTime, int, money, unitPrice } from '../../ui/format.ts'
+import { dateTime, dayMonth, int, money, unitPrice } from '../../ui/format.ts'
 import { movementLabel, signed, transferCode } from '../../ui/labels.ts'
 
 /** What a movement refers to, as a link when it comes from a transfer or a purchase order. */
@@ -34,6 +34,10 @@ export const movementColumns = ({ showBranch, productTo, balances }: MovementCol
           cell: (row: Movement) => (
             <>
               <span className="sku">{row.sku}</span> <span className="name">{row.productName}</span>
+              <span className="narrow-only">
+                {dayMonth(row.occurredAt)}
+                {showBranch && `, ${row.branchCode}`}
+              </span>
             </>
           ),
         },
