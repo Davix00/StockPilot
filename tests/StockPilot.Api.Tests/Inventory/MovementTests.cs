@@ -20,7 +20,7 @@ public sealed class MovementTests(InventoryFixture fixture)
         var productId = fixture.ReserveProduct();
         var before = await fixture.OnHandAsync(fixture.StoreId, productId);
 
-        var response = await _client.PostAsJsonAsync("/movements", new PostMovementsRequest(
+        var response = await _client.PostAsJsonAsync("/api/movements", new PostMovementsRequest(
             fixture.StoreId, DirectMovementType.Receipt, null, "RCV-TEST-1", [new MovementLine(productId, 7)]), Ct);
 
         var posted = await response.ShouldBeCreatedAsync<PostedMovements>();
@@ -142,7 +142,7 @@ public sealed class MovementTests(InventoryFixture fixture)
     [InlineData("""{"branchId":1,"type":"Receipt","lines":[{"productId":1,"qty":1000001}]}""", "Lines[0].Qty")]
     public async Task PostMovements_with_an_invalid_body_returns_validation_problem(string body, string field)
     {
-        var response = await _client.PostAsync("/movements", new StringContent(body, Encoding.UTF8, "application/json"), Ct);
+        var response = await _client.PostAsync("/api/movements", new StringContent(body, Encoding.UTF8, "application/json"), Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -151,7 +151,7 @@ public sealed class MovementTests(InventoryFixture fixture)
     public async Task PostMovements_with_a_transfer_type_is_a_bad_request()
     {
         var response = await _client.PostAsync(
-            "/movements",
+            "/api/movements",
             new StringContent("""{"branchId":1,"type":"TransferIn","lines":[{"productId":1,"qty":1}]}""", Encoding.UTF8, "application/json"),
             Ct);
 

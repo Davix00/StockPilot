@@ -184,24 +184,24 @@ internal sealed class Scenario
     /// <summary>A whole-chain run: the only kind that writes the chain-level classes.</summary>
     public async Task<AbcRunResponse> ClassifyChainAsync()
     {
-        var response = await Client.PostAsync($"/abc/recalculate?asOf={AsOf:yyyy-MM-dd}", content: null, Ct);
+        var response = await Client.PostAsync($"/api/abc/recalculate?asOf={AsOf:yyyy-MM-dd}", content: null, Ct);
         return await response.ShouldBeOkAsync<AbcRunResponse>();
     }
 
     public async Task<AbcRunResponse> ClassifyZoneAsync()
     {
-        var response = await Client.PostAsync($"/abc/recalculate?asOf={AsOf:yyyy-MM-dd}&zoneId={ZoneId}", content: null, Ct);
+        var response = await Client.PostAsync($"/api/abc/recalculate?asOf={AsOf:yyyy-MM-dd}&zoneId={ZoneId}", content: null, Ct);
         return await response.ShouldBeOkAsync<AbcRunResponse>();
     }
 
     public async Task<PurchaseTargetRunResponse> RecalculateTargetsAsync(int branchId)
     {
-        var response = await Client.PostAsync($"/purchase-targets/recalculate?asOf={AsOf:yyyy-MM-dd}&branchId={branchId}", content: null, Ct);
+        var response = await Client.PostAsync($"/api/purchase-targets/recalculate?asOf={AsOf:yyyy-MM-dd}&branchId={branchId}", content: null, Ct);
         return await response.ShouldBeOkAsync<PurchaseTargetRunResponse>();
     }
 
     public async Task<PurchaseTargetExplanation> ExplainAsync(int branchId, int productId) =>
-        await (await Client.GetAsync($"/purchase-targets/{branchId}/{productId}", Ct)).ShouldBeOkAsync<PurchaseTargetExplanation>();
+        await (await Client.GetAsync($"/api/purchase-targets/{branchId}/{productId}", Ct)).ShouldBeOkAsync<PurchaseTargetExplanation>();
 
     public async Task<T> GetAsync<T>(string url) =>
         await (await Client.GetAsync(url, Ct)).ShouldBeOkAsync<T>();

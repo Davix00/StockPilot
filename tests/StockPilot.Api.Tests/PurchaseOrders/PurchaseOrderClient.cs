@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Dapper;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.PurchaseOrders;
 using StockPilot.Api.Tests.Infrastructure;
 
@@ -13,11 +14,11 @@ public sealed record CatalogProduct(int ProductId, int SupplierId, decimal UnitC
 /// Each test class works on its own store branch, never the distribution center, so tests do not see each
 /// other's drafts, targets or stock changes.
 /// </summary>
-internal sealed class PurchaseOrderClient(SeededApiFixture fixture)
+internal sealed class PurchaseOrderClient(SeededApiFixture fixture, UserRole role = UserRole.Manager)
 {
     private IReadOnlyList<CatalogProduct>? _products;
 
-    public HttpClient Http { get; } = fixture.CreateClient();
+    public HttpClient Http { get; } = fixture.CreateClient(role);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -106,10 +107,10 @@ internal sealed class PurchaseOrderClient(SeededApiFixture fixture)
     // ----- API calls -----
 
     public Task<HttpResponseMessage> SuggestAsync(int branchId) =>
-        Http.PostAsync($"/purchase-orders/suggest?branchId={branchId}", content: null, Ct);
+        Http.PostAsync($"/api/purchase-orders/suggest?branchId={branchId}", content: null, Ct);
 
     public Task<HttpResponseMessage> CreateAsync(object request) =>
-        Http.PostAsJsonAsync("/purchase-orders", request, Ct);
+        Http.PostAsJsonAsync("/api/purchase-orders", request, Ct);
 
     public async Task<VersionedPurchaseOrder> CreateDraftAsync(int branchId, params CatalogProduct[] products)
     {
@@ -127,16 +128,16 @@ internal sealed class PurchaseOrderClient(SeededApiFixture fixture)
 
     public async Task<VersionedPurchaseOrder> GetAsync(int id)
     {
-        var response = await Http.GetAsync($"/purchase-orders/{id}", Ct);
+        var response = await Http.GetAsync($"/api/purchase-orders/{id}", Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await ReadOrderAsync(response);
     }
 
     public Task<HttpResponseMessage> PostAsync(int id, string action, string? etag, object? body = null) =>
-        SendAsync(HttpMethod.Post, $"/purchase-orders/{id}/{action}", etag, body);
+        SendAsync(HttpMethod.Post, $"/api/purchase-orders/{id}/{action}", etag, body);
 
     public Task<HttpResponseMessage> ReplaceLinesAsync(int id, string? etag, params object[] lines) =>
-        SendAsync(HttpMethod.Put, $"/purchase-orders/{id}/lines", etag, new { lines });
+        SendAsync(HttpMethod.Put, $"/api/purchase-orders/{id}/lines", etag, new { lines });
 
     public Task<HttpResponseMessage> ReceiveAsync(int id, string? etag, params (int ProductId, int Qty)[] lines) =>
         PostAsync(id, "receive", etag, new { lines = lines.Select(l => new { productId = l.ProductId, qty = l.Qty }).ToArray() });

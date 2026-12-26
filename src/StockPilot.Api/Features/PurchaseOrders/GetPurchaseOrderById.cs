@@ -6,6 +6,8 @@ using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
 
+/// <param name="CreatedBy">Display name of the user who created the order; null for orders from before users existed.</param>
+/// <param name="ApprovedBy">Display name of the user who approved it; null until then, and for older orders.</param>
 public sealed record PurchaseOrderDetails(
     int Id,
     PurchaseOrderStatus Status,
@@ -19,7 +21,9 @@ public sealed record PurchaseOrderDetails(
     DateTimeOffset? ApprovedAt,
     DateOnly? ExpectedDate,
     PurchaseOrderTotals Totals,
-    IReadOnlyList<PurchaseOrderLineDetails> Lines);
+    IReadOnlyList<PurchaseOrderLineDetails> Lines,
+    string? CreatedBy,
+    string? ApprovedBy);
 
 /// <summary>Sums over the order's lines. Values are at the lines' unit costs.</summary>
 public sealed record PurchaseOrderTotals(
@@ -53,10 +57,13 @@ public static class GetPurchaseOrderById
                po.SupplierId, s.Code AS SupplierCode, s.Name AS SupplierName,
                po.BranchId, b.Code AS BranchCode, b.Name AS BranchName,
                TODATETIMEOFFSET(po.CreatedAt, 0) AS CreatedAt, TODATETIMEOFFSET(po.ApprovedAt, 0) AS ApprovedAt,
-               po.ExpectedDate, po.RowVersion
+               po.ExpectedDate, po.RowVersion,
+               creator.DisplayName AS CreatedBy, approver.DisplayName AS ApprovedBy
         FROM dbo.PurchaseOrder AS po
         JOIN dbo.Supplier AS s ON s.SupplierId = po.SupplierId
         JOIN dbo.Branch AS b ON b.BranchId = po.BranchId
+        LEFT JOIN dbo.AppUser AS creator ON creator.AppUserId = po.CreatedByUserId
+        LEFT JOIN dbo.AppUser AS approver ON approver.AppUserId = po.ApprovedByUserId
         WHERE po.PurchaseOrderId = @Id;
 
         SELECT l.ProductId, p.Sku, p.Name AS ProductName,
@@ -122,7 +129,7 @@ public static class GetPurchaseOrderById
             header.BranchId, header.BranchCode, header.BranchName,
             header.CreatedAt, header.ApprovedAt,
             header.ExpectedDate is { } expected ? DateOnly.FromDateTime(expected) : null,
-            totals, lines);
+            totals, lines, header.CreatedBy, header.ApprovedBy);
 
         return new VersionedPurchaseOrder(order, PurchaseOrderETag.Format(header.RowVersion));
     }
@@ -139,5 +146,7 @@ public static class GetPurchaseOrderById
         DateTimeOffset CreatedAt,
         DateTimeOffset? ApprovedAt,
         DateTime? ExpectedDate,
-        byte[] RowVersion);
+        byte[] RowVersion,
+        string? CreatedBy,
+        string? ApprovedBy);
 }

@@ -12,7 +12,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 
 | Range | Owner |
 | --- | --- |
-| `0000-0999` | Core: reference tables, catalog, documents, inventory, planning |
+| `0000-0999` | Core: reference tables, catalog, documents, inventory, planning, users |
 | `1000-1999` | Inventory |
 | `2000-2999` | ABC classification |
 | `3000-3999` | Replenishment |
@@ -31,7 +31,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 - Name every constraint and index: `PK_`, `FK_`, `UQ_`, `CK_`, `DF_`, `IX_`, `UX_` (unique index).
 - `datetime2(0)` in **UTC** for timestamps, `date` for business days, `decimal(19, 4)` for money, `int` for quantities (`Qty` columns).
 - `InventoryMovement.Qty` is signed. `Stock.OnHand` must always equal `SUM(InventoryMovement.Qty)` for the branch and product: any code that writes a movement updates `Stock` in the same transaction. `Stock.OnHand` cannot go negative.
-- Status and type ids come from the lookup tables (`MovementType`, `TransferStatus`, `PurchaseOrderStatus`) and are mirrored by C# enums. Never renumber them.
+- Status and type ids come from the lookup tables (`MovementType`, `TransferStatus`, `PurchaseOrderStatus`, `UserRole`) and are mirrored by C# enums. Never renumber them.
 - Use the `rowversion` columns (`Stock`, `Transfer`, `PurchaseOrder`, `PurchaseOrderLine`) for optimistic concurrency on updates.
 - A procedure that changes a document's lines and then its header locks the header with `XLOCK` before it touches the lines. Readers hold the header while they read the lines, so taking an `UPDLOCK` and converting it at the end deadlocks them (see `4007-purchase-orders-lock-header-first.sql`).
 - Stored procedures start with `SET NOCOUNT ON; SET XACT_ABORT ON;` and stay set-based. Name them `<Feature>_<Action>`, for example `Abc_Classify`.
@@ -46,10 +46,13 @@ Every feature owns a range, so parallel work never collides on a file name:
 - Validate query and route parameters with data annotations (`[Range]`, `[StringLength]`, ...). The built-in validation filter returns a 400 validation problem before the handler runs.
 - Lists that can grow return `PagedResponse<T>` with `page` (1-based) and `pageSize` (maximum 100).
 - Response records have unique names because they become OpenAPI schema names (`ProductListItem`, not `Response`).
-- Route prefixes per feature:
+- `Program.cs` maps every feature under `/api`, in a group that requires a session. An endpoint that changes data also names who may call it with `.RequirePolicy(AccessPolicies....)` and gets a row in the role matrix of `AccessTests`.
+- Route prefixes per feature, after `/api`:
 
   | Feature | Routes |
   | --- | --- |
+  | Auth | `/auth` |
+  | Dashboard | `/dashboard` |
   | Catalog | `/zones`, `/branches`, `/suppliers`, `/product-lines`, `/products` |
   | Inventory | `/stock`, `/movements`, `/transfers`, and the nested `/branches/{id}/stock` and `/products/{id}/movements` |
   | ABC | `/abc` |
@@ -61,14 +64,15 @@ Every feature owns a range, so parallel work never collides on a file name:
 ## Tests
 
 - Tests run against a real SQL Server. Each fixture derived from `SeededApiFixture` creates a database, seeds it with `SeedProfile.Small` (about a second), hosts the API in memory and drops the database at the end. Get the fixture through the test class constructor.
-- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `InventoryFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`, `PurchasingChainFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
+- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `AuthFixture`, `DashboardFixture`, `InventoryFixture`, `TransferListFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`, `PurchasingChainFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
+- `fixture.CreateClient()` is signed in as the demo manager. Pass a `UserRole` for another role, or use `CreateAnonymousClient()`.
 - Test classes run in parallel (the Analytics collection runs its classes one after another). Inside a feature's database, a test that writes uses its own rows (its own branch, reserved products, transfer or purchase order) and asserts on those only.
 - Name tests `Method_condition_expected_result`. Assert problem details with the helpers in `Infrastructure/HttpAssertions.cs`.
 - Use `TestContext.Current.CancellationToken` for async calls.
 
 ## Seeder
 
-- The seeder must stay deterministic: no `DateTime.Now`, no unseeded `Random`, no iteration over unordered collections.
+- The seeder must stay deterministic: no `DateTime.Now`, no unseeded `Random`, no iteration over unordered collections. The one exception is the salt of the demo users' password hashes.
 - To add generated data for a feature, add a step after the existing ones in `DataSeeder` with its own `Random` seeded from the profile seed, so the existing data doesn't change.
 - Keep the full profile under two minutes; use `SqlBulkCopy` for anything large.
 

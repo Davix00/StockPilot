@@ -42,6 +42,7 @@ public sealed class SuggestPurchaseOrdersTests(PurchaseOrderFixture fixture)
 
         var orderA = (await _api.GetAsync(draftA.PurchaseOrderId)).Order;
         Assert.Equal(PurchaseOrderStatus.Draft, orderA.Status);
+        Assert.Equal("Helen Ortiz", orderA.CreatedBy);
         Assert.Equal(branchId, orderA.BranchId);
         Assert.Equal(a1.SupplierId, orderA.SupplierId);
         Assert.Equal(
@@ -152,7 +153,7 @@ public sealed class SuggestPurchaseOrdersTests(PurchaseOrderFixture fixture)
     [Fact]
     public async Task Suggest_with_an_out_of_range_branch_returns_validation_problem()
     {
-        var response = await _api.Http.PostAsync("/purchase-orders/suggest?branchId=0", content: null, Ct);
+        var response = await _api.Http.PostAsync("/api/purchase-orders/suggest?branchId=0", content: null, Ct);
 
         await response.ShouldBeValidationProblemAsync("branchId");
     }

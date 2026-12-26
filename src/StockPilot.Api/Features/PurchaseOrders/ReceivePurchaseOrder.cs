@@ -4,6 +4,7 @@ using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -20,6 +21,7 @@ public static class ReceivePurchaseOrder
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders/{id:int}/receive", HandleAsync)
            .WithName("ReceivePurchaseOrder")
+           .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Receive goods")
            .WithDescription(
                "Records the quantities received now at the order's branch, for an Approved or PartiallyReceived order. " +

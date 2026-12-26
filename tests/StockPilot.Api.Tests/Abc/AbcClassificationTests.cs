@@ -38,7 +38,7 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
 
         await s.ClassifyZoneAsync();
 
-        var rows = await ListAsync(s, $"/abc?branchId={branch}&lineId={line}&pageSize=100");
+        var rows = await ListAsync(s, $"/api/abc?branchId={branch}&lineId={line}&pageSize=100");
 
         // Class from the share ranked above: p1 0 -> AAA, p2 .50 -> AA, p3 .70 -> A, p4 .85 -> B, p5 .95 -> C, p6 .99 -> C.
         Assert.Equal(
@@ -56,7 +56,7 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
         Assert.All(rows, r => Assert.Equal((new DateOnly(2026, 6, 4), Scenario.AsOf), (r.PeriodStart, r.PeriodEnd)));
 
         // A line of one: its only product holds the whole line, whatever it sells.
-        var single = Assert.Single(await ListAsync(s, $"/abc?branchId={branch}&lineId={otherLine}"));
+        var single = Assert.Single(await ListAsync(s, $"/api/abc?branchId={branch}&lineId={otherLine}"));
         Assert.Equal((alone, "AAA", 1, 5), (single.ProductId, single.AbcClass, single.LineRank, single.SalesQty));
     }
 
@@ -75,7 +75,7 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
 
         await s.ClassifyZoneAsync();
 
-        var rows = (await ListAsync(s, $"/abc?branchId={branch}&lineId={line}")).ToDictionary(r => r.ProductId);
+        var rows = (await ListAsync(s, $"/api/abc?branchId={branch}&lineId={line}")).ToDictionary(r => r.ProductId);
 
         // The launch sold 50 times more, but does not count: the two others tie at 100 of 200,
         // share the rank and, with nothing ranked above them, are both AAA.
@@ -99,13 +99,13 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
         await s.ClassifyZoneAsync();
 
         // Each store sells only one of them: AAA there, C in the other store.
-        var northRows = (await ListAsync(s, $"/abc?branchId={north}&lineId={line}")).ToDictionary(x => x.ProductId);
-        var southRows = (await ListAsync(s, $"/abc?branchId={south}&lineId={line}")).ToDictionary(x => x.ProductId);
+        var northRows = (await ListAsync(s, $"/api/abc?branchId={north}&lineId={line}")).ToDictionary(x => x.ProductId);
+        var southRows = (await ListAsync(s, $"/api/abc?branchId={south}&lineId={line}")).ToDictionary(x => x.ProductId);
         Assert.Equal(("AAA", "C"), (northRows[r].AbcClass, northRows[q].AbcClass));
         Assert.Equal(("C", "AAA"), (southRows[r].AbcClass, southRows[q].AbcClass));
 
         // Zone: q 150 of 250 (nothing above: AAA), r 100 (0.60 above: AA).
-        var zoneRows = await ListAsync(s, $"/abc?level=zone&zoneId={s.ZoneId}&lineId={line}");
+        var zoneRows = await ListAsync(s, $"/api/abc?level=zone&zoneId={s.ZoneId}&lineId={line}");
         Assert.Equal(
             [(q, "AAA", 150, (decimal?)0.6m), (r, "AA", 100, 1m)],
             zoneRows.Select(x => (x.ProductId, x.AbcClass, x.SalesQty, x.CumulativeShare)));
@@ -127,7 +127,7 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
 
         await s.ClassifyZoneAsync();
 
-        var aaa = await s.GetAsync<PagedResponse<AbcClassificationItem>>($"/abc?zoneId={s.ZoneId}&class=aaa&lineId={line}");
+        var aaa = await s.GetAsync<PagedResponse<AbcClassificationItem>>($"/api/abc?zoneId={s.ZoneId}&class=aaa&lineId={line}");
 
         Assert.Equal(top, Assert.Single(aaa.Items).ProductId);
         Assert.Equal(1, aaa.TotalCount);
@@ -148,7 +148,7 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
 
         await s.ClassifyZoneAsync();
 
-        var summary = await s.GetAsync<AbcSummaryResponse>($"/abc/summary?branchId={branch}");
+        var summary = await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?branchId={branch}");
 
         Assert.Equal((branch, Scenario.AsOf, 1_000m, 700), (summary.BranchId ?? 0, summary.PeriodEnd ?? default, summary.SalesValue, summary.SalesQty));
         Assert.Equal(["AAA", "AA", "A", "B", "C", "NEW"], summary.Classes.Select(c => c.AbcClass));

@@ -120,7 +120,7 @@ public sealed class StockoutDayTests(InventoryFixture fixture)
     }
 
     private async Task<StockoutDaysRecorded> RecordAsync(string query) =>
-        await (await _client.PostAsync($"/stock/stockout-days{query}", content: null, Ct)).ShouldBeOkAsync<StockoutDaysRecorded>();
+        await (await _client.PostAsync($"/api/stock/stockout-days{query}", content: null, Ct)).ShouldBeOkAsync<StockoutDaysRecorded>();
 
     /// <summary>The product's stockout days at the test store after the seeded history.</summary>
     private async Task<List<DateOnly>> StockoutDaysAsync(int productId)

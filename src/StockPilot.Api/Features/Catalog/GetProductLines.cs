@@ -19,7 +19,7 @@ public static class GetProductLines
         app.MapGet("/product-lines", HandleAsync)
            .WithName("GetProductLines")
            .WithSummary("List product lines")
-           .WithDescription("Product lines (brake pads, filters, batteries...). Use the id to filter GET /products.");
+           .WithDescription("Product lines (brake pads, filters, batteries...). Use the id to filter GET /api/products.");
 
     public static async Task<Ok<IReadOnlyList<ProductLineResponse>>> HandleAsync(SqlConnectionFactory db, CancellationToken cancellationToken)
     {

@@ -3,12 +3,13 @@ using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.SqlClient;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
 
 /// <param name="BranchId">Branch where the movements happen.</param>
-/// <param name="Type">Receipt, Sale or Adjustment. Transfers move stock through <c>/transfers</c>.</param>
+/// <param name="Type">Receipt, Sale or Adjustment. Transfers move stock through <c>/api/transfers</c>.</param>
 /// <param name="OccurredAt">When the movements happened (default now). Not in the future, and not before the latest movement of any line's product at the branch.</param>
 /// <param name="Reference">Optional document reference, for example a receipt or ticket number.</param>
 /// <param name="Lines">One line per product. Receipts and sales take positive quantities; adjustments take a signed correction.</param>
@@ -69,6 +70,7 @@ public static class PostMovements
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/movements", HandleAsync)
            .WithName("PostMovements")
+           .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Post receipts, sales or adjustments")
            .WithDescription(
                "Posts one or more lines of the same type at a branch, all or nothing, through dbo.Inventory_PostMovements: " +

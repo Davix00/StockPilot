@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Json;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.PurchaseOrders;
 using StockPilot.Api.Infrastructure;
 using StockPilot.Api.Tests.Infrastructure;
@@ -36,7 +38,7 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await PurchaseOrderClient.ReadOrderAsync(response);
         var order = created.Order;
-        Assert.Equal($"/purchase-orders/{order.Id}", response.Headers.Location?.OriginalString);
+        Assert.Equal($"/api/purchase-orders/{order.Id}", response.Headers.Location?.OriginalString);
         Assert.Equal(PurchaseOrderStatus.Draft, order.Status);
         Assert.Equal(branchId, order.BranchId);
         Assert.Equal(Branch, order.BranchCode);
@@ -54,6 +56,50 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         Assert.Equal(created.ETag, fetched.ETag);
         Assert.Equal(order.Totals, fetched.Order.Totals);
     }
+
+    [Fact]
+    public async Task An_order_records_who_created_it_and_who_approved_it()
+    {
+        var branchId = await _api.BranchIdAsync(Branch);
+        var product = (await _api.ActiveProductsBySupplierAsync())[0][0];
+
+        var order = await new PurchaseOrderClient(fixture, UserRole.Buyer).CreateDraftAsync(branchId, product);
+        Assert.Equal(("Marcus Bell", null), (order.Order.CreatedBy, order.Order.ApprovedBy));
+
+        await _api.SucceedAsync(_api.PostAsync(order.Order.Id, "approve", order.ETag));
+        var approved = (await _api.GetAsync(order.Order.Id)).Order;
+        Assert.Equal(("Marcus Bell", "Helen Ortiz"), (approved.CreatedBy, approved.ApprovedBy));
+
+        var listed = (await ListAsync(branchId)).Single(item => item.Id == order.Order.Id);
+        Assert.Equal(("Marcus Bell", "Helen Ortiz"), (listed.CreatedBy, listed.ApprovedBy));
+    }
+
+    [Fact]
+    public async Task An_order_from_before_users_existed_has_no_creator()
+    {
+        var branchId = await _api.BranchIdAsync(Branch);
+        var supplierId = (await _api.ProductsAsync())[0].SupplierId;
+        await using var connection = await fixture.OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT dbo.PurchaseOrder (SupplierId, BranchId, PurchaseOrderStatusId, ApprovedAt)
+            OUTPUT inserted.PurchaseOrderId
+            VALUES (@supplierId, @branchId, 2, '2026-11-01');
+            """;
+        command.Parameters.AddWithValue("@supplierId", supplierId);
+        command.Parameters.AddWithValue("@branchId", branchId);
+        var id = (int)(await command.ExecuteScalarAsync(Ct))!;
+
+        var order = (await _api.GetAsync(id)).Order;
+        var listed = (await ListAsync(branchId)).Single(item => item.Id == id);
+
+        Assert.Equal((null, null), (order.CreatedBy, order.ApprovedBy));
+        Assert.Equal((null, null), (listed.CreatedBy, listed.ApprovedBy));
+    }
+
+    private async Task<IReadOnlyList<PurchaseOrderListItem>> ListAsync(int branchId) =>
+        (await (await _api.Http.GetAsync($"/api/purchase-orders?branchId={branchId}&pageSize=100", Ct))
+            .ShouldBeOkAsync<PagedResponse<PurchaseOrderListItem>>()).Items;
 
     [Theory]
     [InlineData("duplicate", "Lines[1].ProductId")]
@@ -299,10 +345,10 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
     [Fact]
     public async Task GetPurchaseOrderById_for_an_unknown_id_returns_not_found_problem()
     {
-        var response = await _api.Http.GetAsync("/purchase-orders/999999", Ct);
+        var response = await _api.Http.GetAsync("/api/purchase-orders/999999", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
-        Assert.Equal("GET /purchase-orders/999999", problem.Instance);
+        Assert.Equal("GET /api/purchase-orders/999999", problem.Instance);
     }
 
     [Fact]
@@ -314,8 +360,8 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         var approved = await _api.CreateInStatusAsync(PurchaseOrderStatus.Approved, branchId, products[0], products[1]);
         var supplierId = products[0].SupplierId;
 
-        var approvedPage = await GetPageAsync($"/purchase-orders?status=Approved&supplierId={supplierId}&branchId={branchId}&pageSize=100");
-        var allPage = await GetPageAsync($"/purchase-orders?supplierId={supplierId}&branchId={branchId}&pageSize=100");
+        var approvedPage = await GetPageAsync($"/api/purchase-orders?status=Approved&supplierId={supplierId}&branchId={branchId}&pageSize=100");
+        var allPage = await GetPageAsync($"/api/purchase-orders?supplierId={supplierId}&branchId={branchId}&pageSize=100");
 
         var item = Assert.Single(approvedPage.Items, i => i.Id == approved.Order.Id);
         Assert.DoesNotContain(approvedPage.Items, i => i.Id == draft.Order.Id);
@@ -345,8 +391,8 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
             await _api.CreateDraftAsync(branchId, products[0]);
         }
 
-        var first = await GetPageAsync($"/purchase-orders?branchId={branchId}&page=1&pageSize=2");
-        var second = await GetPageAsync($"/purchase-orders?branchId={branchId}&page=2&pageSize=2");
+        var first = await GetPageAsync($"/api/purchase-orders?branchId={branchId}&page=1&pageSize=2");
+        var second = await GetPageAsync($"/api/purchase-orders?branchId={branchId}&page=2&pageSize=2");
 
         Assert.True(first.TotalCount >= 3);
         Assert.Equal(2, first.Items.Count);
@@ -363,7 +409,7 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
     [InlineData("branchId=0", "branchId")]
     public async Task GetPurchaseOrders_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _api.Http.GetAsync($"/purchase-orders?{query}", Ct);
+        var response = await _api.Http.GetAsync($"/api/purchase-orders?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }

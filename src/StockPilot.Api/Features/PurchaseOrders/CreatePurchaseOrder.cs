@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -22,6 +24,7 @@ public static class CreatePurchaseOrder
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders", HandleAsync)
            .WithName("CreatePurchaseOrder")
+           .RequirePolicy(AccessPolicies.Purchasing)
            .WithSummary("Create a draft purchase order")
            .WithDescription(
                "Creates a Draft order for a supplier, shipped to `branchId` (normally the distribution center). " +
@@ -32,6 +35,7 @@ public static class CreatePurchaseOrder
 
     public static async Task<Results<Created<PurchaseOrderDetails>, ProblemHttpResult, ValidationProblem>> HandleAsync(
         CreatePurchaseOrderRequest request,
+        ClaimsPrincipal user,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken)
@@ -50,6 +54,7 @@ public static class CreatePurchaseOrder
             request.BranchId,
             ExpectedDate = request.ExpectedDate?.ToDateTime(TimeOnly.MinValue),
             Lines = PurchaseOrderCommands.ToLineList(lines),
+            CreatedByUserId = user.GetUserId(),
         };
 
         await using var connection = await db.OpenAsync(cancellationToken);
@@ -65,6 +70,6 @@ public static class CreatePurchaseOrder
             ?? throw new InvalidOperationException($"Purchase order {id} disappeared after it was created.");
 
         response.Headers[HeaderNames.ETag] = order.ETag;
-        return TypedResults.Created($"/purchase-orders/{id}", order.Order);
+        return TypedResults.Created($"/api/purchase-orders/{id}", order.Order);
     }
 }

@@ -12,7 +12,7 @@ internal static class InventoryRequests
 
     public static Task<HttpResponseMessage> PostMovementsAsync(
         this HttpClient client, int branchId, DirectMovementType type, DateTimeOffset? occurredAt, params MovementLine[] lines) =>
-        client.PostAsJsonAsync("/movements", new PostMovementsRequest(branchId, type, occurredAt, null, lines), Ct);
+        client.PostAsJsonAsync("/api/movements", new PostMovementsRequest(branchId, type, occurredAt, null, lines), Ct);
 
     /// <summary>Posts movements that must succeed and returns them.</summary>
     public static async Task<PostedMovements> PostMovementsOkAsync(
@@ -31,7 +31,7 @@ internal static class InventoryRequests
     }
 
     public static Task<HttpResponseMessage> CreateTransferAsync(this HttpClient client, int fromBranchId, int toBranchId, params MovementLine[] lines) =>
-        client.PostAsJsonAsync("/transfers", new CreateTransferRequest(fromBranchId, toBranchId, lines), Ct);
+        client.PostAsJsonAsync("/api/transfers", new CreateTransferRequest(fromBranchId, toBranchId, lines), Ct);
 
     public static async Task<TransferDetails> CreateTransferOkAsync(this HttpClient client, int fromBranchId, int toBranchId, params MovementLine[] lines)
     {
@@ -39,10 +39,10 @@ internal static class InventoryRequests
         return await response.ShouldBeCreatedAsync<TransferDetails>();
     }
 
-    /// <summary>POST /transfers/{id}/{action} with an optional If-Match header (send the ETag as returned, quotes included).</summary>
+    /// <summary>POST /api/transfers/{id}/{action} with an optional If-Match header (send the ETag as returned, quotes included).</summary>
     public static Task<HttpResponseMessage> TransitionAsync(this HttpClient client, int transferId, string action, string? ifMatch)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/transfers/{transferId}/{action}");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/transfers/{transferId}/{action}");
         if (ifMatch is not null)
         {
             request.Headers.TryAddWithoutValidation("If-Match", ifMatch);

@@ -16,7 +16,7 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
     [Fact]
     public async Task Recalculate_for_the_chain_classifies_every_active_product_in_every_branch_and_zone()
     {
-        var response = await _client.PostAsync("/abc/recalculate?asOf=2026-11-30", content: null, Ct);
+        var response = await _client.PostAsync("/api/abc/recalculate?asOf=2026-11-30", content: null, Ct);
 
         var run = await response.ShouldBeOkAsync<AbcRunResponse>();
         var (branches, zones, activeProducts) = await CountsAsync();
@@ -37,11 +37,11 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
     [Fact]
     public async Task Recalculate_for_one_zone_leaves_the_chain_level_as_it_was()
     {
-        var chain = await (await _client.PostAsync("/abc/recalculate?asOf=2026-11-30", content: null, Ct)).ShouldBeOkAsync<AbcRunResponse>();
+        var chain = await (await _client.PostAsync("/api/abc/recalculate?asOf=2026-11-30", content: null, Ct)).ShouldBeOkAsync<AbcRunResponse>();
         await using var connection = await fixture.OpenConnectionAsync();
         var zoneId = await connection.ExecuteScalarAsync<int>(new CommandDefinition("SELECT MIN(ZoneId) FROM dbo.Zone;", cancellationToken: Ct));
 
-        var zone = await (await _client.PostAsync($"/abc/recalculate?asOf=2026-11-30&zoneId={zoneId}", content: null, Ct)).ShouldBeOkAsync<AbcRunResponse>();
+        var zone = await (await _client.PostAsync($"/api/abc/recalculate?asOf=2026-11-30&zoneId={zoneId}", content: null, Ct)).ShouldBeOkAsync<AbcRunResponse>();
 
         // A zone run has not read the other zones' stores, so it cannot rank the chain: it writes no chain rows and the
         // ones of the whole-chain run stay.
@@ -54,7 +54,7 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
     [Fact]
     public async Task Recalculate_for_an_unknown_zone_returns_not_found_problem()
     {
-        var response = await _client.PostAsync("/abc/recalculate?asOf=2026-11-30&zoneId=999999", content: null, Ct);
+        var response = await _client.PostAsync("/api/abc/recalculate?asOf=2026-11-30&zoneId=999999", content: null, Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Zone not found", problem.Title);
@@ -66,7 +66,7 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
     [InlineData("zoneId=0", "zoneId")]
     public async Task Recalculate_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.PostAsync($"/abc/recalculate?{query}", content: null, Ct);
+        var response = await _client.PostAsync($"/api/abc/recalculate?{query}", content: null, Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -79,7 +79,7 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
     [InlineData("lineId=0", "lineId")]
     public async Task List_with_invalid_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.GetAsync($"/abc?{query}", Ct);
+        var response = await _client.GetAsync($"/api/abc?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -87,7 +87,7 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
     [Fact]
     public async Task Summary_for_an_unknown_branch_returns_not_found_problem()
     {
-        var response = await _client.GetAsync("/abc/summary?branchId=999999", Ct);
+        var response = await _client.GetAsync("/api/abc/summary?branchId=999999", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Branch not found", problem.Title);
@@ -99,9 +99,9 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
         var document = await (await _client.GetAsync("/openapi/v1.json", Ct)).ShouldBeOkAsync<System.Text.Json.JsonElement>();
 
         var paths = document.GetProperty("paths");
-        Assert.True(paths.TryGetProperty("/abc/recalculate", out var recalculate) && recalculate.TryGetProperty("post", out _));
-        Assert.True(paths.TryGetProperty("/abc", out _));
-        Assert.True(paths.TryGetProperty("/abc/summary", out _));
+        Assert.True(paths.TryGetProperty("/api/abc/recalculate", out var recalculate) && recalculate.TryGetProperty("post", out _));
+        Assert.True(paths.TryGetProperty("/api/abc", out _));
+        Assert.True(paths.TryGetProperty("/api/abc/summary", out _));
     }
 
     private async Task<(int Branches, int Zones, int ActiveProducts)> CountsAsync()

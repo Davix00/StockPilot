@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -10,6 +11,7 @@ public static class CancelPurchaseOrder
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders/{id:int}/cancel", HandleAsync)
            .WithName("CancelPurchaseOrder")
+           .RequirePolicy(AccessPolicies.Approval)
            .WithSummary("Cancel an order")
            .WithDescription(
                "Draft or Approved → Cancelled. Orders that have received goods cannot be cancelled. " +

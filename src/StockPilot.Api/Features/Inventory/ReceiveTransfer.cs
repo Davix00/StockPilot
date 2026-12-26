@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -9,6 +10,7 @@ public static class ReceiveTransfer
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/transfers/{id:int}/receive", HandleAsync)
            .WithName("ReceiveTransfer")
+           .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Receive a transfer")
            .WithDescription(
                "InTransit -> Received. Writes a TransferIn movement per line at the destination. Requires If-Match with the " +

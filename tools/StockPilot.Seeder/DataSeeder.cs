@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using StockPilot.Database;
 
@@ -59,10 +60,23 @@ public static class DataSeeder
         await writer.WriteMovementsAsync(output.Movements, cancellationToken);
         await writer.WriteStockoutsAsync(output.Stockouts, cancellationToken);
         await writer.WriteStockAsync(output.Stock, cancellationToken);
+        await writer.WriteUsersAsync(HashPasswords(DemoAccounts.All, profile), cancellationToken);
         await writer.ReseedIdentitiesAsync(cancellationToken);
         log($"{profile.Days} days of history ({profile.FirstDay:yyyy-MM-dd} to {profile.LastDay:yyyy-MM-dd}) loaded in {step.Elapsed.TotalSeconds:N1}s: {movementCount:N0} movements");
 
         var counts = await writer.CountRowsAsync(cancellationToken);
         return new SeedReport(profile.Name, counts, total.Elapsed);
+    }
+
+    /// <summary>
+    /// The one part of a seed that differs between runs: each hash has its own random salt, as a password hash must.
+    /// </summary>
+    private static List<UserRow> HashPasswords(IReadOnlyList<DemoAccount> accounts, SeedProfile profile)
+    {
+        var hasher = new PasswordHasher<DemoAccount>();
+        return accounts
+            .Select((account, index) => new UserRow(
+                index + 1, account, hasher.HashPassword(account, DemoAccounts.Password), profile.FirstDay.ToDateTime(TimeOnly.MinValue)))
+            .ToList();
     }
 }

@@ -44,7 +44,9 @@ public static class InfrastructureExtensions
         services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
         {
             document.Info.Title = "StockPilot API";
-            document.Info.Description = "Purchasing and inventory API for a fictional chain of truck-parts stores.";
+            document.Info.Description =
+                "Purchasing and inventory API for a fictional chain of truck-parts stores. " +
+                "Sign in with POST /api/auth/login first: the session cookie authorizes every other request.";
             return Task.CompletedTask;
         }));
 
@@ -67,6 +69,11 @@ public static class InfrastructureExtensions
                 : StatusCodes.Status500InternalServerError,
         });
         app.UseStatusCodePages();
+        app.UseWebApp();
+        app.UseCrossOriginGuard();
+        app.UseRateLimiter();
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         if (app.Environment.IsDevelopment())
         {

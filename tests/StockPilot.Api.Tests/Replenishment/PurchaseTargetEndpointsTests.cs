@@ -18,7 +18,7 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
     [Fact]
     public async Task Recalculate_for_the_chain_writes_a_target_for_every_active_product_in_every_branch()
     {
-        var response = await _client.PostAsync("/purchase-targets/recalculate?asOf=2026-11-30", content: null, Ct);
+        var response = await _client.PostAsync("/api/purchase-targets/recalculate?asOf=2026-11-30", content: null, Ct);
 
         var run = await response.ShouldBeOkAsync<PurchaseTargetRunResponse>();
         var (branches, activeProducts) = await CountsAsync();
@@ -55,14 +55,14 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
         var run = await s.RecalculateTargetsAsync(branch);
         Assert.Equal((branch, 2, 30), (run.BranchId ?? 0, run.SuggestedRows, run.SuggestedQty));
 
-        var page = await s.GetAsync<PagedResponse<PurchaseTargetListItem>>($"/purchase-targets?branchId={branch}&onlySuggested=true");
+        var page = await s.GetAsync<PagedResponse<PurchaseTargetListItem>>($"/api/purchase-targets?branchId={branch}&onlySuggested=true");
 
         Assert.Equal(2, page.TotalCount);
         Assert.Equal([(dear, 10, 500m), (cheap, 20, 20m)], page.Items.Select(i => (i.ProductId, i.SuggestedQty, i.SuggestedValue)));
         Assert.All(page.Items, i => Assert.Equal((24, Scenario.AsOf), (i.TargetQty, i.AsOfDate)));
 
         // Without the filter every active product of the catalog has a target in the branch.
-        var all = await s.GetAsync<PagedResponse<PurchaseTargetListItem>>($"/purchase-targets?branchId={branch}&pageSize=1");
+        var all = await s.GetAsync<PagedResponse<PurchaseTargetListItem>>($"/api/purchase-targets?branchId={branch}&pageSize=1");
         Assert.Equal(run.TargetRows, all.TotalCount);
     }
 
@@ -78,7 +78,7 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
         await s.ExecuteAsync("UPDATE dbo.Product SET IsActive = 0 WHERE ProductId = @ProductId;", new { ProductId = product });
         await s.RecalculateTargetsAsync(branch);
 
-        var response = await _client.GetAsync($"/purchase-targets/{branch}/{product}", Ct);
+        var response = await _client.GetAsync($"/api/purchase-targets/{branch}/{product}", Ct);
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Purchase target not found", problem.Title);
     }
@@ -86,7 +86,7 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
     [Fact]
     public async Task Recalculate_for_an_unknown_branch_returns_not_found_problem()
     {
-        var response = await _client.PostAsync("/purchase-targets/recalculate?asOf=2026-11-30&branchId=999999", content: null, Ct);
+        var response = await _client.PostAsync("/api/purchase-targets/recalculate?asOf=2026-11-30&branchId=999999", content: null, Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Branch not found", problem.Title);
@@ -100,7 +100,7 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
     [InlineData("branchId=0", "branchId")]
     public async Task Recalculate_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.PostAsync($"/purchase-targets/recalculate?{query}", content: null, Ct);
+        var response = await _client.PostAsync($"/api/purchase-targets/recalculate?{query}", content: null, Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -111,7 +111,7 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
     [InlineData("supplierId=0", "supplierId")]
     public async Task List_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.GetAsync($"/purchase-targets?{query}", Ct);
+        var response = await _client.GetAsync($"/api/purchase-targets?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -122,9 +122,9 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
         var document = await (await _client.GetAsync("/openapi/v1.json", Ct)).ShouldBeOkAsync<JsonElement>();
 
         var paths = document.GetProperty("paths");
-        Assert.True(paths.TryGetProperty("/purchase-targets/recalculate", out var recalculate) && recalculate.TryGetProperty("post", out _));
-        Assert.True(paths.TryGetProperty("/purchase-targets", out _));
-        Assert.True(paths.TryGetProperty("/purchase-targets/{branchId}/{productId}", out _));
+        Assert.True(paths.TryGetProperty("/api/purchase-targets/recalculate", out var recalculate) && recalculate.TryGetProperty("post", out _));
+        Assert.True(paths.TryGetProperty("/api/purchase-targets", out _));
+        Assert.True(paths.TryGetProperty("/api/purchase-targets/{branchId}/{productId}", out _));
     }
 
     private async Task<(int Branches, int ActiveProducts)> CountsAsync()

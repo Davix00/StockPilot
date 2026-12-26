@@ -19,7 +19,9 @@ public sealed record PurchaseOrderListItem(
     int LineCount,
     int OrderedQty,
     int ReceivedQty,
-    decimal OrderedValue);
+    decimal OrderedValue,
+    string? CreatedBy,
+    string? ApprovedBy);
 
 public static class GetPurchaseOrders
 {
@@ -50,11 +52,14 @@ public static class GetPurchaseOrders
                po.BranchId, b.Code AS BranchCode,
                TODATETIMEOFFSET(po.CreatedAt, 0) AS CreatedAt, TODATETIMEOFFSET(po.ApprovedAt, 0) AS ApprovedAt,
                po.ExpectedDate,
-               t.LineCount, t.OrderedQty, t.ReceivedQty, t.OrderedValue
+               t.LineCount, t.OrderedQty, t.ReceivedQty, t.OrderedValue,
+               creator.DisplayName AS CreatedBy, approver.DisplayName AS ApprovedBy
         FROM PageOfOrders AS pg
         JOIN dbo.PurchaseOrder AS po ON po.PurchaseOrderId = pg.PurchaseOrderId
         JOIN dbo.Supplier AS s ON s.SupplierId = po.SupplierId
         JOIN dbo.Branch AS b ON b.BranchId = po.BranchId
+        LEFT JOIN dbo.AppUser AS creator ON creator.AppUserId = po.CreatedByUserId
+        LEFT JOIN dbo.AppUser AS approver ON approver.AppUserId = po.ApprovedByUserId
         CROSS APPLY (
             SELECT COUNT(*) AS LineCount,
                    COALESCE(SUM(l.OrderedQty), 0) AS OrderedQty,
@@ -128,11 +133,13 @@ public static class GetPurchaseOrders
         int LineCount,
         int OrderedQty,
         int ReceivedQty,
-        decimal OrderedValue)
+        decimal OrderedValue,
+        string? CreatedBy,
+        string? ApprovedBy)
     {
         public PurchaseOrderListItem ToItem() => new(
             Id, Status, SupplierId, SupplierCode, SupplierName, BranchId, BranchCode, CreatedAt, ApprovedAt,
             ExpectedDate is { } expected ? DateOnly.FromDateTime(expected) : null,
-            LineCount, OrderedQty, ReceivedQty, OrderedValue);
+            LineCount, OrderedQty, ReceivedQty, OrderedValue, CreatedBy, ApprovedBy);
     }
 }

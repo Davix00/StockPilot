@@ -27,13 +27,15 @@ public sealed record PurchaseOrderLineIssue(int ProductId, string Issue, int? Av
 
 /// <summary>
 /// A change to an existing order: the procedure to run, the sentence explaining which statuses allow it
-/// (used in 409 responses), and the request lines as a table-valued parameter with their product ids in order.
+/// (used in 409 responses), the request lines as a table-valued parameter with their product ids in order, and
+/// the user who approves (approval only).
 /// </summary>
 public sealed record PurchaseOrderChange(
     string Procedure,
     string StatusRule,
     SqlMapper.ICustomQueryParameter? Lines = null,
-    IReadOnlyList<int>? ProductIds = null);
+    IReadOnlyList<int>? ProductIds = null,
+    int? ApprovedByUserId = null);
 
 public sealed record PurchaseOrderCommandResult(
     PurchaseOrderOutcome Outcome,
@@ -42,7 +44,7 @@ public sealed record PurchaseOrderCommandResult(
     IReadOnlyList<PurchaseOrderLineIssue> LineIssues);
 
 /// <summary>
-/// Runs the <c>PurchaseOrders_*</c> procedures (scripts 4003-4005) and maps their outcomes to RFC 9457 problems.
+/// Runs the <c>PurchaseOrders_*</c> procedures (scripts 4001-4008) and maps their outcomes to RFC 9457 problems.
 /// Each procedure returns an outcome row, then (for procedures that take lines) the rejected lines.
 /// </summary>
 public static class PurchaseOrderCommands
@@ -73,7 +75,7 @@ public static class PurchaseOrderCommands
 
     /// <summary>
     /// Changes an existing order: checks <c>If-Match</c>, runs <paramref name="change"/>'s procedure with
-    /// <c>@PurchaseOrderId</c>, <c>@RowVersion</c> and, when given, <c>@Lines</c>, and returns the order as it is
+    /// <c>@PurchaseOrderId</c>, <c>@RowVersion</c> and, when given, <c>@Lines</c> and <c>@ApprovedByUserId</c>, and returns the order as it is
     /// afterwards with its new ETag, or the problem that stopped the change.
     /// </summary>
     public static async Task<Results<Ok<PurchaseOrderDetails>, ProblemHttpResult, ValidationProblem>> ChangeAsync(
@@ -93,6 +95,11 @@ public static class PurchaseOrderCommands
         if (change.Lines is not null)
         {
             parameters.Add("Lines", change.Lines);
+        }
+
+        if (change.ApprovedByUserId is not null)
+        {
+            parameters.Add("ApprovedByUserId", change.ApprovedByUserId);
         }
 
         await using var connection = await db.OpenAsync(cancellationToken);

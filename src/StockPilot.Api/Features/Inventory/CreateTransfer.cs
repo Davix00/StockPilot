@@ -3,6 +3,7 @@ using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.SqlClient;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -47,6 +48,7 @@ public static class CreateTransfer
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/transfers", HandleAsync)
            .WithName("CreateTransfer")
+           .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Create a transfer")
            .WithDescription(
                "Creates a Draft transfer between two branches. Stock does not move yet: shipping checks the origin's stock " +
@@ -73,7 +75,7 @@ public static class CreateTransfer
 
             var transfer = await Transfers.ReadAsync(results) ?? throw new InvalidOperationException("dbo.Inventory_CreateTransfer returned no transfer.");
             httpContext.Response.Headers.ETag = transfer.ETag;
-            return TypedResults.Created($"/transfers/{transfer.Id}", transfer);
+            return TypedResults.Created($"/api/transfers/{transfer.Id}", transfer);
         }
         catch (SqlException exception) when (InventoryProblems.TryCreate(exception, out var problem))
         {

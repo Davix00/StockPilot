@@ -23,7 +23,7 @@ public sealed class TransferTests(InventoryFixture fixture)
         // Create: Draft, nothing moves yet.
         var createResponse = await _client.CreateTransferAsync(dc, store, new MovementLine(first, 3), new MovementLine(second, 2));
         var created = await createResponse.ShouldBeCreatedAsync<TransferDetails>();
-        Assert.Equal($"/transfers/{created.Id}", createResponse.Headers.Location?.OriginalString);
+        Assert.Equal($"/api/transfers/{created.Id}", createResponse.Headers.Location?.OriginalString);
         Assert.Equal(created.ETag, createResponse.Headers.ETag?.Tag);
         Assert.Equal(TransferStatus.Draft, created.Status);
         Assert.Null(created.ShippedAt);
@@ -32,7 +32,7 @@ public sealed class TransferTests(InventoryFixture fixture)
             created.Lines.Select(l => (l.ProductId, l.Qty)).OrderBy(l => l.ProductId));
         Assert.Equal(dcFirst, await fixture.OnHandAsync(dc, first));
 
-        var getResponse = await _client.GetAsync($"/transfers/{created.Id}", Ct);
+        var getResponse = await _client.GetAsync($"/api/transfers/{created.Id}", Ct);
         var fetched = await getResponse.ShouldBeOkAsync<TransferDetails>();
         Assert.Equal(created.ETag, getResponse.Headers.ETag?.Tag);
         Assert.Equal(created.Version, fetched.Version);
@@ -71,7 +71,7 @@ public sealed class TransferTests(InventoryFixture fixture)
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.Conflict);
         Assert.Equal("Insufficient stock", problem.Title);
         Assert.True(problem.Extensions.ContainsKey("shortages"));
-        var current = await (await _client.GetAsync($"/transfers/{transfer.Id}", Ct)).ShouldBeOkAsync<TransferDetails>();
+        var current = await (await _client.GetAsync($"/api/transfers/{transfer.Id}", Ct)).ShouldBeOkAsync<TransferDetails>();
         Assert.Equal(TransferStatus.Draft, current.Status);
         Assert.Equal(transfer.Version, current.Version);
         Assert.Equal(dcOnHand, await fixture.OnHandAsync(fixture.DistributionCenterId, productId));
@@ -129,7 +129,7 @@ public sealed class TransferTests(InventoryFixture fixture)
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed);
         Assert.Equal("Transfer was modified", problem.Title);
-        var current = await (await _client.GetAsync($"/transfers/{transfer.Id}", Ct)).ShouldBeOkAsync<TransferDetails>();
+        var current = await (await _client.GetAsync($"/api/transfers/{transfer.Id}", Ct)).ShouldBeOkAsync<TransferDetails>();
         Assert.Equal(TransferStatus.InTransit, current.Status);
     }
 
@@ -198,7 +198,7 @@ public sealed class TransferTests(InventoryFixture fixture)
     [Fact]
     public async Task GetTransferById_for_an_unknown_id_returns_not_found_problem()
     {
-        var response = await _client.GetAsync("/transfers/999999", Ct);
+        var response = await _client.GetAsync("/api/transfers/999999", Ct);
 
         await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
     }
@@ -211,7 +211,7 @@ public sealed class TransferTests(InventoryFixture fixture)
     [InlineData("""{"toBranchId":2,"lines":[{"productId":1,"qty":1}]}""", "FromBranchId")]
     public async Task CreateTransfer_with_an_invalid_body_returns_validation_problem(string body, string field)
     {
-        var response = await _client.PostAsync("/transfers", new StringContent(body, Encoding.UTF8, "application/json"), Ct);
+        var response = await _client.PostAsync("/api/transfers", new StringContent(body, Encoding.UTF8, "application/json"), Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }

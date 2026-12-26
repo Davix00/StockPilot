@@ -53,7 +53,7 @@ public sealed class EchelonDemandTests(AnalyticsFixture fixture)
         Assert.True(abc.ChainRows > 0);
         var chainClass = await s.ScalarAsync<string>("SELECT AbcClass FROM dbo.AbcChainClassification WHERE ProductId = @ProductId;", new { ProductId = product });
         Assert.Equal("AAA", chainClass);
-        var dcClasses = await s.GetAsync<PagedResponse<AbcClassificationItem>>($"/abc?branchId={dc}&lineId={line}");
+        var dcClasses = await s.GetAsync<PagedResponse<AbcClassificationItem>>($"/api/abc?branchId={dc}&lineId={line}");
         Assert.Equal([(shippedMost, "AAA"), (product, "B")], dcClasses.Items.Select(i => (i.ProductId, i.AbcClass)));
 
         var run = await s.RecalculateTargetsAsync(dc);

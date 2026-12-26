@@ -16,7 +16,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_returns_the_first_page_ordered_by_sku()
     {
-        var page = await GetPageAsync("/products?pageSize=10");
+        var page = await GetPageAsync("/api/products?pageSize=10");
 
         Assert.Equal(1, page.Page);
         Assert.Equal(10, page.PageSize);
@@ -29,7 +29,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_defaults_to_page_one_of_25()
     {
-        var page = await GetPageAsync("/products");
+        var page = await GetPageAsync("/api/products");
 
         Assert.Equal(1, page.Page);
         Assert.Equal(25, page.PageSize);
@@ -42,7 +42,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
         var ids = new List<int>();
         for (var pageNumber = 1; pageNumber <= 3; pageNumber++)
         {
-            var page = await GetPageAsync($"/products?page={pageNumber}&pageSize=25");
+            var page = await GetPageAsync($"/api/products?page={pageNumber}&pageSize=25");
             ids.AddRange(page.Items.Select(p => p.Id));
         }
 
@@ -53,7 +53,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_past_the_last_page_returns_no_items_but_the_total()
     {
-        var page = await GetPageAsync("/products?page=99&pageSize=25");
+        var page = await GetPageAsync("/api/products?page=99&pageSize=25");
 
         Assert.Empty(page.Items);
         Assert.Equal(SeededProductCount, page.TotalCount);
@@ -62,10 +62,10 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_filters_by_line()
     {
-        var lines = await (await _client.GetAsync("/product-lines", Ct)).ShouldBeOkAsync<List<ProductLineResponse>>();
+        var lines = await (await _client.GetAsync("/api/product-lines", Ct)).ShouldBeOkAsync<List<ProductLineResponse>>();
         var line = lines.OrderByDescending(l => l.ProductCount).First();
 
-        var page = await GetPageAsync($"/products?lineId={line.Id}&pageSize=100");
+        var page = await GetPageAsync($"/api/products?lineId={line.Id}&pageSize=100");
 
         Assert.Equal(line.ProductCount, page.TotalCount);
         Assert.All(page.Items, p => Assert.Equal(line.Id, p.LineId));
@@ -74,9 +74,9 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_search_matches_a_sku_prefix()
     {
-        var product = (await GetPageAsync("/products?pageSize=1")).Items.Single();
+        var product = (await GetPageAsync("/api/products?pageSize=1")).Items.Single();
 
-        var page = await GetPageAsync($"/products?search={product.Sku}");
+        var page = await GetPageAsync($"/api/products?search={product.Sku}");
 
         Assert.Equal(product.Id, Assert.Single(page.Items).Id);
     }
@@ -84,10 +84,10 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_search_matches_part_of_the_name_ignoring_case()
     {
-        var product = (await GetPageAsync("/products?pageSize=1")).Items.Single();
+        var product = (await GetPageAsync("/api/products?pageSize=1")).Items.Single();
         var term = product.Name.Split(' ', ',').First(word => word.Length >= 4).ToUpperInvariant();
 
-        var page = await GetPageAsync($"/products?search={Uri.EscapeDataString(term)}&pageSize=100");
+        var page = await GetPageAsync($"/api/products?search={Uri.EscapeDataString(term)}&pageSize=100");
 
         Assert.Contains(page.Items, p => p.Id == product.Id);
         Assert.All(page.Items, p => Assert.True(
@@ -100,7 +100,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [InlineData("[A-Z]")]
     public async Task GetProducts_search_treats_like_wildcards_as_literals(string search)
     {
-        var page = await GetPageAsync($"/products?search={Uri.EscapeDataString(search)}");
+        var page = await GetPageAsync($"/api/products?search={Uri.EscapeDataString(search)}");
 
         Assert.Equal(0, page.TotalCount);
     }
@@ -112,7 +112,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [InlineData("lineId=0", "lineId")]
     public async Task GetProducts_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.GetAsync($"/products?{query}", Ct);
+        var response = await _client.GetAsync($"/api/products?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -120,7 +120,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_with_a_search_term_that_is_too_long_returns_validation_problem()
     {
-        var response = await _client.GetAsync($"/products?search={new string('x', GetProducts.MaxSearchLength + 1)}", Ct);
+        var response = await _client.GetAsync($"/api/products?search={new string('x', GetProducts.MaxSearchLength + 1)}", Ct);
 
         await response.ShouldBeValidationProblemAsync("search");
     }
@@ -128,7 +128,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProducts_with_a_malformed_number_returns_bad_request_problem()
     {
-        var response = await _client.GetAsync("/products?page=abc", Ct);
+        var response = await _client.GetAsync("/api/products?page=abc", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.BadRequest);
         Assert.Contains("page", problem.Detail);
@@ -137,9 +137,9 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProductById_returns_the_product_with_its_line_and_supplier()
     {
-        var listed = (await GetPageAsync("/products?pageSize=1")).Items.Single();
+        var listed = (await GetPageAsync("/api/products?pageSize=1")).Items.Single();
 
-        var product = await (await _client.GetAsync($"/products/{listed.Id}", Ct)).ShouldBeOkAsync<ProductDetails>();
+        var product = await (await _client.GetAsync($"/api/products/{listed.Id}", Ct)).ShouldBeOkAsync<ProductDetails>();
 
         Assert.Equal(listed.Sku, product.Sku);
         Assert.Equal(listed.Name, product.Name);
@@ -152,11 +152,11 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProductById_for_an_unknown_id_returns_not_found_problem()
     {
-        var response = await _client.GetAsync("/products/999999", Ct);
+        var response = await _client.GetAsync("/api/products/999999", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Product not found", problem.Title);
-        Assert.Equal("GET /products/999999", problem.Instance);
+        Assert.Equal("GET /api/products/999999", problem.Instance);
     }
 
     private async Task<PagedResponse<ProductListItem>> GetPageAsync(string url) =>

@@ -76,7 +76,7 @@ internal static class Transfers
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status428PreconditionRequired,
                 title: "Precondition required",
-                detail: "Send the transfer's ETag in the If-Match header (GET /transfers/{id} returns it), or If-Match: * to skip the check.",
+                detail: "Send the transfer's ETag in the If-Match header (GET /api/transfers/{id} returns it), or If-Match: * to skip the check.",
                 type: "https://www.rfc-editor.org/rfc/rfc6585#section-3");
         }
 

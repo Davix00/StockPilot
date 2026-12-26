@@ -15,7 +15,7 @@ namespace StockPilot.Api.Features.PurchaseOrders;
 public static class PurchaseOrderETag
 {
     public const string IfMatchDescription =
-        "ETag of the purchase order, as returned by GET /purchase-orders/{id} or the previous change. Required.";
+        "ETag of the purchase order, as returned by GET /api/purchase-orders/{id} or the previous change. Required.";
 
     // Real rowversions are never zero, so this value never matches: used for tags that cannot be a version.
     private static readonly byte[] NoMatch = new byte[8];

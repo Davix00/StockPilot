@@ -1,6 +1,9 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
+using StockPilot.Api.Features.Auth;
+using StockPilot.Database;
 
 namespace StockPilot.Api.Tests.Infrastructure;
 
@@ -17,11 +20,35 @@ public abstract class SeededApiFixture : IAsyncLifetime
 {
     private TestDatabase? _database;
     private WebApplicationFactory<Program>? _factory;
+    private readonly Dictionary<UserRole, string> _sessionCookies = [];
 
     public string ConnectionString => _database?.ConnectionString ?? throw new InvalidOperationException("Fixture not initialized.");
 
-    public HttpClient CreateClient() =>
-        (_factory ?? throw new InvalidOperationException("Fixture not initialized.")).CreateClient();
+    public WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("Fixture not initialized.");
+
+    /// <summary>
+    /// A client signed in as the demo user of a role, by default the one who may do everything. The session is the one
+    /// opened when the fixture started, so creating a client costs no password hashing.
+    /// </summary>
+    public HttpClient CreateClient(UserRole role = UserRole.Manager)
+    {
+        var client = Factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        client.DefaultRequestHeaders.Add("Cookie", _sessionCookies[role]);
+        return client;
+    }
+
+    /// <summary>A client without a session. It keeps the cookies it receives, as a browser does.</summary>
+    public HttpClient CreateAnonymousClient() => Factory.CreateClient();
+
+    /// <summary>A second API host on the same database with other settings. The caller disposes it.</summary>
+    public WebApplicationFactory<Program> CreateHost(params (string Key, string Value)[] settings) =>
+        Factory.WithWebHostBuilder(builder =>
+        {
+            foreach (var (key, value) in settings)
+            {
+                builder.UseSetting(key, value);
+            }
+        });
 
     public async Task<SqlConnection> OpenConnectionAsync()
     {
@@ -36,7 +63,20 @@ public abstract class SeededApiFixture : IAsyncLifetime
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Development")
             .UseSetting("ConnectionStrings:StockPilot", _database.ConnectionString)
-            .UseSetting("Database:MigrateOnStartup", "false"));
+            .UseSetting("Database:MigrateOnStartup", "false")
+            // In-memory requests have no client address, so every test shares one rate limit partition.
+            .UseSetting(SignInSetup.LoginAttemptsKey, "100000"));
+
+        using (var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }))
+        {
+            foreach (var account in DemoAccounts.All)
+            {
+                var response = await client.PostAsJsonAsync(
+                    "/api/auth/login", new LoginRequest(account.UserName, DemoAccounts.Password), TestContext.Current.CancellationToken);
+                response.EnsureSuccessStatusCode();
+                _sessionCookies[(UserRole)account.RoleId] = response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+            }
+        }
 
         await OnSeededAsync();
     }
