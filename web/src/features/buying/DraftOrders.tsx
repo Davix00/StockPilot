@@ -1,6 +1,8 @@
 import { Link } from 'react-router'
 import { useDashboard, useDraftOrders } from '../../api/queries.ts'
 import type { Branch, SuggestResult } from '../../api/types.ts'
+import { useLocalView } from '../../table/view.ts'
+import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { int, money, moneyShort } from '../../ui/format.ts'
 import { Modal } from '../../ui/Modal.tsx'
 import { Loading, ProblemView } from '../../ui/states.tsx'
@@ -11,7 +13,7 @@ import { orderCode } from '../../ui/labels.ts'
 interface DraftOrdersProps {
   dc: Branch
   asOf: string
-  /** The list behind is filtered by supplier; the drafts are not. */
+  /** The list behind has filters; the drafts do not follow them. */
   filtered: boolean
   onClose: () => void
 }
@@ -43,8 +45,11 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
         <>
           <p>{t.question(lines, moneyShort(plan.data.purchaseValue))}</p>
           <ul>
+            <li>
+              {t.always(lines, money(plan.data.purchaseValue))}
+              {filtered && ` ${t.filterIgnored}`}
+            </li>
             {plan.data.changedTargets > 0 && <li>{t.outdated(plan.data.changedTargets)}</li>}
-            {filtered && <li>{t.filterIgnored}</li>}
             <li>{t.skipping}</li>
             <li>{t.notSent}</li>
           </ul>
@@ -66,8 +71,32 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
 function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) {
   const texts = useMessages()
   const t = texts.drafts
-  const units = result.orders.reduce((sum, order) => sum + order.qtyAdded, 0)
-  const value = result.orders.reduce((sum, order) => sum + order.valueAdded, 0)
+  const view = useLocalView()
+  const columns: Column<SuggestResult['orders'][number]>[] = [
+    {
+      head: texts.fields.order,
+      field: 'id',
+      kind: 'number',
+      value: (order) => order.purchaseOrderId,
+      to: (order) => `/purchase-orders/${order.purchaseOrderId}`,
+      cell: (order) => <span className="sku">{orderCode(order.purchaseOrderId)}</span>,
+    },
+    {
+      head: texts.fields.supplier,
+      field: 'supplier',
+      value: (order) => `${order.supplierName} ${order.supplierCode}`,
+      className: 'spare',
+      cell: (order) => (
+        <>
+          {order.supplierName}
+          {!order.created && <span className="muted"> ({t.addedToDraft})</span>}
+        </>
+      ),
+    },
+    { head: texts.fields.lines, field: 'linesAdded', kind: 'number', value: (order) => order.linesAdded, num: true, leaves: 1, cell: (order) => int(order.linesAdded) },
+    { head: texts.fields.units, field: 'qtyAdded', kind: 'number', value: (order) => order.qtyAdded, num: true, leaves: 1, cell: (order) => int(order.qtyAdded) },
+    { head: texts.fields.value, field: 'valueAdded', kind: 'number', value: (order) => order.valueAdded, num: true, cell: (order) => money(order.valueAdded) },
+  ]
   return (
     <>
       <p role="status">
@@ -77,45 +106,29 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
         {result.linesSkipped > 0 && ` ${t.skipped(result.linesSkipped)}`}
       </p>
       {result.orders.length > 0 && (
-        <div className="result-table" tabIndex={0} role="region" aria-label={t.table}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{texts.fields.order}</th>
-                <th scope="col">{texts.fields.supplier}</th>
-                <th scope="col" className="num">{texts.fields.lines}</th>
-                <th scope="col" className="num">{texts.fields.units}</th>
-                <th scope="col" className="num">{texts.fields.value}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.orders.map((order) => (
-                <tr key={order.purchaseOrderId}>
-                  <td>
-                    <Link className="sku" to={`/purchase-orders/${order.purchaseOrderId}`}>
-                      {orderCode(order.purchaseOrderId)}
-                    </Link>
-                  </td>
-                  <td>
-                    {order.supplierName}
-                    {!order.created && <span className="muted"> ({t.addedToDraft})</span>}
-                  </td>
-                  <td className="num">{int(order.linesAdded)}</td>
-                  <td className="num">{int(order.qtyAdded)}</td>
-                  <td className="num">{money(order.valueAdded)}</td>
+        <DataTable
+          label={t.table}
+          rows={result.orders}
+          rowKey={(order) => order.purchaseOrderId}
+          columns={columns}
+          view={view}
+          scrolls
+          footer={(orders, filtered) => {
+            const total = (pick: (order: SuggestResult['orders'][number]) => number) => orders.reduce((sum, order) => sum + pick(order), 0)
+            return (
+              <tfoot>
+                <tr>
+                  <th scope="row" colSpan={2}>
+                    {filtered ? texts.table.shownTotal : texts.common.total}
+                  </th>
+                  <td className="num p1">{int(total((order) => order.linesAdded))}</td>
+                  <td className="num p1">{int(total((order) => order.qtyAdded))}</td>
+                  <td className="num">{money(total((order) => order.valueAdded))}</td>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row" colSpan={2}>{texts.common.total}</th>
-                <td className="num">{int(result.linesAdded)}</td>
-                <td className="num">{int(units)}</td>
-                <td className="num">{money(value)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+              </tfoot>
+            )
+          }}
+        />
       )}
       <p>
         <Link to={`/purchase-orders?status=Draft&branchId=${result.branchId}`}>{t.open}</Link>

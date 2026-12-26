@@ -12,6 +12,7 @@ export interface ProblemParams {
   qty?: number
   seconds?: number
   status?: string
+  field?: string
 }
 interface ProblemText {
   title: string
@@ -61,6 +62,9 @@ export type ProblemCode =
   | 'purchaseOrderStatus'
   | 'purchaseOrderWithoutLines'
   | 'receiptExceedsPending'
+  | 'unknown_sort'
+  | 'unknown_filter'
+  | 'invalid_filter'
 
 const problemCodes: Record<ProblemCode, ProblemText> = {
   unreadableAnswer: { title: 'The server sent an answer this page cannot read', detail: () => '' },
@@ -97,6 +101,9 @@ const problemCodes: Record<ProblemCode, ProblemText> = {
   },
   purchaseOrderWithoutLines: { title: 'Purchase order has no lines', detail: ({ id }) => `Add lines to PO-${id} before approving it.` },
   receiptExceedsPending: { title: 'The receipt is more than what is pending', detail: () => 'Nothing was received.' },
+  unknown_sort: { title: 'The list cannot be sorted like that', detail: () => 'The address asks for a column this list does not have. Click on a heading to sort by it.' },
+  unknown_filter: { title: 'The list does not have that filter', detail: () => 'The address filters by a column this list does not have. Clear the filters and try again.' },
+  invalid_filter: { title: 'A filter cannot be read', detail: () => 'Check what is written under the headings, or clear the filters.' },
 }
 
 /**
@@ -138,14 +145,43 @@ export const en = {
     dayRange: (from: string, to: string) => `${from} to ${to}`,
   },
 
+  /** The sorting and the filters of every table. */
+  table: {
+    rows: (n: number) => plural(n, 'row'),
+    rowsOf: (n: number, total: number) => `${int(n)} of ${plural(total, 'row')}`,
+    matching: (n: number) => `${plural(n, 'row')} with these filters`,
+    firstOf: (n: number, total: number) => `Showing ${int(n)} of ${int(total)}.`,
+    filterAndSort: (n: number) => `Filter and sort${n > 0 ? ` (${n})` : ''}`,
+    panelTitle: 'Filter and sort',
+    sortBy: 'Sort by',
+    usualOrder: 'Usual order',
+    direction: 'Direction',
+    ascending: 'Ascending',
+    descending: 'Descending',
+    seeRows: (n: number) => `See ${plural(n, 'row')}`,
+    filterBy: (column: string) => `Filter ${column}`,
+    any: 'Any',
+    chosen: (n: number) => `${n} chosen`,
+    from: 'From',
+    to: 'To',
+    numberHint: 'Part of the number, or >100, <=5, 10..20',
+    unreadableNumber: 'Write a number, >100, <=5 or 10..20',
+    unreadable: 'This filter cannot be read. Change it or clear it.',
+    noneTitle: 'No row passes the filters',
+    none: 'Change one of them or clear them all.',
+    /** The foot of a table that is filtered. */
+    shownTotal: 'Total shown',
+    hiddenIncluded: (n: number) => `The filters hide ${lines(n)}. They are still part of the document.`,
+    hiddenSaved: (n: number) => `The filters hide ${lines(n)}. They still count in the total and are saved with the rest.`,
+    hiddenReceived: (n: number) => `The filters hide ${lines(n)}. They still count in the total and are received with the rest, and “Set all to 0” changes them too.`,
+  },
+
   /** Names of figures and fields that several tables share. */
   fields: {
     branch: 'Branch',
     product: 'Product',
     supplier: 'Supplier',
     line: 'Line',
-    allLines: 'All lines',
-    allSuppliers: 'All suppliers',
     supplierOption: (name: string, origin: string, leadDays: number) => `${name} (${origin}, ${leadDays} days)`,
     class: 'Class',
     status: 'Status',
@@ -164,8 +200,6 @@ export const en = {
     leadTime: 'Lead time',
     inventoryValue: 'Inventory value',
     stockouts: 'Stockouts',
-    search: 'Search',
-    skuOrName: 'SKU or name',
     order: 'Order',
   },
 
@@ -340,6 +374,8 @@ export const en = {
     noSales: 'The plan is calculated from the sales in the ledger, and there are none.',
     onlySuggested: 'Only suggested',
     draftOrders: 'Draft purchase orders',
+    /** While the list is filtered: the action is not. */
+    draftAllOrders: 'Draft the orders of the whole plan',
     outdated: (n: number): ReactNode => (
       <>
         <strong>The stock, the transfers or the orders of {targets(n)} changed after this plan was calculated.</strong> The figures below are from before; the
@@ -357,11 +393,12 @@ export const en = {
         <strong>{value}</strong> to request in {lines(n)}.
       </>
     ),
-    planOf: (day: string, byBranch: boolean) => `Plan of ${day}${byBranch ? ', listed by branch' : ''}.`,
+    planOf: (day: string) => `Plan of ${day}.`,
+    filteredTotals: 'Only the filtered rows are added up.',
     loadingTargets: 'Loading targets',
     noneTitle: 'No targets match',
     nothingToOrder: 'The stock and the orders on the way cover every target, so there is nothing to order.',
-    noneMatch: 'No line matches these filters.',
+    noneSuggested: 'Only the lines with a suggestion are listed. The others may match.',
     showAll: 'Show every target',
     whyOrder: 'Why this order',
     whyRequest: 'Why this request',
@@ -392,7 +429,8 @@ export const en = {
         that count the change.
       </>
     ),
-    filterIgnored: 'The supplier filter does not apply: every supplier with a suggestion gets its order.',
+    always: (n: number, value: string) => `It always takes every suggestion of the distribution center: ${lines(n)} worth ${value}.`,
+    filterIgnored: 'The filters of the list do not apply, so lines you do not see now are drafted too.',
     skipping: 'Products already on an open draft are skipped, so nothing is ordered twice.',
     notSent: 'Nothing is sent to a supplier. A manager approves or cancels each draft.',
     submit: 'Draft the orders',
@@ -501,8 +539,7 @@ export const en = {
     newestFirst: 'Newest first.',
     newDraft: 'New draft',
     loading: 'Loading the orders',
-    noneMatchTitle: 'No orders match',
-    noneMatch: (branch: string | null) => `No purchase order has these filters${branch ? ` at ${branch}` : ''}.`,
+    noneAt: (branch: string) => `No order is delivered to ${branch}.`,
     showAll: 'Show every order',
     noneTitle: 'No purchase orders yet',
     none: (link: Wrap, canDraft: boolean): ReactNode => (
@@ -559,7 +596,7 @@ export const en = {
     working: 'Working…',
     approveQuestion: (n: number, value: string, supplier: string): ReactNode => (
       <>
-        Approves the order from {supplier}: {lines(n)} worth <strong>{value}</strong>. They can no longer be edited afterwards.
+        Approves the whole order from {supplier}, with its {lines(n)} worth <strong>{value}</strong>. They can no longer be edited afterwards.
       </>
     ),
     cancelQuestion: (n: number) =>
@@ -636,20 +673,21 @@ export const en = {
     atBranch: (branch: string) => `On hand at ${branch}, valued at current cost.`,
     chooseBranch: 'Stock is kept by branch. Choose the one to look at.',
     loadingBranches: 'Loading the branches',
-    onlyOut: 'Only out of stock',
-    fewerThan: 'Fewer than',
-    unitsSuffix: 'units',
     summary: (value: string, skus: number, out: number): ReactNode => (
       <>
         The branch holds <strong>{value}</strong> in {plural(skus, 'SKU')}; {int(out)} out of stock.
       </>
     ),
-    atZero: (n: number) => `${plural(n, 'product')} at zero in all: the rest are discontinued or never had stock here.`,
-    matching: (n: number) => `${plural(n, 'product')} ${n === 1 ? 'matches' : 'match'} the filters.`,
+    /** With filters: what the rows listed add up to. */
+    filtered: (value: string, skus: number): ReactNode => (
+      <>
+        The filtered rows hold <strong>{value}</strong> in {plural(skus, 'SKU')} with stock.
+      </>
+    ),
+    atZero: 'Discontinued products and those that never had stock here are at zero too.',
     table: (branch: string) => `Stock of ${branch}`,
     loading: 'Loading the stock',
     noneTitle: 'No stock at this branch',
-    noneMatch: 'No product of this branch matches these filters.',
     none: 'No product has moved here yet.',
     lastChange: 'Last change',
   },
@@ -658,20 +696,15 @@ export const en = {
     title: 'Movements',
     types: { Receipt: 'Receipt', Sale: 'Sale', TransferOut: 'Transfer out', TransferIn: 'Transfer in', Adjustment: 'Adjustment' },
     subtitle: (branch: string | null, from: string, to: string) =>
-      `Every change of stock at ${branch ?? 'every branch'}, newest first.${from && to ? ` ${from} to ${to}.` : ''}`,
-    filterByProduct: 'Filter by product',
-    filterHint: 'Any product: SKU or name',
-    filterNote: 'Shows its movements with the balance.',
+      `Every change of stock at ${branch ?? 'every branch'}.${from && to ? ` ${from} to ${to}.` : ''}`,
     productNumber: (id: number) => `Product ${id}`,
     anyProduct: 'Any product',
-    allTypes: 'All types',
-    from: 'From',
-    to: 'To',
     goTo: 'Go to',
     latest: 'Latest 30 days',
     toLastSale: (day: string) => `30 days to the last sale (${day})`,
     pastYear: 'Past year',
-    balanceNeedsTypes: 'The balance needs every type of movement. Choose all types to see it.',
+    balanceNeedsAll: 'The balance only makes sense with every movement in order of date. Clear the other filters and sort by date to see it.',
+    showBalance: 'Show the balance',
     balanceOfBranch: 'The balance is the stock on hand right after each movement.',
     balanceByBranch: 'The balance is the stock on hand at the branch of each movement, right after it.',
     loading: 'Loading the movements',
@@ -725,18 +758,16 @@ export const en = {
   transfers: {
     title: 'Transfers',
     statuses: { Draft: 'Draft', InTransit: 'In transit', Received: 'Received', Cancelled: 'Cancelled' },
-    ofBranch: (branch: string) => `To and from ${branch}, newest first.`,
-    ofChain: 'Between every branch, newest first.',
+    ofBranch: (branch: string) => `To and from ${branch}.`,
+    ofChain: 'Between every branch.',
     new: 'New transfer',
     request: 'Request suggested stock',
     loading: 'Loading the transfers',
-    noneWith: (status: string) => `No transfer is ${status.toLowerCase()}`,
-    tryAnother: 'Another status may have some.',
     noneTitle: 'No transfers yet',
     none: (dc: string) => `A store asks ${dc} for stock with a transfer.`,
-    showAll: 'Show every status',
     transfer: 'Transfer',
-    route: 'Route',
+    source: 'From',
+    destination: 'To',
     toBranch: (branch: string) => `to ${branch}`,
     created: 'Created',
     shipped: 'Shipped',
@@ -763,7 +794,7 @@ export const en = {
       </>
     ),
     requestNotes: (dc: string) => [
-      `This drafts one transfer with them. Nothing leaves ${dc} until it ships.`,
+      `This drafts one transfer with all of them, whatever the filters of the list. Nothing leaves ${dc} until it ships.`,
       `Each line is limited to the stock ${dc} has available.`,
       'What earlier transfers already bring is not asked for twice.',
     ],
@@ -860,8 +891,8 @@ export const en = {
     productsOfZone: (zone: string) => `Products by the sales of all of ${zone}`,
     productsOf: (branch: string | null) => `Products at ${branch ?? 'each store'}`,
     loadingRanking: 'Loading the ranking',
-    noneTitle: 'No products match',
-    none: 'No product has this class in this line.',
+    noneTitle: 'No products',
+    none: 'Nothing is ranked here.',
     lineRank: 'Rank in line',
     classInZone: 'Class in zone',
     runningShare: 'Running share',
@@ -871,9 +902,9 @@ export const en = {
 
   catalog: {
     products: 'Products',
-    productCount: (n: number) => `${plural(n, 'product')} by SKU.`,
+    productsHelp: 'Everything the chain sells, by SKU.',
+    noProductsAtAll: 'No products yet',
     loadingProducts: 'Loading the products',
-    searchHelp: 'Search the start of a SKU or part of a name.',
 
     loadingProduct: 'Loading the product',
     productData: 'Product data',

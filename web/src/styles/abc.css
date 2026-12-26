@@ -120,16 +120,8 @@
   background: var(--tone);
 }
 
-.abc-list > .toolbar h2 {
-  margin-right: auto;
-}
-
-.abc-list select.short {
-  width: auto;
-}
-
-.ranking.inert tbody tr {
-  cursor: default;
+.abc-list h2 {
+  margin-bottom: var(--s1);
 }
 
 .ranking .row-link {
@@ -146,12 +138,6 @@
 @media (max-width: 1339px) {
   .abc-top {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 859px) {
-  .abc-list > .toolbar h2 {
-    flex-basis: 100%;
   }
 }
 

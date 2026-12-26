@@ -7,28 +7,33 @@ const cellsOf = (row: HTMLElement | undefined) => within(row as HTMLElement).get
 it('lists the last 30 days of the ledger, newest first, and filters in the URL', async () => {
   const { api, location, screen, user } = await renderApp({ path: '/movements?branchId=9' })
   expect(await screen.findByText(/Nov 1, 2026 to Nov 30, 2026/)).toBeVisible()
-  expect(screen.getByLabelText('From')).toHaveValue('2026-11-01')
-  await user.selectOptions(screen.getByLabelText('Type'), 'Sale')
-  expect(location()).toBe('/movements?branchId=9&type=Sale')
-  await waitFor(() => expect(api.calls).toContain('GET /movements?branchId=9&type=Sale&page=1&pageSize=50'))
+  await user.click(screen.getByRole('button', { name: 'Filter Type: Any' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Sale' }))
+  expect(location()).toBe('/movements?branchId=9&f.type=Sale')
+  await waitFor(() => expect(api.calls).toContain('GET /movements?f.type=Sale&branchId=9&page=1&pageSize=50'))
   expect(screen.queryByRole('columnheader', { name: 'Balance' })).toBeNull()
 })
 
 it('follows a product with its running balance, down to the stock on hand', async () => {
   const { location, screen, user } = await renderApp({ path: '/movements?branchId=9' })
-  await user.type(await screen.findByRole('combobox', { name: 'Filter by product' }), 'asp-61606')
-  await screen.findByRole('option', { name: /ASP-61606/ })
-  await user.keyboard('{Enter}')
+  await user.type(await screen.findByRole('searchbox', { name: 'Filter Product' }), 'asp-61606')
+  await screen.findByText(/with these filters$/)
+  await user.click((await screen.findAllByRole('link', { name: /^ASP-61606/ }))[0] as HTMLElement)
   expect(location()).toBe('/movements?branchId=9&productId=1735')
   expect(await screen.findByRole('columnheader', { name: 'Balance' })).toBeVisible()
   await waitFor(() => {
-    const [first, second] = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(cellsOf)
+    const [first, second] = within(screen.getByRole('table')).getAllByRole('row').slice(2).map(cellsOf)
     const [balance, before] = [Number(first?.at(-1)), Number(second?.at(-1))]
     expect(before).toBeGreaterThan(0)
     expect(balance).toBe(before + Number(first?.at(-2)?.replace('−', '-')))
   })
-  await user.selectOptions(screen.getByLabelText('Type'), 'Sale')
-  expect(await screen.findByText(/The balance needs every type/)).toBeVisible()
+  // Another order has no running balance: it goes, says why and comes back.
+  await user.click(screen.getByRole('button', { name: 'Quantity' }))
+  expect(await screen.findByText(/The balance/)).toBeVisible()
+  expect(screen.queryByRole('columnheader', { name: 'Balance' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Show the balance' }))
+  expect(location()).toBe('/movements?branchId=9&productId=1735')
+  expect(await screen.findByRole('columnheader', { name: 'Balance' })).toBeVisible()
 })
 
 it('posts a receipt and shows it in the ledger', async () => {
@@ -45,7 +50,7 @@ it('posts a receipt and shows it in the ledger', async () => {
   expect(await screen.findByText('1 line posted at Houston Store as receipt.')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'See it in the ledger' }))
   expect(location()).toBe('/movements?branchId=9&productId=1735')
-  await waitFor(() => expect(cellsOf(within(screen.getByRole('table')).getAllByRole('row')[1])).toContain('+5'))
+  await waitFor(() => expect(cellsOf(within(screen.getByRole('table')).getAllByRole('row')[2])).toContain('+5'))
 })
 
 it('warns before stock goes negative, explains the refusal and keeps what was typed', async () => {
@@ -75,7 +80,7 @@ it.each(['Viewer', 'Buyer'] as const)('gives a %s the ledger without posting', a
 it('goes back to the days with sales after something moves today', async () => {
   const { location, screen, user } = await renderApp({ path: '/movements?branchId=9&from=2026-01-01&to=2026-02-01' })
   await user.click(await screen.findByRole('button', { name: '30 days to the last sale (Nov 30, 2026)' }))
-  expect(location()).toBe('/movements?branchId=9&from=2026-11-01&to=2026-11-30')
+  expect(location()).toBe('/movements?branchId=9&f.occurredAt=2026-11-01..2026-11-30')
   await user.click(screen.getByRole('button', { name: 'Latest 30 days' }))
   expect(location()).toBe('/movements?branchId=9')
 })

@@ -3,6 +3,8 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { Versioned } from '../../api/client.ts'
 import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
+import { useUrlView } from '../../table/view.ts'
+import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { int, money, unitPrice } from '../../ui/format.ts'
 import { LeaveGuard } from '../../ui/LeaveGuard.tsx'
 import { Modal } from '../../ui/Modal.tsx'
@@ -14,7 +16,7 @@ import { isStale, useChangeOrder, useOrder, type OrderChange } from './queries.t
 import { ReceiveLines } from './ReceiveLines.tsx'
 import { orderActions } from './status.ts'
 import { StatusTag } from './StatusTag.tsx'
-import type { Order } from './types.ts'
+import type { Order, OrderLine } from './types.ts'
 import { pageTitle, useMessages, type Messages } from '../../i18n/index.ts'
 import { orderCode } from '../../ui/labels.ts'
 
@@ -303,46 +305,51 @@ function Overtaken({ before, after, working, open, onDismiss }: OvertakenProps) 
 function LinesTable({ order }: { order: Order }) {
   const texts = useMessages()
   const { fields, orders: t } = texts
+  const pending = (line: OrderLine) => (order.status === 'Cancelled' ? 0 : line.outstandingQty)
+  const columns: Column<OrderLine>[] = [
+    {
+      head: fields.product,
+      field: 'product',
+      value: (line) => `${line.sku} ${line.productName}`,
+      main: true,
+      rowHead: true,
+      cell: (line) => (
+        <>
+          <span className="sku">{line.sku}</span> <span className="name">{line.productName}</span>
+        </>
+      ),
+    },
+    { head: t.ordered, field: 'orderedQty', kind: 'number', value: (line) => line.orderedQty, num: true, cell: (line) => int(line.orderedQty) },
+    { head: t.received, field: 'receivedQty', kind: 'number', value: (line) => line.receivedQty, num: true, leaves: 1, cell: (line) => int(line.receivedQty) },
+    { head: t.pending, field: 'outstandingQty', kind: 'number', value: pending, num: true, cell: (line) => int(pending(line)) },
+    { head: fields.unitCost, field: 'unitCost', kind: 'number', value: (line) => line.unitCost, num: true, leaves: 1, cell: (line) => unitPrice(line.unitCost) },
+    { head: fields.value, field: 'lineValue', kind: 'number', value: (line) => line.lineValue, num: true, cell: (line) => money(line.lineValue) },
+  ]
+  const view = useUrlView({ columns })
   if (order.lines.length === 0) return <p className="muted">{t.noLines}</p>
-  const { totals } = order
   return (
-    <div className="table-scroll">
-      <table className="lines">
-        <thead>
-          <tr>
-            <th scope="col">{fields.product}</th>
-            <th scope="col" className="num">{t.ordered}</th>
-            <th scope="col" className="num p1">{t.received}</th>
-            <th scope="col" className="num">{t.pending}</th>
-            <th scope="col" className="num p1">{fields.unitCost}</th>
-            <th scope="col" className="num">{fields.value}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {order.lines.map((line) => (
-            <tr key={line.productId}>
-              <th scope="row" className="product">
-                <span className="sku">{line.sku}</span> <span className="name">{line.productName}</span>
-              </th>
-              <td className="num">{int(line.orderedQty)}</td>
-              <td className="num p1">{int(line.receivedQty)}</td>
-              <td className="num">{order.status === 'Cancelled' ? 0 : int(line.outstandingQty)}</td>
-              <td className="num p1">{unitPrice(line.unitCost)}</td>
-              <td className="num">{money(line.lineValue)}</td>
+    <DataTable
+      label={fields.lines}
+      className="lines"
+      rows={order.lines}
+      rowKey={(line) => line.productId}
+      columns={columns}
+      view={view}
+      footer={(lines, filtered) => {
+        const total = (pick: (line: OrderLine) => number) => lines.reduce((sum, line) => sum + pick(line), 0)
+        return (
+          <tfoot>
+            <tr>
+              <th scope="row">{filtered ? texts.table.shownTotal : texts.common.lines(lines.length)}</th>
+              <td className="num">{int(total((line) => line.orderedQty))}</td>
+              <td className="num p1">{int(total((line) => line.receivedQty))}</td>
+              <td className="num">{int(total(pending))}</td>
+              <td className="p1" />
+              <td className="num">{money(total((line) => line.lineValue))}</td>
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">{texts.common.lines(totals.lineCount)}</th>
-            <td className="num">{int(totals.orderedQty)}</td>
-            <td className="num p1">{int(totals.receivedQty)}</td>
-            <td className="num">{order.status === 'Cancelled' ? 0 : int(totals.outstandingQty)}</td>
-            <td className="p1" />
-            <td className="num">{money(totals.orderedValue)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+          </tfoot>
+        )
+      }}
+    />
   )
 }

@@ -46,7 +46,7 @@ it.each(['Viewer', 'Warehouse'] as const)('tells a %s who can calculate the plan
 
 it('narrows to a branch from the table and keeps it in the URL', async () => {
   const { location, screen, user } = await renderApp()
-  await user.click(await screen.findByRole('button', { name: 'HOU Houston Store' }))
+  await user.click(await screen.findByRole('link', { name: 'HOU Houston Store' }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Houston Store' })).toBeVisible()
   expect(location()).toBe('/?branchId=9')
   expect(screen.getByRole('combobox', { name: 'Branch' })).toHaveValue('9')
@@ -56,8 +56,8 @@ it('offers the daily sales as a table', async () => {
   const { screen, user } = await renderApp()
   await user.click(await screen.findByRole('button', { name: 'Show table' }))
   const table = within(screen.getByRole('region', { name: 'Daily sales by day' }))
-  expect(table.getAllByRole('row')).toHaveLength(91)
-  expect(table.getAllByRole('row')[1]).toHaveTextContent('Mon, Nov 30')
+  expect(table.getAllByRole('row')).toHaveLength(92)
+  expect(table.getAllByRole('row')[2]).toHaveTextContent('Mon, Nov 30')
 })
 
 it('reads the chart with the arrow keys', async () => {

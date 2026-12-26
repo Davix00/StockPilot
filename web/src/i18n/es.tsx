@@ -4,7 +4,6 @@ import type { Messages } from './en.tsx'
 const lines = (n: number) => plural(n, 'línea')
 const units = (n: number) => plural(n, 'unidad', 'unidades')
 const days = (n: number) => plural(n, 'día')
-const products = (n: number) => plural(n, 'producto')
 const stores = (n: number) => plural(n, 'tienda')
 /** "of the" before a count that may be one. */
 const ofThe = (n: number, one: string, many: string) => (n === 1 ? `de ${one}` : `de ${int(n)} ${many}`)
@@ -52,13 +51,41 @@ export const es: Messages = {
     dayRange: (from, to) => `${from} al ${to}`,
   },
 
+  table: {
+    rows: (n) => plural(n, 'fila'),
+    rowsOf: (n, total) => `${int(n)} de ${plural(total, 'fila')}`,
+    matching: (n) => `${plural(n, 'fila')} con estos filtros`,
+    firstOf: (n, total) => `Se muestran ${int(n)} de ${int(total)}.`,
+    filterAndSort: (n) => `Filtrar y ordenar${n > 0 ? ` (${n})` : ''}`,
+    panelTitle: 'Filtrar y ordenar',
+    sortBy: 'Ordenar por',
+    usualOrder: 'Orden habitual',
+    direction: 'Dirección',
+    ascending: 'Ascendente',
+    descending: 'Descendente',
+    seeRows: (n) => `Ver ${plural(n, 'fila')}`,
+    filterBy: (column) => `Filtrar ${column}`,
+    any: 'Todo',
+    chosen: (n) => `${n} opciones`,
+    from: 'Desde',
+    to: 'Hasta',
+    numberHint: 'Parte del número, o bien >100, <=5, 10..20',
+    unreadableNumber: 'Escribe un número, >100, <=5 o 10..20',
+    unreadable: 'Este filtro no se puede leer. Cámbialo o límpialo.',
+    noneTitle: 'Ninguna fila cumple los filtros',
+    none: 'Cambia alguno o límpialos todos.',
+    shownTotal: 'Total de lo que se ve',
+    hiddenIncluded: (n) => `Los filtros ocultan ${lines(n)}. ${n === 1 ? 'También va' : 'También van'} en el documento con las demás.`,
+    hiddenSaved: (n) => `Los filtros ocultan ${lines(n)}. ${n === 1 ? 'También cuenta en el total y se guarda' : 'También cuentan en el total y se guardan'} con las demás.`,
+    hiddenReceived: (n) =>
+      `Los filtros ocultan ${lines(n)}. ${n === 1 ? 'También cuenta en el total y se recibe' : 'También cuentan en el total y se reciben'} con las demás, y “Poner todo en 0” ${n === 1 ? 'la' : 'las'} cambia.`,
+  },
+
   fields: {
     branch: 'Sucursal',
     product: 'Producto',
     supplier: 'Proveedor',
     line: 'Línea',
-    allLines: 'Todas las líneas',
-    allSuppliers: 'Todos los proveedores',
     supplierOption: (name, origin, leadDays) => `${name} (${origin}, ${leadDays} días)`,
     class: 'Clase',
     status: 'Estatus',
@@ -77,8 +104,6 @@ export const es: Messages = {
     leadTime: 'Tiempo de entrega',
     inventoryValue: 'Valor del inventario',
     stockouts: 'En desabasto',
-    search: 'Buscar',
-    skuOrName: 'SKU o nombre',
     order: 'Orden',
   },
 
@@ -212,6 +237,9 @@ export const es: Messages = {
       },
       purchaseOrderWithoutLines: { title: 'La orden de compra no tiene líneas', detail: ({ id }) => `Agrega líneas a la PO-${id} antes de aprobarla.` },
       receiptExceedsPending: { title: 'La recepción es mayor que lo pendiente', detail: () => 'No se recibió nada.' },
+      unknown_sort: { title: 'La lista no se puede ordenar así', detail: () => 'La dirección pide una columna que esta lista no tiene. Haz clic en un encabezado para ordenar.' },
+      unknown_filter: { title: 'La lista no tiene ese filtro', detail: () => 'La dirección filtra por una columna que esta lista no tiene. Limpia los filtros e intenta de nuevo.' },
+      invalid_filter: { title: 'Un filtro no se puede leer', detail: () => 'Revisa lo que está escrito bajo los encabezados o limpia los filtros.' },
     },
     fields: {
       unknownProduct: ({ productId }) => `El producto ${productId} no existe.`,
@@ -286,6 +314,7 @@ export const es: Messages = {
     noSales: 'El plan se calcula con las ventas registradas y todavía no hay ninguna.',
     onlySuggested: 'Solo con sugerencia',
     draftOrders: 'Generar órdenes de compra',
+    draftAllOrders: 'Generar órdenes de todo el plan',
     outdated: (n) => (
       <>
         <strong>Después de calcular este plan cambiaron la existencia, los traspasos o las órdenes {ofThe(n, 'un producto', 'productos')}.</strong> Las cifras de
@@ -303,11 +332,12 @@ export const es: Messages = {
         <strong>{value}</strong> por solicitar en {lines(n)}.
       </>
     ),
-    planOf: (day, byBranch) => `Plan al ${day}${byBranch ? ', por sucursal' : ''}.`,
+    planOf: (day) => `Plan al ${day}.`,
+    filteredTotals: 'Solo se suman las filas filtradas.',
     loadingTargets: 'Cargando los ideales',
     noneTitle: 'Ninguna línea coincide',
     nothingToOrder: 'La existencia y lo que viene en camino cubren todos los ideales, así que no hay nada que pedir.',
-    noneMatch: 'Ninguna línea coincide con estos filtros.',
+    noneSuggested: 'Solo se muestran las líneas con sugerencia. Puede haber otras que coincidan.',
     showAll: 'Ver todos los ideales',
     whyOrder: 'Por qué esta compra',
     whyRequest: 'Por qué esta solicitud',
@@ -338,7 +368,8 @@ export const es: Messages = {
         para que las cantidades tomen en cuenta el cambio.
       </>
     ),
-    filterIgnored: 'El filtro de proveedor no aplica: se crea la orden de cada proveedor con sugerencias.',
+    always: (n, value) => `Siempre se toman todas las sugerencias del CEDIS: ${lines(n)} por ${value}.`,
+    filterIgnored: 'Los filtros de la lista no aplican: también se piden las líneas que ahora no ves.',
     skipping: 'Se omiten los productos que ya están en un borrador abierto, para no pedir dos veces lo mismo.',
     notSent: 'No se envía nada a los proveedores. Un gerente aprueba o cancela cada borrador.',
     submit: 'Generar los borradores',
@@ -447,8 +478,7 @@ export const es: Messages = {
     newestFirst: 'Las más recientes primero.',
     newDraft: 'Nuevo borrador',
     loading: 'Cargando las órdenes',
-    noneMatchTitle: 'Ninguna orden coincide',
-    noneMatch: (branch) => `Ninguna orden de compra coincide con estos filtros${branch ? ` en ${branch}` : ''}.`,
+    noneAt: (branch) => `Ninguna orden se entrega en ${branch}.`,
     showAll: 'Ver todas las órdenes',
     noneTitle: 'Todavía no hay órdenes de compra',
     none: (link, canDraft) => (
@@ -505,7 +535,7 @@ export const es: Messages = {
     working: 'Procesando…',
     approveQuestion: (n, value, supplier) => (
       <>
-        Vas a aprobar la orden a {supplier}: {lines(n)} por <strong>{value}</strong>. Después ya no se podrá editar.
+        Vas a aprobar la orden completa a {supplier}, con {lines(n)} por <strong>{value}</strong>. Después ya no se podrá editar.
       </>
     ),
     cancelQuestion: (n) =>
@@ -583,20 +613,20 @@ export const es: Messages = {
     atBranch: (branch) => `Existencias de ${branch}, valuadas al costo actual.`,
     chooseBranch: 'Las existencias se llevan por sucursal. Elige la que quieres ver.',
     loadingBranches: 'Cargando las sucursales',
-    onlyOut: 'Solo en desabasto',
-    fewerThan: 'Menos de',
-    unitsSuffix: 'unidades',
     summary: (value, skus, out) => (
       <>
         La sucursal tiene <strong>{value}</strong> en {int(skus)} SKU; {int(out)} en desabasto.
       </>
     ),
-    atZero: (n) => `${products(n)} en cero en total: los demás están descontinuados o nunca han tenido existencia aquí.`,
-    matching: (n) => `${products(n)} ${n === 1 ? 'coincide' : 'coinciden'} con los filtros.`,
+    filtered: (value, skus) => (
+      <>
+        Las filas filtradas suman <strong>{value}</strong> en {int(skus)} SKU con existencia.
+      </>
+    ),
+    atZero: 'También están en cero los productos descontinuados y los que nunca han tenido existencia aquí.',
     table: (branch) => `Existencias de ${branch}`,
     loading: 'Cargando las existencias',
     noneTitle: 'Esta sucursal no tiene existencias',
-    noneMatch: 'Ningún producto de esta sucursal coincide con estos filtros.',
     none: 'Aquí todavía no se ha movido ningún producto.',
     lastChange: 'Último cambio',
   },
@@ -605,20 +635,15 @@ export const es: Messages = {
     title: 'Movimientos',
     types: { Receipt: 'Entrada', Sale: 'Venta', TransferOut: 'Salida por traspaso', TransferIn: 'Entrada por traspaso', Adjustment: 'Ajuste' },
     subtitle: (branch, from, to) =>
-      `Todos los cambios de existencia en ${branch ?? 'todas las sucursales'}, los más recientes primero.${from && to ? ` Del ${from} al ${to}.` : ''}`,
-    filterByProduct: 'Filtrar por producto',
-    filterHint: 'Cualquier producto: SKU o nombre',
-    filterNote: 'Muestra sus movimientos con el saldo.',
+      `Todos los cambios de existencia en ${branch ?? 'todas las sucursales'}.${from && to ? ` Del ${from} al ${to}.` : ''}`,
     productNumber: (id) => `Producto ${id}`,
     anyProduct: 'Cualquier producto',
-    allTypes: 'Todos los tipos',
-    from: 'Desde',
-    to: 'Hasta',
     goTo: 'Ir a',
     latest: 'Últimos 30 días',
     toLastSale: (day) => `30 días hasta la última venta (${day})`,
     pastYear: 'Último año',
-    balanceNeedsTypes: 'El saldo necesita todos los tipos de movimiento. Elige todos los tipos para verlo.',
+    balanceNeedsAll: 'El saldo solo tiene sentido con todos los movimientos en orden de fecha. Quita los demás filtros y ordena por fecha para verlo.',
+    showBalance: 'Ver el saldo',
     balanceOfBranch: 'El saldo es la existencia justo después de cada movimiento.',
     balanceByBranch: 'El saldo es la existencia en la sucursal de cada movimiento, justo después de él.',
     loading: 'Cargando los movimientos',
@@ -672,18 +697,16 @@ export const es: Messages = {
   transfers: {
     title: 'Traspasos',
     statuses: { Draft: 'Borrador', InTransit: 'En tránsito', Received: 'Recibido', Cancelled: 'Cancelado' },
-    ofBranch: (branch) => `Desde y hacia ${branch}, los más recientes primero.`,
-    ofChain: 'Entre todas las sucursales, los más recientes primero.',
+    ofBranch: (branch) => `Desde y hacia ${branch}.`,
+    ofChain: 'Entre todas las sucursales.',
     new: 'Nuevo traspaso',
     request: 'Solicitar lo sugerido',
     loading: 'Cargando los traspasos',
-    noneWith: (status) => `Ningún traspaso está ${status.toLowerCase().replace('borrador', 'en borrador')}`,
-    tryAnother: 'Puede haber en otro estatus.',
     noneTitle: 'Todavía no hay traspasos',
     none: (dc) => `Una tienda pide mercancía a ${dc} con un traspaso.`,
-    showAll: 'Ver todos los estatus',
     transfer: 'Traspaso',
-    route: 'Ruta',
+    source: 'Origen',
+    destination: 'Destino',
     toBranch: (branch) => `a ${branch}`,
     created: 'Creado',
     shipped: 'Enviado',
@@ -710,7 +733,7 @@ export const es: Messages = {
       </>
     ),
     requestNotes: (dc) => [
-      `Se crea un traspaso en borrador con ellas. Nada sale de ${dc} hasta que se envíe.`,
+      `Se crea un traspaso en borrador con todas ellas, sin importar los filtros de la lista. Nada sale de ${dc} hasta que se envíe.`,
       `Cada línea se limita a la existencia disponible en ${dc}.`,
       'No se vuelve a pedir lo que ya viene en otros traspasos.',
     ],
@@ -817,9 +840,9 @@ export const es: Messages = {
 
   catalog: {
     products: 'Productos',
-    productCount: (n) => `${products(n)} por SKU.`,
+    productsHelp: 'Todo lo que vende la cadena, por SKU.',
+    noProductsAtAll: 'Todavía no hay productos',
     loadingProducts: 'Cargando los productos',
-    searchHelp: 'Busca por el inicio del SKU o parte del nombre.',
 
     loadingProduct: 'Cargando el producto',
     productData: 'Datos del producto',

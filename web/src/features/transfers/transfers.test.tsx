@@ -76,9 +76,10 @@ it('creates by hand and lists by status', async () => {
   const { location, screen, user } = app
   await user.click(screen.getByRole('link', { name: 'Transfers', current: 'page' }))
   expect(await screen.findByRole('link', { name: 'TRANSFER-1' })).toBeVisible()
-  await user.click(screen.getByRole('radio', { name: 'Received' }))
-  expect(location()).toBe('/transfers?branchId=9&status=Received')
-  expect(await screen.findByRole('heading', { name: 'No transfer is received' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Filter Status: Any' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Received' }))
+  expect(location()).toBe('/transfers?branchId=9&f.status=Received')
+  expect(await screen.findByRole('heading', { name: 'No row passes the filters' })).toBeVisible()
 })
 
 it('explains a transfer that someone else changed, and reads it again', async () => {

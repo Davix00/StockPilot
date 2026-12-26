@@ -16,7 +16,10 @@ export function problemText(error: Error): { title: string; detail?: string } {
 
   const asWritten = language() === 'en'
   const byField = Object.entries(problem.errors ?? {}).flatMap(([field, written]) => {
-    const coded = (problem.errorCodes?.[field] ?? []).flatMap(({ code, params }) => own(texts.fields, code)?.(params ?? {}) ?? [])
+    const codes = problem.errorCodes?.[field] ?? []
+    // The answer already says it as a whole.
+    if (codes.length > 0 && codes.every(({ code }) => code === problem.code)) return []
+    const coded = codes.flatMap(({ code, params }) => own(texts.fields, code)?.(params ?? {}) ?? [])
     return coded.length > 0 ? coded : asWritten ? written : []
   })
   const text = own(texts.codes, problem.code)

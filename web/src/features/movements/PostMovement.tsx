@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { usePostMovements, type DirectMovementType } from '../../api/inventory.ts'
+import { usePostMovements, type DirectMovementType, type PostedMovements } from '../../api/inventory.ts'
 import type { Product } from '../../api/types.ts'
 import { useScope } from '../../shell/scope.ts'
+import { useLocalView } from '../../table/view.ts'
+import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { int, signed } from '../../ui/format.ts'
 import { DocumentModal } from '../../ui/DocumentModal.tsx'
 import { Modal } from '../../ui/Modal.tsx'
@@ -40,26 +42,7 @@ export function PostMovement({ product, onClose, onSeen }: PostMovementProps) {
     return (
       <Modal title={t.postedTitle} onClose={onClose}>
         <p role="status">{t.posted(movements.length, branchName(post.data.branchId), t.types[post.data.type])}</p>
-        <div className="result-table" tabIndex={0} role="region" aria-label={t.postedTable}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{texts.fields.product}</th>
-                <th scope="col" className="num">{texts.fields.quantity}</th>
-                <th scope="col" className="num">{t.onHandNow}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {movements.map((line) => (
-                <tr key={line.movementId}>
-                  <td className="sku">{line.sku}</td>
-                  <td className="num">{signed(line.qty)}</td>
-                  <td className="num">{int(line.onHand)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PostedLines lines={movements} />
         <div className="modal-actions">
           <button type="button" onClick={onClose}>
             {texts.common.done}
@@ -123,4 +106,16 @@ export function PostMovement({ product, onClose, onSeen }: PostMovementProps) {
       )}
     </DocumentModal>
   )
+}
+
+function PostedLines({ lines }: { lines: PostedMovements['movements'] }) {
+  const texts = useMessages()
+  const t = texts.movements
+  const view = useLocalView()
+  const columns: Column<PostedMovements['movements'][number]>[] = [
+    { head: texts.fields.product, field: 'product', value: (line) => line.sku, className: 'sku spare', cell: (line) => line.sku },
+    { head: texts.fields.quantity, field: 'qty', kind: 'number', value: (line) => line.qty, num: true, cell: (line) => signed(line.qty) },
+    { head: t.onHandNow, field: 'onHand', kind: 'number', value: (line) => line.onHand, num: true, cell: (line) => int(line.onHand) },
+  ]
+  return <DataTable label={t.postedTable} rows={lines} rowKey={(line) => line.movementId} columns={columns} view={view} scrolls />
 }

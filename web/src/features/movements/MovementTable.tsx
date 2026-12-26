@@ -3,7 +3,7 @@ import type { Movement } from '../../api/inventory.ts'
 import { useLinkTo } from '../../shell/scope.ts'
 import type { Column } from '../../ui/DataTable.tsx'
 import { dateTime, dateTimeParts, dayMonth, int, money, signed, unitPrice } from '../../ui/format.ts'
-import { orderCode, transferCode } from '../../ui/labels.ts'
+import { movementTypes, orderCode, transferCode } from '../../ui/labels.ts'
 import type { Messages } from '../../i18n/index.ts'
 
 /** What a movement refers to, as a link when it comes from a transfer or a purchase order. */
@@ -35,12 +35,17 @@ interface MovementColumns {
   showBranch: boolean
   /** Off when every row is of the same product. */
   productTo: ((row: Movement) => string) | null
+  /** The days listed while no filter chooses them. */
+  usualDays?: string
   balances?: Map<number, number>
 }
 
-export const movementColumns = (texts: Messages, { showBranch, productTo, balances }: MovementColumns): Column<Movement>[] => [
+export const movementColumns = (texts: Messages, { showBranch, productTo, usualDays, balances }: MovementColumns): Column<Movement>[] => [
   {
     head: texts.movements.when,
+    field: 'occurredAt',
+    kind: 'time',
+    anyText: usualDays,
     leaves: productTo ? 1 : undefined,
     cell: (row) => (productTo ? dateTime(row.occurredAt) : <When row={row} showBranch={showBranch} />),
   },
@@ -48,6 +53,8 @@ export const movementColumns = (texts: Messages, { showBranch, productTo, balanc
     ? [
         {
           head: texts.fields.branch,
+          field: 'branch',
+          sortBy: 'branchName',
           leaves: 1,
           cell: (row: Movement) => (
             <>
@@ -62,6 +69,7 @@ export const movementColumns = (texts: Messages, { showBranch, productTo, balanc
     ? [
         {
           head: texts.fields.product,
+          field: 'product',
           main: true,
           to: productTo,
           cell: (row: Movement) => (
@@ -76,16 +84,24 @@ export const movementColumns = (texts: Messages, { showBranch, productTo, balanc
         },
       ]
     : []),
-  { head: texts.fields.type, className: 'wraps', cell: (row) => texts.movements.types[row.type] },
+  {
+    head: texts.fields.type,
+    field: 'type',
+    kind: 'list',
+    options: movementTypes.map((value) => ({ value, label: texts.movements.types[value] })),
+    className: 'wraps',
+    cell: (row) => texts.movements.types[row.type],
+  },
   {
     head: texts.movements.reference,
+    field: 'reference',
     leaves: 1,
     className: productTo ? 'capped' : 'spare cut',
     cell: (row) => <Reference row={row} />,
   },
-  { head: texts.fields.unitCost, num: true, leaves: 3, cell: (row) => unitPrice(row.unitCost) },
-  { head: texts.fields.value, num: true, leaves: 2, cell: (row) => money(row.value) },
-  { head: texts.fields.quantity, num: true, cell: (row) => <Quantity value={row.qty} /> },
+  { head: texts.fields.unitCost, field: 'unitCost', kind: 'number', num: true, leaves: 3, cell: (row) => unitPrice(row.unitCost) },
+  { head: texts.fields.value, field: 'value', kind: 'number', num: true, leaves: 2, cell: (row) => money(row.value) },
+  { head: texts.fields.quantity, field: 'qty', kind: 'number', num: true, cell: (row) => <Quantity value={row.qty} /> },
   ...(balances
     ? [
         {

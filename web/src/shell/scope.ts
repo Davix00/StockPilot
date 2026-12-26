@@ -1,4 +1,5 @@
-import { useLocation, useSearchParams } from 'react-router'
+import { useContext } from 'react'
+import { UNSAFE_DataRouterContext, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useBranches } from '../api/queries.ts'
 import type { Branch } from '../api/types.ts'
 
@@ -46,16 +47,20 @@ export function useLinkTo() {
   }
 }
 
+type ParamChanges = Record<string, string | null>
+
 /** Updates some query parameters and leaves the rest; null removes one. */
 export function useUpdateParams() {
-  const [, setParams] = useSearchParams()
-  return (changes: Record<string, string | null>, options?: { replace?: boolean }) =>
-    setParams((current) => {
-      const next = new URLSearchParams(current)
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null) next.delete(key)
-        else next.set(key, value)
-      }
-      return next
-    }, options)
+  const navigate = useNavigate()
+  const router = useContext(UNSAFE_DataRouterContext)?.router
+  return (changes: ParamChanges | ((current: URLSearchParams) => ParamChanges), options?: { replace?: boolean }) => {
+    // From the router and not from the last render: two changes in a row, as a filter that applies while a header is
+    // clicked, must not undo each other.
+    const params = new URLSearchParams(router?.state.location.search)
+    for (const [key, value] of Object.entries(typeof changes === 'function' ? changes(params) : changes)) {
+      if (value === null) params.delete(key)
+      else params.set(key, value)
+    }
+    void navigate(`?${params}`, options)
+  }
 }

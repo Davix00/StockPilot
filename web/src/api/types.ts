@@ -99,6 +99,7 @@ export interface PurchaseTarget {
   productName: string
   supplierId: number
   supplierCode: string
+  supplierName: string
   supplierOrigin: string
   abcClass: string | null
   avgDailyDemand: number
@@ -112,6 +113,8 @@ export interface PurchaseTarget {
   onHandQty: number
   inTransitQty: number
   onOrderQty: number
+  /** The part of the target that the three above cover: 1 is all of it. Null without a target. */
+  targetProgress: number | null
   suggestedQty: number
   unitCost: number
   suggestedValue: number
@@ -119,6 +122,14 @@ export interface PurchaseTarget {
   calculatedAt: string
   /** The quantities above are those of the calculation; true when the current ones are different. */
   positionChanged: boolean
+}
+
+/** A page of targets, with what every row that passes the filters adds up to. */
+export interface TargetPage extends Paged<PurchaseTarget> {
+  purchaseLines: number
+  purchaseValue: number
+  transferLines: number
+  transferValue: number
 }
 
 export interface StoreDemand {

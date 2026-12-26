@@ -39,8 +39,12 @@ a.row-link:hover {
   border-width: 1px 0 0;
 }
 
-.panel .targets thead th {
+.panel .targets thead tr > * {
   position: static;
+}
+
+.panel .result-table .targets thead tr > * {
+  position: sticky;
 }
 
 .out {
@@ -53,14 +57,6 @@ a.row-link:hover {
 .qty-out,
 .qty-in {
   font-weight: 500;
-}
-
-.toolbar input.short {
-  width: 5.5em;
-}
-
-.toolbar select.auto {
-  width: auto;
 }
 
 .toolbar .search {
@@ -224,7 +220,7 @@ a.row-link:hover {
   gap: var(--s2);
 }
 
-.line-editor td {
+.line-editor tbody td {
   height: calc(var(--control) + 8px);
 }
 
@@ -233,7 +229,7 @@ a.row-link:hover {
   white-space: normal;
 }
 
-.line-editor td input {
+.line-editor tbody input {
   text-align: right;
 }
 
@@ -284,7 +280,7 @@ a.row-link:hover {
 }
 
 @container list (max-width: 559px) {
-  .panel .targets thead th {
+  .targets thead th {
     line-height: 1.2;
     vertical-align: bottom;
     white-space: normal;
@@ -330,19 +326,13 @@ a.row-link:hover {
     padding-inline: var(--s3);
   }
 
-  /* The note under a product already says when the stock does not reach. */
-  .line-editor th:nth-child(4),
-  .line-editor td:nth-child(4) {
-    display: none;
-  }
-
   .line-editor th,
   .line-editor td,
   .line-editor .quiet {
     padding-inline: 4px;
   }
 
-  .line-editor td input {
+  .line-editor tbody input {
     width: 72px;
     padding-inline: var(--s2);
   }

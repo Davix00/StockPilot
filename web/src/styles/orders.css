@@ -143,6 +143,7 @@ a.button.primary:hover {
 .order .list {
   display: grid;
   gap: var(--s2);
+  min-width: 0;
 }
 
 .history ol {
@@ -186,13 +187,13 @@ a.button.primary:hover {
   height: var(--row);
 }
 
-.lines input {
+.lines tbody input {
   width: 104px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.lines input[aria-invalid] {
+.lines tbody input[aria-invalid] {
   border-color: var(--alert-ink);
   box-shadow: inset 0 0 0 1px var(--alert-ink);
 }
@@ -280,7 +281,7 @@ a.button.primary:hover {
     color: var(--ink-2);
   }
 
-  .lines input {
+  .lines tbody input {
     width: 72px;
     padding: 0 var(--s2);
   }

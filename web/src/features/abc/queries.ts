@@ -1,14 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client.ts'
-import { refreshBusinessData, runAbc } from '../../api/queries.ts'
+import { refreshBusinessData, runAbc, type ListParams } from '../../api/queries.ts'
 import type { Paged } from '../../api/types.ts'
-import type { AbcRow, AbcSummary, ProductLine, Zone } from './types.ts'
+import type { AbcRow, AbcSummary, Zone } from './types.ts'
 
 export const useZones = () =>
   useQuery({ queryKey: ['zones'], queryFn: ({ signal }) => api.get<Zone[]>('/zones', undefined, signal), staleTime: Infinity })
-
-export const useProductLines = () =>
-  useQuery({ queryKey: ['product-lines'], queryFn: ({ signal }) => api.get<ProductLine[]>('/product-lines', undefined, signal), staleTime: Infinity })
 
 /** The branch or the zone looked at; neither is the whole chain. */
 export interface AbcScope {
@@ -24,18 +21,10 @@ export const useAbcSummary = (scope: AbcScope, enabled: boolean) =>
     enabled,
   })
 
-export interface AbcFilters extends AbcScope {
-  level: 'branch' | 'zone'
-  class: string | null
-  lineId: number | null
-  page: number
-  pageSize: number
-}
-
-export const useAbcRows = (filters: AbcFilters, enabled: boolean) =>
+export const useAbcRows = (filters: ListParams, enabled: boolean) =>
   useQuery({
     queryKey: ['abc', filters],
-    queryFn: ({ signal }) => api.get<Paged<AbcRow>>('/abc', { ...filters }, signal),
+    queryFn: ({ signal }) => api.get<Paged<AbcRow>>('/abc', filters, signal),
     placeholderData: keepPreviousData,
     enabled,
   })

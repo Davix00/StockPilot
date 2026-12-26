@@ -1,107 +1,90 @@
 import type { PurchaseTarget } from '../../api/types.ts'
+import type { Column } from '../../ui/DataTable.tsx'
 import { dec2, int, money, unitPrice } from '../../ui/format.ts'
-import { useRowNavigation } from '../../ui/rowNavigation.ts'
+import { className } from '../../ui/labels.ts'
 import { ClassTag } from '../../ui/tags.tsx'
+import { abcClasses } from '../abc/types.ts'
 import { OldTag } from '../plan/OutdatedPlan.tsx'
-import { calcParam, type CalcRef } from './filters.ts'
 import { LevelBar } from './LevelBar.tsx'
-import { useMessages } from '../../i18n/index.ts'
+import type { Messages } from '../../i18n/index.ts'
 
-interface TargetTableProps {
-  rows: PurchaseTarget[]
+interface TargetColumns {
   /** The list is only of the distribution center, which is the one that buys. */
   ofDc: boolean
   showBranch: boolean
-  selected: CalcRef | null
-  /** With the panel open beside the table, moving through the rows moves the panel too. */
-  followFocus: boolean
-  stale: boolean
-  onOpen: (ref: CalcRef, options?: { replace?: boolean }) => void
 }
 
-const same = (a: CalcRef | null, b: CalcRef) => a !== null && a.branchId === b.branchId && a.productId === b.productId
-
-export function TargetTable({ rows, ofDc, showBranch, selected, followFocus, stale, onOpen }: TargetTableProps) {
-  const texts = useMessages()
-  const { fields, buying: t } = texts
-  const refs = new Map(rows.map((row) => [calcParam(row), { branchId: row.branchId, productId: row.productId }]))
-  const navigation = useRowNavigation('target', [...refs.keys()], selected && calcParam(selected), (key) => {
-    const ref = refs.get(key)
-    if (ref && selected && followFocus && !same(selected, ref)) onOpen(ref, { replace: true })
+export function targetColumns({ fields, buying: t }: Messages, { ofDc, showBranch }: TargetColumns): Column<PurchaseTarget>[] {
+  const figure = (head: string, field: keyof PurchaseTarget, leaves: Column<PurchaseTarget>['leaves'], cell: (row: PurchaseTarget) => string): Column<PurchaseTarget> => ({
+    head,
+    field,
+    kind: 'number',
+    num: true,
+    leaves,
+    cell,
   })
-
-  return (
-    <div className={stale ? 'table-scroll stale' : 'table-scroll'} aria-busy={stale}>
-      <table className="targets">
-        <thead>
-          <tr>
-            {showBranch && <th scope="col">{fields.branch}</th>}
-            <th scope="col">{fields.product}</th>
-            <th scope="col" className="p2">{fields.supplier}</th>
-            <th scope="col" className="p1">{fields.class}</th>
-            <th scope="col" className="num p2">{t.demand}</th>
-            <th scope="col" className="num p4">{t.leadDays}</th>
-            <th scope="col" className="num p4">{t.safety}</th>
-            <th scope="col" className="num p3">{t.reorderAt}</th>
-            <th scope="col" className="num p1">{ofDc ? t.targetOfDc : fields.target}</th>
-            <th scope="col" className="num p1">{fields.onHand}</th>
-            <th scope="col" className="num p2">{fields.inTransit}</th>
-            <th scope="col" className="num p2">{fields.onOrder}</th>
-            <th scope="col" className="p3">{t.stockToTarget}</th>
-            <th scope="col" className="num">{fields.suggested}</th>
-            <th scope="col" className="num p4">{fields.unitCost}</th>
-            <th scope="col" className="num">{fields.value}</th>
-          </tr>
-        </thead>
-        <tbody {...navigation.body}>
-          {rows.map((row) => {
-            const key = calcParam(row)
-            const ref = { branchId: row.branchId, productId: row.productId }
-            return (
-              <tr key={key} className={same(selected, row) ? 'selected' : ''} onClick={() => onOpen(ref)}>
-                {showBranch && <td className="sku">{row.branchCode}</td>}
-                <td className="product">
-                  <button
-                    type="button"
-                    className="row-link"
-                    aria-expanded={same(selected, row)}
-                    {...navigation.row(key)}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onOpen(ref)
-                    }}
-                  >
-                    <span className="sku">{row.sku}</span> <span className="name">{row.productName}</span>
-                  </button>
-                </td>
-                <td className="p2">
-                  {row.supplierCode} <span className="muted">{row.supplierOrigin}</span>
-                </td>
-                <td className="p1">
-                  <ClassTag value={row.abcClass} />
-                </td>
-                <td className="num p2">{dec2(row.forecastDailyDemand)}</td>
-                <td className="num p4">{int(row.leadTimeDays)}</td>
-                <td className="num p4">{int(row.safetyStockQty)}</td>
-                <td className="num p3">{int(row.reorderPointQty)}</td>
-                <td className="num p1">{int(row.targetQty)}</td>
-                <td className="num p1">{int(row.onHandQty)}</td>
-                <td className="num p2">{int(row.inTransitQty)}</td>
-                <td className="num p2">{int(row.onOrderQty)}</td>
-                <td className="p3">
-                  <LevelBar onHand={row.onHandQty} coming={row.inTransitQty + row.onOrderQty} target={row.targetQty} reorderPoint={row.reorderPointQty} />
-                </td>
-                <td className="num suggested">
-                  {row.positionChanged && <OldTag />}
-                  {int(row.suggestedQty)}
-                </td>
-                <td className="num p4">{unitPrice(row.unitCost)}</td>
-                <td className="num">{money(row.suggestedValue)}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
+  return [
+    ...(showBranch ? [{ head: fields.branch, field: 'branch', className: 'sku', cell: (row: PurchaseTarget) => row.branchCode }] : []),
+    {
+      head: fields.product,
+      field: 'product',
+      main: true,
+      cell: (row) => (
+        <>
+          <span className="sku">{row.sku}</span> <span className="name">{row.productName}</span>
+        </>
+      ),
+    },
+    {
+      head: fields.supplier,
+      field: 'supplier',
+      sortBy: 'supplierName',
+      leaves: 2,
+      className: 'supplier',
+      cell: (row) => (
+        <span title={`${row.supplierCode} ${row.supplierName}`}>
+          <span className="name">{row.supplierName}</span> <span className="muted">{row.supplierOrigin}</span>
+        </span>
+      ),
+    },
+    {
+      head: fields.class,
+      field: 'abcClass',
+      kind: 'list',
+      options: abcClasses.map((value) => ({ value, label: className(value) })),
+      leaves: 1,
+      cell: (row) => <ClassTag value={row.abcClass} />,
+    },
+    figure(t.demand, 'forecastDailyDemand', 2, (row) => dec2(row.forecastDailyDemand)),
+    figure(t.leadDays, 'leadTimeDays', 4, (row) => int(row.leadTimeDays)),
+    figure(t.safety, 'safetyStockQty', 4, (row) => int(row.safetyStockQty)),
+    figure(t.reorderAt, 'reorderPointQty', 3, (row) => int(row.reorderPointQty)),
+    figure(ofDc ? t.targetOfDc : fields.target, 'targetQty', 1, (row) => int(row.targetQty)),
+    figure(fields.onHand, 'onHandQty', 1, (row) => int(row.onHandQty)),
+    figure(fields.inTransit, 'inTransitQty', 2, (row) => int(row.inTransitQty)),
+    figure(fields.onOrder, 'onOrderQty', 2, (row) => int(row.onOrderQty)),
+    {
+      // The bar has no number of its own on screen: its filter is in percentage points.
+      head: t.stockToTarget,
+      field: 'targetProgress',
+      kind: 'number',
+      leaves: 3,
+      cell: (row) => <LevelBar onHand={row.onHandQty} coming={row.inTransitQty + row.onOrderQty} target={row.targetQty} reorderPoint={row.reorderPointQty} />,
+    },
+    {
+      head: fields.suggested,
+      field: 'suggestedQty',
+      kind: 'number',
+      num: true,
+      className: 'suggested',
+      cell: (row) => (
+        <>
+          {row.positionChanged && <OldTag />}
+          {int(row.suggestedQty)}
+        </>
+      ),
+    },
+    figure(fields.unitCost, 'unitCost', 4, (row) => unitPrice(row.unitCost)),
+    figure(fields.value, 'suggestedValue', undefined, (row) => money(row.suggestedValue)),
+  ]
 }

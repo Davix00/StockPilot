@@ -1,33 +1,26 @@
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../../api/client.ts'
-import { refreshBusinessData } from '../../api/queries.ts'
-import type { Paged, PurchaseOrderStatus } from '../../api/types.ts'
+import { refreshBusinessData, type ListParams } from '../../api/queries.ts'
+import type { Paged } from '../../api/types.ts'
 import { statuses } from './status.ts'
 import type { Order, OrderListItem } from './types.ts'
 
-export interface OrderFilters {
-  status: PurchaseOrderStatus | null
-  supplierId: number | null
-  branchId: number | null
-}
+const readOrders = (filters: ListParams, signal: AbortSignal) => api.get<Paged<OrderListItem>>('/purchase-orders', filters, signal)
 
-const readOrders = (filters: OrderFilters, page: number, pageSize: number, signal: AbortSignal) =>
-  api.get<Paged<OrderListItem>>('/purchase-orders', { ...filters, page, pageSize }, signal)
-
-export const useOrders = (filters: OrderFilters, page: number, pageSize: number, enabled: boolean) =>
+export const useOrders = (filters: ListParams, enabled: boolean) =>
   useQuery({
-    queryKey: ['purchase-orders', filters, page],
-    queryFn: ({ signal }) => readOrders(filters, page, pageSize, signal),
+    queryKey: ['purchase-orders', filters],
+    queryFn: ({ signal }) => readOrders(filters, signal),
     placeholderData: keepPreviousData,
     enabled,
   })
 
-/** How many orders each status has under the same supplier and branch. Undefined until every count is in. */
-export function useOrderCounts(filters: Omit<OrderFilters, 'status'>, enabled: boolean) {
+/** How many orders each status has under the other filters of the list. Undefined until every count is in. */
+export function useOrderCounts(filters: Omit<ListParams, 'page' | 'pageSize'>, enabled: boolean) {
   return useQueries({
     queries: statuses.map((status) => ({
       queryKey: ['purchase-orders', 'count', { ...filters, status }],
-      queryFn: ({ signal }: { signal: AbortSignal }) => readOrders({ ...filters, status }, 1, 1, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => readOrders({ ...filters, 'f.status': status, page: 1, pageSize: 1 }, signal),
       enabled,
     })),
     combine: (results) =>

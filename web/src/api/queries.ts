@@ -7,11 +7,11 @@ import type {
   DemoAccount,
   Paged,
   Product,
-  PurchaseTarget,
   Session,
   SuggestResult,
   Supplier,
   TargetExplanation,
+  TargetPage,
   TargetRun,
 } from './types.ts'
 
@@ -76,18 +76,13 @@ export const useDashboard = (branchId: number | null, enabled = true) =>
     enabled,
   })
 
-export interface TargetFilters {
-  branchId: number | null
-  supplierId: number | null
-  onlySuggested: boolean
-  page: number
-  pageSize: number
-}
+/** The page asked for, the parameters of the list and those of its columns (`sort`, `f.field`). */
+export type ListParams = { page: number; pageSize: number } & Record<string, string | number | boolean | null>
 
-export const useTargets = (filters: TargetFilters, enabled: boolean) =>
+export const useTargets = (filters: ListParams, enabled: boolean) =>
   useQuery({
     queryKey: ['targets', filters],
-    queryFn: ({ signal }) => api.get<Paged<PurchaseTarget>>('/purchase-targets', { ...filters }, signal),
+    queryFn: ({ signal }) => api.get<TargetPage>('/purchase-targets', filters, signal),
     placeholderData: keepPreviousData,
     enabled,
   })

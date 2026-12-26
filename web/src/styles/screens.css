@@ -276,15 +276,18 @@
   font-size: var(--text-l);
 }
 
-.chart-table {
-  max-height: 254px;
-  overflow-y: auto;
+/* A table in a box that scrolls: its head stays at the top of the box. */
+.result-table .table-scroll {
+  border: 0;
 }
 
-.chart-table thead th,
-.result-table thead th {
+.result-table .targets thead tr > * {
   position: sticky;
   top: 0;
+}
+
+.result-table .targets thead .filters > * {
+  top: var(--row);
 }
 
 .legend {
@@ -326,7 +329,7 @@
   width: 30%;
 }
 
-.branch-table td:first-child {
+.branch-table tbody td:first-child {
   width: 30%;
   max-width: 0;
   overflow: hidden;
@@ -374,17 +377,10 @@ tr.selected > * {
     padding-inline: var(--s3);
   }
 
-  .wide-only {
-    display: none;
-  }
-
-  .branch-table td:first-child {
+  .branch-table tbody td:first-child {
     width: 100%;
   }
 
-  .status-table .bar-cell {
-    width: 18%;
-  }
 }
 
 /* What to buy */
@@ -436,13 +432,10 @@ tr.selected > * {
   align-items: start;
 }
 
-.list {
+/* The width of the table decides which columns stay, wherever it is. */
+.table-box {
   min-width: 0;
   container: list / inline-size;
-}
-
-.list-summary {
-  margin-bottom: var(--s2);
 }
 
 .table-scroll {
@@ -466,10 +459,17 @@ tr.selected > * {
   box-shadow: inset 0 1px var(--upright), inset 0 -1px var(--upright);
 }
 
-.targets thead th {
+.targets thead tr > * {
   position: sticky;
   z-index: 1;
   top: 48px;
+}
+
+.targets thead .filters > * {
+  top: calc(48px + var(--row));
+}
+
+.targets thead tr:last-child > * {
   box-shadow: inset 0 -1px var(--line-strong);
 }
 
@@ -523,7 +523,7 @@ tr.selected > * {
     display: none;
   }
 
-  .targets td {
+  .targets tbody td {
     height: 48px;
   }
 
@@ -532,12 +532,7 @@ tr.selected > * {
     gap: 0;
   }
 
-  .branch-table .row-link {
-  display: flex;
-}
-
-.branch-table .name,
-.targets .name {
+  .targets .name {
     max-width: 100%;
     color: var(--ink-2);
   }
@@ -769,8 +764,7 @@ tr.selected > * {
 
 @media (max-width: 859px) {
   /* The top bar takes two rows here. */
-  .targets thead th {
-    top: 0;
+  .targets thead tr > * {
     position: static;
   }
 

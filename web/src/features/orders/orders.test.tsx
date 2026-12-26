@@ -1,4 +1,4 @@
-import { within } from '@testing-library/react'
+import { waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { MockOrders } from '../../../mocks/purchase-orders.ts'
 import type { PurchaseOrderStatus } from '../../api/types.ts'
@@ -31,21 +31,24 @@ describe('the list', () => {
 
   it('shows the orders newest first with their counts, and filters by status in the URL', async () => {
     const { api, location, screen, user } = await renderApp({ path: '/purchase-orders', orders })
-    const rows = within(await screen.findByRole('table')).getAllByRole('row')
-    expect(rows.slice(1).map((row) => within(row).getByRole('link').textContent)).toEqual(['PO-3', 'PO-2', 'PO-1'])
-    expect(rows[2]).toHaveTextContent('Folded Crane Auto Parts Co., Ltd.')
-    expect(rows[2]).toHaveTextContent('Ben Castillo')
-    expect(rows[2]).toHaveTextContent('Maya Ortiz')
-    expect(await screen.findByRole('radio', { name: 'All 3' })).toBeChecked()
+    await screen.findByRole('link', { name: 'PO-3' })
+    expect(screen.getAllByRole('link', { name: /^PO-/ }).map((link) => link.textContent)).toEqual(['PO-3', 'PO-2', 'PO-1'])
+    const second = screen.getByRole('link', { name: 'PO-2' }).closest('tr')
+    expect(second).toHaveTextContent('Folded Crane Auto Parts Co., Ltd.')
+    expect(second).toHaveTextContent('Ben Castillo')
+    expect(second).toHaveTextContent('Maya Ortiz')
 
-    await user.click(screen.getByRole('radio', { name: 'Draft 2' }))
-    expect(location()).toBe('/purchase-orders?status=Draft')
+    await user.click(screen.getByRole('button', { name: 'Filter Status: Any' }))
+    await user.click(await screen.findByRole('checkbox', { name: /^Draft\s*2$/ }))
+    expect(location()).toBe('/purchase-orders?f.status=Draft')
     expect(await screen.findByText('1 to 2 of 2')).toBeVisible()
-    await user.selectOptions(screen.getByLabelText('Supplier'), '6')
-    expect(location()).toBe('/purchase-orders?status=Draft&supplierId=6')
+    await user.type(screen.getByRole('searchbox', { name: 'Filter Supplier' }), 'crane folded')
+    await waitFor(() => expect(location()).toBe('/purchase-orders?f.status=Draft&f.supplier=crane+folded'))
+    expect(await screen.findByText('1 row with these filters')).toBeVisible()
+    expect(api.calls).toContain('GET /purchase-orders?f.status=Draft&f.supplier=crane+folded&page=1&pageSize=50')
     // The counts follow the supplier and not the status.
-    expect(await screen.findByRole('radio', { name: 'Approved 1' })).toBeVisible()
-    expect(api.calls).toContain('GET /purchase-orders?status=Draft&supplierId=6&page=1&pageSize=50')
+    await user.click(screen.getByRole('button', { name: 'Filter Status: Draft' }))
+    expect(await screen.findByRole('checkbox', { name: /^Approved\s*1$/ })).toBeVisible()
   })
 
   it('narrows to the branch of the top bar and opens an order from the keyboard, then goes back as it was', async () => {
@@ -68,7 +71,7 @@ describe('the list', () => {
 
   it('offers to clear filters that match nothing', async () => {
     const { location, screen, user } = await renderApp({ path: '/purchase-orders?status=Cancelled', orders })
-    await user.click(await screen.findByRole('button', { name: 'Show every order' }))
+    await user.click(await screen.findByRole('button', { name: 'Clear the filters' }))
     expect(location()).toBe('/purchase-orders')
   })
 
@@ -98,7 +101,7 @@ describe('an order', () => {
     expect(history).toHaveTextContent('Created by Ben Castillo')
     expect(history).toHaveTextContent('Approved by Maya Ortiz')
     expect(history).toHaveTextContent(/Received by Wes Tran.*4 units on 1 lineASP-34394/)
-    expect(screen.queryByRole('button', { name: /Receive|Edit|Approve|Cancel/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(Receive goods|Edit lines|Approve|Cancel order)$/ })).toBeNull()
   })
 
   it('records each change as it happens, with its user, and drops nothing', async () => {
@@ -250,7 +253,7 @@ describe('an order', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel order' }))
     await user.click(screen.getByRole('button', { name: 'Cancel the order' }))
     expect(await screen.findByText('Order cancelled.')).toBeVisible()
-    expect(screen.queryByRole('button', { name: /Receive|Cancel/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(Receive goods|Cancel order)$/ })).toBeNull()
   })
 
   it('receives part of an order and then the rest', async () => {

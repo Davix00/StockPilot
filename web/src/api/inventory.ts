@@ -1,7 +1,7 @@
 // Stock, the ledger, transfers and the catalog: JSON shapes and queries.
-import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client.ts'
-import { refreshBusinessData } from './queries.ts'
+import { refreshBusinessData, type ListParams } from './queries.ts'
 import type { Paged, Product, PurchaseOrderStatus } from './types.ts'
 
 export type MovementType = 'Receipt' | 'Sale' | 'TransferOut' | 'TransferIn' | 'Adjustment'
@@ -21,6 +21,12 @@ export interface BranchStockItem {
   stockValue: number
   isActive: boolean
   updatedAt: string
+}
+
+/** A page of the stock of a branch, with what every row that passes the filters adds up to. */
+export interface StockPage extends Paged<BranchStockItem> {
+  stockValue: number
+  skusInStock: number
 }
 
 /** The stock of a product at one branch. The plan's figures are null before its first run. */
@@ -149,49 +155,45 @@ export interface PurchaseOrderSummary {
   orderedValue: number
 }
 
-type Paging = { page: number; pageSize: number }
-
-export const useBranchStock = (branchId: number | null, filters: { search: string; belowQty: number | null } & Paging) =>
+export const useBranchStock = (branchId: number | null, filters: ListParams) =>
   useQuery({
     queryKey: ['stock', branchId, filters],
     queryFn:
-      branchId === null ? skipToken : ({ signal }) => api.get<Paged<BranchStockItem>>(`/branches/${branchId}/stock`, { ...filters }, signal),
+      branchId === null ? skipToken : ({ signal }) => api.get<StockPage>(`/branches/${branchId}/stock`, filters, signal),
     placeholderData: keepPreviousData,
   })
 
-export const useProductStock = (productId: number) =>
-  useQuery({
+const productStock = (productId: number) =>
+  queryOptions({
     queryKey: ['product-stock', productId],
     queryFn: ({ signal }) => api.get<ProductStock[]>(`/products/${productId}/stock`, undefined, signal),
   })
 
-export interface MovementFilters extends Paging {
-  branchId: number | null
-  productId: number | null
-  type: MovementType | null
-  from: string | null
-  to: string | null
-}
+export const useProductStock = (productId: number) => useQuery(productStock(productId))
 
-export const useMovements = (filters: MovementFilters, enabled = true) =>
+/** The stock of several products, in their order; undefined while each arrives. */
+export const useProductStocks = (productIds: number[]) =>
+  useQueries({ queries: productIds.map(productStock), combine: (results) => results.map((result) => result.data) })
+
+export const useMovements = (filters: ListParams, enabled = true) =>
   useQuery({
     queryKey: ['movements', filters],
-    queryFn: ({ signal }) => api.get<MovementPage>('/movements', { ...filters }, signal),
+    queryFn: ({ signal }) => api.get<MovementPage>('/movements', filters, signal),
     placeholderData: keepPreviousData,
     enabled,
   })
 
 /** Pages of a product's own ledger, which runs oldest first and carries the balance. Null while there is nothing to ask. */
-export const useBalances = (query: { productId: number; branchId: number | null; from: string; to: string; pages: number[]; pageSize: number } | null) =>
+export const useBalances = (query: { productId: number; pages: number[]; pageSize: number; days: Record<string, string | number | null> } | null) =>
   useQuery({
     queryKey: ['balances', query],
     queryFn:
       query === null
         ? skipToken
         : async ({ signal }) => {
-            const { productId, pages, ...rest } = query
+            const { productId, pages, pageSize, days } = query
             const found = await Promise.all(
-              pages.map((page) => api.get<Paged<BalancedMovement>>(`/products/${productId}/movements`, { ...rest, page }, signal)),
+              pages.map((page) => api.get<Paged<BalancedMovement>>(`/products/${productId}/movements`, { ...days, pageSize, page }, signal)),
             )
             return new Map(found.flatMap((page) => page.items).map((row) => [row.movementId, row.balance]))
           },
@@ -206,10 +208,10 @@ export function usePostMovements() {
   })
 }
 
-export const useTransfers = (filters: { branchId: number | null; status: TransferStatus | null } & Paging, enabled: boolean) =>
+export const useTransfers = (filters: ListParams, enabled: boolean) =>
   useQuery({
     queryKey: ['transfers', filters],
-    queryFn: ({ signal }) => api.get<Paged<TransferListItem>>('/transfers', { ...filters }, signal),
+    queryFn: ({ signal }) => api.get<Paged<TransferListItem>>('/transfers', filters, signal),
     placeholderData: keepPreviousData,
     enabled,
   })
@@ -243,10 +245,10 @@ export function useMoveTransfer(id: number) {
   })
 }
 
-export const useProducts = (filters: { search?: string; lineId?: number | null; supplierId?: number | null } & Paging) =>
+export const useProducts = (filters: ListParams) =>
   useQuery({
     queryKey: ['products', filters],
-    queryFn: ({ signal }) => api.get<Paged<Product>>('/products', { ...filters }, signal),
+    queryFn: ({ signal }) => api.get<Paged<Product>>('/products', filters, signal),
     placeholderData: keepPreviousData,
   })
 

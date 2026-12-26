@@ -8,13 +8,6 @@ export interface Zone {
   branchCount: number
 }
 
-export interface ProductLine {
-  id: number
-  code: string
-  name: string
-  productCount: number
-}
-
 export interface AbcRow {
   /** Null on zone rows. */
   branchId: number | null

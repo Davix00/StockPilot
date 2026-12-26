@@ -1,5 +1,10 @@
-import { useId, useRef } from 'react'
-import { useProductStock } from '../../api/inventory.ts'
+import { useId, useRef, useState } from 'react'
+import { useProductStocks } from '../../api/inventory.ts'
+import type { HeadColumn } from '../../table/columns.ts'
+import { NoMatches, TableBar } from '../../table/TableBar.tsx'
+import { TableHead } from '../../table/TableHead.tsx'
+import { useHeldRows } from '../../table/useHeldRows.ts'
+import { useLocalView } from '../../table/view.ts'
 import { int } from '../../ui/format.ts'
 import { ProductCombobox } from '../../ui/ProductCombobox.tsx'
 import { MAX_LINES, readQty, type DraftLine } from './lines.ts'
@@ -15,44 +20,74 @@ interface LineEditorProps {
   allowNegative?: boolean
 }
 
+interface Row extends DraftLine {
+  onHand: number | null
+  read: number | null
+  after: number | null
+  note: string | null
+}
+
+const keyOf = (row: DraftLine) => row.product.id
+
 /** Products and quantities, with the stock each line leaves behind. */
 export function LineEditor({ lines, onChange, branchId, effect, allowNegative = false }: LineEditorProps) {
   const texts = useMessages()
   const t = texts.lines
   const search = useRef<HTMLInputElement>(null)
+  // The line just added takes the focus; one that comes back when a filter goes does not.
+  const [added, setAdded] = useState(() => lines.at(-1)?.product.id ?? null)
+  const stocks = useProductStocks(lines.map(keyOf))
+  const view = useLocalView()
+
+  const rows = lines.map((line, index): Row => {
+    const stock = stocks[index]
+    // A branch that never moved the product has no row, and no stock.
+    const onHand = stock && branchId !== null ? (stock.find((row) => row.branchId === branchId)?.onHand ?? 0) : null
+    const read = readQty(line.qty, allowNegative)
+    const qty = read && 'qty' in read ? read.qty : null
+    const after = onHand !== null && qty !== null ? onHand + effect * qty : null
+    const note = read && 'error' in read ? read.error : after !== null && after < 0 ? t.onlyOnHand(onHand ?? 0) : null
+    return { ...line, onHand, read: qty, after, note }
+  })
+  const columns: HeadColumn<Row>[] = [
+    { head: texts.fields.product, field: 'product', value: ({ product }) => `${product.sku} ${product.name}` },
+    { head: texts.fields.onHand, field: 'onHand', kind: 'number', value: (row) => row.onHand, num: true },
+    { head: texts.fields.quantity, field: 'qty', kind: 'number', value: (row) => row.read, num: true },
+    // The note under a product already says when the stock does not reach.
+    { head: t.after, field: 'after', kind: 'number', value: (row) => row.after, num: true, leaves: 1 },
+    { head: '' },
+  ]
+  const { shown, hidden } = useHeldRows(rows, keyOf, columns, view, (row) => row.note !== null)
   const change = (productId: number, qty: string) => onChange(lines.map((line) => (line.product.id === productId ? { ...line, qty } : line)))
 
   return (
     <div className="line-editor">
       {lines.length > 0 && (
-        <table aria-label={texts.fields.lines}>
-          <thead>
-            <tr>
-              <th scope="col">{texts.fields.product}</th>
-              <th scope="col" className="num">{texts.fields.onHand}</th>
-              <th scope="col" className="num">{texts.fields.quantity}</th>
-              <th scope="col" className="num">{t.after}</th>
-              <td />
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((line) => (
-              <LineRow
-                key={line.product.id}
-                line={line}
-                branchId={branchId}
-                effect={effect}
-                allowNegative={allowNegative}
-                onQty={(qty) => change(line.product.id, qty)}
-                onDone={() => search.current?.focus()}
-                onRemove={() => {
-                  onChange(lines.filter((other) => other !== line))
-                  search.current?.focus()
-                }}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="table-box">
+          <TableBar columns={columns} view={view} shown={shown.length} total={rows.length} />
+          <table aria-label={texts.fields.lines}>
+            <TableHead columns={columns} view={view} />
+            <tbody>
+              {shown.map((row) => (
+                <LineRow
+                  key={row.product.id}
+                  row={row}
+                  focused={row.product.id === added}
+                  allowNegative={allowNegative}
+                  onQty={(qty) => change(row.product.id, qty)}
+                  onLeave={() => setAdded(null)}
+                  onDone={() => search.current?.focus()}
+                  onRemove={() => {
+                    onChange(lines.filter((other) => other.product.id !== row.product.id))
+                    search.current?.focus()
+                  }}
+                />
+              ))}
+            </tbody>
+          </table>
+          {shown.length === 0 && <NoMatches view={view} />}
+          {hidden > 0 && <p className="notice hidden-lines">{texts.table.hiddenIncluded(hidden)}</p>}
+        </div>
       )}
       {lines.length < MAX_LINES ? (
         <ProductCombobox
@@ -61,7 +96,10 @@ export function LineEditor({ lines, onChange, branchId, effect, allowNegative = 
           placeholder={t.addProductHint}
           note={t.addProductNote}
           unavailable={(product) => (lines.some((line) => line.product.id === product.id) ? t.alreadyOnLine : null)}
-          onChoose={(product) => onChange([...lines, { product, qty: '' }])}
+          onChoose={(product) => {
+            setAdded(product.id)
+            onChange([...lines, { product, qty: '' }])
+          }}
         />
       ) : (
         <p className="muted">{t.limit(MAX_LINES)}</p>
@@ -71,25 +109,18 @@ export function LineEditor({ lines, onChange, branchId, effect, allowNegative = 
 }
 
 interface LineRowProps {
-  line: DraftLine
-  branchId: number | null
-  effect: 1 | -1
+  row: Row
+  focused: boolean
   allowNegative: boolean
   onQty: (qty: string) => void
+  onLeave: () => void
   onDone: () => void
   onRemove: () => void
 }
 
-function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQty, onDone, onRemove }: LineRowProps) {
+function LineRow({ row: { product, qty, onHand, after, note }, focused, allowNegative, onQty, onLeave, onDone, onRemove }: LineRowProps) {
   const texts = useMessages()
   const noteId = useId()
-  const stock = useProductStock(product.id)
-  // A branch that never moved the product has no row, and no stock.
-  const onHand = stock.data && branchId !== null ? (stock.data.find((row) => row.branchId === branchId)?.onHand ?? 0) : null
-  const read = readQty(qty, allowNegative)
-  const after = onHand !== null && read && 'qty' in read ? onHand + effect * read.qty : null
-  const note = read && 'error' in read ? read.error : after !== null && after < 0 ? texts.lines.onlyOnHand(onHand ?? 0) : null
-
   return (
     <tr>
       <td className="line-product">
@@ -103,7 +134,7 @@ function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQt
       <td className="num">{onHand === null ? '' : int(onHand)}</td>
       <td className="num">
         <input
-          autoFocus
+          autoFocus={focused}
           inputMode={allowNegative ? 'text' : 'numeric'}
           autoComplete="off"
           size={7}
@@ -112,6 +143,7 @@ function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQt
           aria-describedby={note ? noteId : undefined}
           value={qty}
           onChange={(event) => onQty(event.target.value)}
+          onBlur={onLeave}
           onKeyDown={(event) => {
             // Enter goes on to the next product; it never sends the document.
             if (event.key !== 'Enter') return
@@ -120,7 +152,7 @@ function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQt
           }}
         />
       </td>
-      <td className="num">{after === null ? '' : int(after)}</td>
+      <td className="num p1">{after === null ? '' : int(after)}</td>
       <td className="num">
         <button type="button" className="quiet" aria-label={texts.common.removeItem(product.sku)} onClick={onRemove}>
           {texts.common.remove}

@@ -1,9 +1,9 @@
 import { useSearchParams } from 'react-router'
-import { useBranchStock } from '../../api/inventory.ts'
+import { useBranchStock, type BranchStockItem } from '../../api/inventory.ts'
 import { useDashboard } from '../../api/queries.ts'
-import { useLinkTo, useScope, useUpdateParams } from '../../shell/scope.ts'
-import { PagedTable } from '../../ui/DataTable.tsx'
-import { SearchField } from '../../ui/fields.tsx'
+import { useLinkTo, useScope } from '../../shell/scope.ts'
+import { useUrlView, type OlderLinks } from '../../table/view.ts'
+import { PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { dateTime, int, moneyShort, money, unitPrice } from '../../ui/format.ts'
 import { positive, readPage } from '../../ui/params.ts'
 import { EmptyState, Loading } from '../../ui/states.tsx'
@@ -12,23 +12,50 @@ import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 const PAGE_SIZE = 50
 
+/** The search and the two controls that were over the table before its columns had filters. */
+const older: OlderLinks = {
+  names: ['q', 'out', 'below'],
+  read: (params) => {
+    const below = positive(params.get('below'))
+    return { product: params.get('q'), onHand: params.get('out') === '1' ? '=0' : below === null ? null : `<${below}` }
+  },
+}
+
 export function StockPage() {
   const texts = useMessages()
   const t = texts.stock
   const { branch, branches, ready } = useScope()
   const [params] = useSearchParams()
-  const updateParams = useUpdateParams()
   const linkTo = useLinkTo()
 
-  const search = params.get('q') ?? ''
-  const out = params.get('out') === '1'
-  const below = positive(params.get('below'))
   const page = readPage(params)
-  const filtered = search !== '' || out || below !== null
+  const columns: Column<BranchStockItem>[] = [
+    {
+      head: texts.fields.product,
+      field: 'product',
+      main: true,
+      to: (row) => linkTo(`/products/${row.productId}`),
+      cell: (row) => (
+        <>
+          <span className="sku">{row.sku}</span>{' '}
+          <span className="name">
+            {row.name}
+            {!row.isActive && ` (${texts.common.discontinued})`}
+          </span>
+        </>
+      ),
+    },
+    { head: texts.fields.line, field: 'lineName', leaves: 2, cell: (row) => row.lineName },
+    { head: t.lastChange, field: 'updatedAt', kind: 'time', leaves: 3, cell: (row) => dateTime(row.updatedAt) },
+    { head: texts.fields.unitCost, field: 'unitCost', kind: 'number', num: true, leaves: 1, cell: (row) => unitPrice(row.unitCost) },
+    { head: texts.fields.onHand, field: 'onHand', kind: 'number', num: true, cell: (row) => (row.onHand === 0 ? <span className="out">0</span> : int(row.onHand)) },
+    { head: texts.fields.value, field: 'stockValue', kind: 'number', num: true, cell: (row) => money(row.stockValue) },
+  ]
+  const view = useUrlView({ columns, older })
+  const filtered = view.count > 0
 
-  const stock = useBranchStock(branch?.id ?? null, { search, belowQty: out ? 1 : below, page, pageSize: PAGE_SIZE })
+  const stock = useBranchStock(branch?.id ?? null, { ...view.query, page, pageSize: PAGE_SIZE })
   const summary = useDashboard(branch?.id ?? null, branch !== null)
-  const clear = () => updateParams({ q: null, out: null, below: null, page: null })
 
   return (
     <div className="page">
@@ -43,78 +70,32 @@ export function StockPage() {
       ) : !branch ? (
         <BranchesByZone branches={branches} to={(b) => `/stock?branchId=${b.id}`} stockoutsTo={(b) => `/stock?branchId=${b.id}&out=1`} />
       ) : (
-        <>
-          <div className="toolbar">
-            <SearchField label={texts.fields.search} placeholder={texts.fields.skuOrName} value={search} onChange={(q) => updateParams({ q: q || null, page: null }, { replace: true })} />
-            <label className="check">
-              <input type="checkbox" checked={out} onChange={(event) => updateParams({ out: event.target.checked ? '1' : null, below: null, page: null })} />
-              {t.onlyOut}
-            </label>
-            <label>
-              {t.fewerThan}
-              <input
-                key={below}
-                type="number"
-                min={1}
-                className="short"
-                disabled={out}
-                defaultValue={below ?? ''}
-                onBlur={(event) => {
-                  const next = positive(event.target.value)
-                  if (next !== below) updateParams({ below: next === null ? null : String(next), page: null })
-                }}
-                onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-              />
-              {t.unitsSuffix}
-            </label>
-          </div>
-          <section className="list" aria-label={t.title}>
-            <p className="list-summary">
-              {summary.data && t.summary(moneyShort(summary.data.inventoryValue), summary.data.skusInStock, summary.data.openStockouts)}
-              {out && search === '' && summary.data && stock.data && !stock.isPlaceholderData && stock.data.totalCount > summary.data.openStockouts
-                ? ` ${t.atZero(stock.data.totalCount)}`
-                : filtered && stock.data && ` ${t.matching(stock.data.totalCount)}`}
-            </p>
-            <PagedTable
-              label={t.table(branch.name)}
-              query={stock}
-              page={page}
-              loading={t.loading}
-              empty={
-                <EmptyState title={filtered ? texts.common.noProductMatches : t.noneTitle}>
-                  <p>{filtered ? t.noneMatch : t.none}</p>
-                  {filtered && (
-                    <button type="button" onClick={clear}>
-                      {texts.common.clearFilters}
-                    </button>
-                  )}
-                </EmptyState>
-              }
-              rowKey={(row) => row.productId}
-              columns={[
-                {
-                  head: texts.fields.product,
-                  main: true,
-                  to: (row) => linkTo(`/products/${row.productId}`),
-                  cell: (row) => (
+        <section aria-label={t.title}>
+          <PagedTable
+            label={t.table(branch.name)}
+            query={stock}
+            page={page}
+            loading={t.loading}
+            view={view}
+            columns={columns}
+            rowKey={(row) => row.productId}
+            summary={
+              filtered
+                ? stock.data && (
                     <>
-                      <span className="sku">{row.sku}</span>{' '}
-                      <span className="name">
-                        {row.name}
-                        {!row.isActive && ` (${texts.common.discontinued})`}
-                      </span>
+                      {t.filtered(moneyShort(stock.data.stockValue), stock.data.skusInStock)}
+                      {view.filters.onHand === '=0' && ` ${t.atZero}`}
                     </>
-                  ),
-                },
-                { head: texts.fields.line, leaves: 2, cell: (row) => row.lineName },
-                { head: t.lastChange, leaves: 3, cell: (row) => dateTime(row.updatedAt) },
-                { head: texts.fields.unitCost, num: true, leaves: 1, cell: (row) => unitPrice(row.unitCost) },
-                { head: texts.fields.onHand, num: true, cell: (row) => (row.onHand === 0 ? <span className="out">0</span> : int(row.onHand)) },
-                { head: texts.fields.value, num: true, cell: (row) => money(row.stockValue) },
-              ]}
-            />
-          </section>
-        </>
+                  )
+                : summary.data && t.summary(moneyShort(summary.data.inventoryValue), summary.data.skusInStock, summary.data.openStockouts)
+            }
+            empty={
+              <EmptyState title={t.noneTitle}>
+                <p>{t.none}</p>
+              </EmptyState>
+            }
+          />
+        </section>
       )}
     </div>
   )

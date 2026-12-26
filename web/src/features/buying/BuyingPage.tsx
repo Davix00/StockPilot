@@ -4,17 +4,19 @@ import { useDashboard, useSuppliers, useTargets } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useScope, useUpdateParams } from '../../shell/scope.ts'
+import { chosenById } from '../../table/older.ts'
+import { useUrlView } from '../../table/view.ts'
+import { PagedTable } from '../../ui/DataTable.tsx'
 import { date, moneyShort } from '../../ui/format.ts'
 import { useMediaQuery } from '../../ui/hooks.ts'
 import { Modal } from '../../ui/Modal.tsx'
-import { Pager } from '../../ui/Pager.tsx'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
 import { OutdatedPlan } from '../plan/OutdatedPlan.tsx'
 import { NoPlan, PlanRunner } from '../plan/PlanRunner.tsx'
 import { Calculation } from './Calculation.tsx'
 import { DraftOrders } from './DraftOrders.tsx'
 import { calcParam, PAGE_SIZE, readFilters, type CalcRef } from './filters.ts'
-import { TargetTable } from './TargetTable.tsx'
+import { targetColumns } from './TargetTable.tsx'
 import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function BuyingPage() {
@@ -30,21 +32,28 @@ export function BuyingPage() {
 
   const suppliers = useSuppliers()
   const summary = useDashboard(branch?.id ?? null, ready)
-  const targets = useTargets({ branchId: branch?.id ?? null, supplierId, onlySuggested, page, pageSize: PAGE_SIZE }, ready)
+  const columns = targetColumns(texts, { ofDc: branch?.isDistributionCenter ?? false, showBranch: branch === null })
+  const view = useUrlView({
+    columns,
+    older: chosenById('supplierId', 'supplier', (id) => suppliers.data?.find((s) => String(s.id) === id)?.code),
+    resets: ['calc'],
+  })
+  const targets = useTargets({ ...view.query, branchId: branch?.id ?? null, supplierId, onlySuggested, page, pageSize: PAGE_SIZE }, ready)
 
   const isStore = branch !== null && !branch.isDistributionCenter
   const { asOf = null, planAsOf = null, changedTargets = 0 } = summary.data ?? {}
   const list = targets.data
 
-  const openCalc = (ref: CalcRef, options?: { replace?: boolean }) => updateParams({ calc: calcParam(ref) }, options)
+  const openCalc = (ref: CalcRef, options?: { replace: boolean }) => updateParams({ calc: calcParam(ref) }, options)
   const closeCalc = () => {
     updateParams({ calc: null })
     if (calc) document.getElementById(`target-${calcParam(calc)}`)?.focus()
   }
-  const clearFilters = () => updateParams({ supplierId: null, suggested: null, page: null })
-
-  const error = summary.error ?? targets.error
-  const retry = () => Promise.all([summary.refetch(), targets.refetch()])
+  const showAll = (
+    <button type="button" onClick={() => updateParams({ suggested: 'all', page: null })}>
+      {t.showAll}
+    </button>
+  )
 
   const calculation = calc && <Calculation {...calc} onOpenStore={(branchId) => openCalc({ ...calc, branchId })} />
   const calcTitle = calc?.branchId === dc?.id ? t.whyOrder : t.whyRequest
@@ -68,8 +77,8 @@ export function BuyingPage() {
         </p>
       </header>
 
-      {error ? (
-        <ProblemView error={error} onRetry={retry} />
+      {summary.error ? (
+        <ProblemView error={summary.error} onRetry={summary.refetch} />
       ) : !summary.data ? (
         <Loading label={t.loading} />
       ) : asOf === null ? (
@@ -81,20 +90,6 @@ export function BuyingPage() {
       ) : (
         <>
           <div className="toolbar">
-            <label>
-              {texts.fields.supplier}
-              <select
-                value={supplierId ?? ''}
-                onChange={(event) => updateParams({ supplierId: event.target.value || null, page: null, calc: null })}
-              >
-                <option value="">{texts.fields.allSuppliers}</option>
-                {suppliers.data?.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {texts.fields.supplierOption(s.name, s.origin, s.leadTimeDays)}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="check">
               <input
                 type="checkbox"
@@ -107,7 +102,7 @@ export function BuyingPage() {
               <PlanRunner asOf={asOf} label={texts.plan.recalculate} />
               {can(role, 'draftOrders') && !isStore && (
                 <button type="button" className="primary" onClick={() => setDrafting(true)}>
-                  {t.draftOrders}
+                  {view.count > 0 ? t.draftAllOrders : t.draftOrders}
                 </button>
               )}
             </div>
@@ -118,51 +113,42 @@ export function BuyingPage() {
           </OutdatedPlan>
 
           <div className={calc && !narrow ? 'work with-panel' : 'work'}>
-            <section className="list" aria-label={t.list}>
-              <p className="list-summary">
-                {!isStore && <>{t.toBuy(moneyShort(summary.data.purchaseValue), summary.data.purchaseLines)} </>}
-                {!branch?.isDistributionCenter && <>{t.toRequest(moneyShort(summary.data.transferValue), summary.data.transferLines)} </>}
-                {t.planOf(date(planAsOf), branch === null)}
-              </p>
-              {!list ? (
-                <Loading label={t.loadingTargets} />
-              ) : list.items.length === 0 ? (
-                <EmptyState title={list.totalCount > 0 ? texts.common.noPage(page) : t.noneTitle}>
-                  <p>
-                    {list.totalCount > 0
-                      ? texts.common.pageCount(list.totalPages)
-                      : onlySuggested && supplierId === null
-                        ? t.nothingToOrder
-                        : t.noneMatch}
-                  </p>
-                  {list.totalCount > 0 ? (
-                    <button type="button" onClick={() => updateParams({ page: null })}>
-                      {texts.common.firstPage}
-                    </button>
-                  ) : onlySuggested ? (
-                    <button type="button" onClick={() => updateParams({ supplierId: null, suggested: 'all', page: null })}>
-                      {t.showAll}
-                    </button>
-                  ) : (
-                    <button type="button" onClick={clearFilters}>
-                      {texts.common.clearFilters}
-                    </button>
-                  )}
-                </EmptyState>
-              ) : (
-                <>
-                  <TargetTable
-                    rows={list.items}
-                    ofDc={branch?.isDistributionCenter ?? false}
-                    showBranch={branch === null}
-                    selected={calc}
-                    followFocus={!narrow}
-                    stale={targets.isPlaceholderData}
-                    onOpen={openCalc}
-                  />
-                  <Pager list={list} onPage={(next) => updateParams({ page: next === 1 ? null : String(next), calc: null })} />
-                </>
-              )}
+            <section aria-label={t.list}>
+              <PagedTable
+                label={t.list}
+                query={targets}
+                page={page}
+                loading={t.loadingTargets}
+                view={view}
+                columns={columns}
+                rowKey={calcParam}
+                isSelected={(row) => calc !== null && calcParam(row) === calcParam(calc)}
+                action={{ id: 'target', open: openCalc, selected: calc && calcParam(calc), follow: !narrow }}
+                onPage={{ calc: null }}
+                summary={
+                  list && (
+                    <>
+                      {!isStore && <>{t.toBuy(moneyShort(list.purchaseValue), list.purchaseLines)} </>}
+                      {!branch?.isDistributionCenter && <>{t.toRequest(moneyShort(list.transferValue), list.transferLines)} </>}
+                      {t.planOf(date(planAsOf))}
+                      {view.count > 0 && ` ${t.filteredTotals}`}
+                    </>
+                  )
+                }
+                empty={
+                  <EmptyState title={t.noneTitle}>
+                    <p>{t.nothingToOrder}</p>
+                    {onlySuggested && showAll}
+                  </EmptyState>
+                }
+                noMatches={
+                  onlySuggested ? (
+                    <>
+                      {t.noneSuggested} {showAll}
+                    </>
+                  ) : undefined
+                }
+              />
             </section>
 
             {calculation && !narrow && (
@@ -185,7 +171,7 @@ export function BuyingPage() {
         </>
       )}
       {drafting && dc && asOf && (
-        <DraftOrders dc={dc} asOf={asOf} filtered={supplierId !== null} onClose={() => setDrafting(false)} />
+        <DraftOrders dc={dc} asOf={asOf} filtered={view.count > 0} onClose={() => setDrafting(false)} />
       )}
     </div>
   )

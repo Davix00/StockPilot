@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { useTransfers } from '../../api/inventory.ts'
+import { useTransfers, type TransferListItem } from '../../api/inventory.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
-import { useLinkTo, useScope, useUpdateParams } from '../../shell/scope.ts'
-import { PagedTable } from '../../ui/DataTable.tsx'
-import { date, int } from '../../ui/format.ts'
+import { useLinkTo, useScope } from '../../shell/scope.ts'
+import { renamed, useUrlView } from '../../table/view.ts'
+import { PagedTable, type Column } from '../../ui/DataTable.tsx'
+import { dayOf, int } from '../../ui/format.ts'
 import { transferCode, transferStatuses } from '../../ui/labels.ts'
-import { oneOf, readPage } from '../../ui/params.ts'
+import { readPage } from '../../ui/params.ts'
 import { EmptyState } from '../../ui/states.tsx'
 import { NewTransfer } from './NewTransfer.tsx'
 import { RequestStock } from './RequestStock.tsx'
@@ -22,14 +23,40 @@ export function TransfersPage() {
   const { role } = useSession()
   const { branch, dc, ready } = useScope()
   const [params] = useSearchParams()
-  const updateParams = useUpdateParams()
   const navigate = useNavigate()
   const linkTo = useLinkTo()
   const [dialog, setDialog] = useState<'new' | 'request' | null>(null)
 
-  const status = oneOf(params.get('status'), transferStatuses)
   const page = readPage(params)
-  const transfers = useTransfers({ branchId: branch?.id ?? null, status, page, pageSize: PAGE_SIZE }, ready)
+  const columns: Column<TransferListItem>[] = [
+    { head: t.transfer, field: 'id', kind: 'number', to: (row) => linkTo(`/transfers/${row.id}`), cell: (row) => <span className="sku">{transferCode(row.id)}</span> },
+    {
+      head: t.source,
+      field: 'source',
+      main: true,
+      cell: (row) => (
+        <span className="route">
+          <span>{row.fromBranchName}</span>
+          <span className="narrow-only">{t.toBranch(row.toBranchName)}</span>
+        </span>
+      ),
+    },
+    { head: t.destination, field: 'destination', leaves: 1, className: 'capped', cell: (row) => row.toBranchName },
+    {
+      head: texts.fields.status,
+      field: 'status',
+      kind: 'list',
+      options: transferStatuses.map((value) => ({ value, label: t.statuses[value] })),
+      cell: (row) => <TransferTag status={row.status} />,
+    },
+    { head: t.created, field: 'createdAt', kind: 'time', leaves: 1, cell: (row) => dayOf(row.createdAt) },
+    { head: t.shipped, field: 'shippedAt', kind: 'time', leaves: 2, cell: (row) => row.shippedAt && dayOf(row.shippedAt) },
+    { head: t.received, field: 'receivedAt', kind: 'time', leaves: 2, cell: (row) => row.receivedAt && dayOf(row.receivedAt) },
+    { head: texts.fields.lines, field: 'lineCount', kind: 'number', num: true, leaves: 1, cell: (row) => int(row.lineCount) },
+    { head: texts.fields.units, field: 'totalQty', kind: 'number', num: true, cell: (row) => int(row.totalQty) },
+  ]
+  const view = useUrlView({ columns, older: renamed({ status: 'status' }) })
+  const transfers = useTransfers({ ...view.query, branchId: branch?.id ?? null, page, pageSize: PAGE_SIZE }, ready)
   const open = (id: number) => void navigate(linkTo(`/transfers/${id}`))
 
   return (
@@ -38,17 +65,6 @@ export function TransfersPage() {
       <header className="page-head">
         <h1>{t.title}</h1>
         <p className="muted">{branch ? t.ofBranch(branch.name) : t.ofChain}</p>
-      </header>
-      <div className="toolbar">
-        <fieldset className="segmented">
-          <legend className="visually-hidden">{texts.fields.status}</legend>
-          {[null, ...transferStatuses].map((value) => (
-            <label key={value ?? 'all'}>
-              <input type="radio" name="transfer-status" checked={status === value} onChange={() => updateParams({ status: value, page: null })} />
-              <span>{value ? t.statuses[value] : texts.common.all}</span>
-            </label>
-          ))}
-        </fieldset>
         <div className="toolbar-actions">
           {can(role, 'moveStock') && (
             <button type="button" onClick={() => setDialog('new')}>
@@ -61,42 +77,21 @@ export function TransfersPage() {
             </button>
           )}
         </div>
-      </div>
-      <section className="list" aria-label={t.title}>
+      </header>
+      <section aria-label={t.title}>
         <PagedTable
           label={t.title}
           query={transfers}
           page={page}
           loading={t.loading}
+          view={view}
           empty={
-            <EmptyState title={status ? t.noneWith(t.statuses[status]) : t.noneTitle}>
-              <p>{status ? t.tryAnother : t.none(dc?.name ?? texts.common.distributionCenter)}</p>
-              {status && (
-                <button type="button" onClick={() => updateParams({ status: null, page: null })}>
-                  {t.showAll}
-                </button>
-              )}
+            <EmptyState title={t.noneTitle}>
+              <p>{t.none(dc?.name ?? texts.common.distributionCenter)}</p>
             </EmptyState>
           }
           rowKey={(row) => row.id}
-          columns={[
-            { head: t.transfer, to: (row) => linkTo(`/transfers/${row.id}`), cell: (row) => <span className="sku">{transferCode(row.id)}</span> },
-            {
-              head: t.route,
-              main: true,
-              cell: (row) => (
-                <span className="route">
-                  <span>{row.fromBranchName}</span> <span>{t.toBranch(row.toBranchName)}</span>
-                </span>
-              ),
-            },
-            { head: texts.fields.status, cell: (row) => <TransferTag status={row.status} /> },
-            { head: t.created, leaves: 1, cell: (row) => date(row.createdAt) },
-            { head: t.shipped, leaves: 2, cell: (row) => row.shippedAt && date(row.shippedAt) },
-            { head: t.received, leaves: 2, cell: (row) => row.receivedAt && date(row.receivedAt) },
-            { head: texts.fields.lines, num: true, leaves: 1, cell: (row) => int(row.lineCount) },
-            { head: texts.fields.units, num: true, cell: (row) => int(row.totalQty) },
-          ]}
+          columns={columns}
         />
       </section>
       {dialog === 'new' && <NewTransfer onClose={() => setDialog(null)} onCreated={open} />}

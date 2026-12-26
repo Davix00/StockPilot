@@ -7,7 +7,8 @@ import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
 import { useLinkTo, useScope } from '../../shell/scope.ts'
-import { DataTable } from '../../ui/DataTable.tsx'
+import { useUrlView } from '../../table/view.ts'
+import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { dateTime, int } from '../../ui/format.ts'
 import { transferCode } from '../../ui/labels.ts'
 import { Modal } from '../../ui/Modal.tsx'
@@ -55,6 +56,22 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
   if (transfer.status === 'Draft' && can(role, 'moveStock')) steps.push('ship')
   if (transfer.status === 'InTransit' && can(role, 'moveStock')) steps.push('receive')
 
+  const columns: Column<Transfer['lines'][number]>[] = [
+    {
+      head: texts.fields.product,
+      field: 'product',
+      value: (line) => `${line.sku} ${line.name}`,
+      main: true,
+      to: (line) => linkTo(`/products/${line.productId}`),
+      cell: (line) => (
+        <>
+          <span className="sku">{line.sku}</span> <span className="name">{line.name}</span>
+        </>
+      ),
+    },
+    { head: texts.fields.units, field: 'qty', kind: 'number', value: (line) => line.qty, num: true, cell: (line) => int(line.qty) },
+  ]
+  const view = useUrlView({ columns })
   const units = transfer.lines.reduce((sum, line) => sum + line.qty, 0)
   const size = t.size(units, transfer.lines.length)
   const changed = move.error instanceof ApiError && move.error.status === 412
@@ -109,25 +126,14 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
         move.error && <StockProblem error={move.error} branches={branches} title={t.nothingShipped} />
       )}
 
-      <section className="list" aria-label={texts.fields.lines}>
-        <p className="list-summary">{t.summary(size, transfer.status === 'InTransit' ? transfer.toBranchName : null)}</p>
+      <section aria-label={texts.fields.lines}>
         <DataTable
           label={texts.fields.lines}
+          summary={t.summary(size, transfer.status === 'InTransit' ? transfer.toBranchName : null)}
           rows={transfer.lines}
           rowKey={(line) => line.productId}
-          columns={[
-            {
-              head: texts.fields.product,
-              main: true,
-              to: (line) => linkTo(`/products/${line.productId}`),
-              cell: (line) => (
-                <>
-                  <span className="sku">{line.sku}</span> <span className="name">{line.name}</span>
-                </>
-              ),
-            },
-            { head: texts.fields.units, num: true, cell: (line) => int(line.qty) },
-          ]}
+          columns={columns}
+          view={view}
         />
       </section>
 

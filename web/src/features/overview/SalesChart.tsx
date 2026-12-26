@@ -1,6 +1,10 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import type { DailySales } from '../../api/types.ts'
 import { date, dayMonth, int, money, moneyTick, weekdayDate } from '../../ui/format.ts'
+import { useUpdateParams } from '../../shell/scope.ts'
+import { useUrlView } from '../../table/view.ts'
+import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { useWidth } from '../../ui/hooks.ts'
 import { ticksUpTo, weeklyAverage } from './chart.ts'
 import { useMessages } from '../../i18n/index.ts'
@@ -13,7 +17,9 @@ export function SalesChart({ days }: { days: DailySales[] }) {
   const texts = useMessages()
   const t = texts.overview
   const [measure, setMeasure] = useState<Measure>('value')
-  const [asTable, setAsTable] = useState(false)
+  const [params] = useSearchParams()
+  const updateParams = useUpdateParams()
+  const asTable = params.get('sales') === 'table'
   const average = weeklyAverage(days, measure)
   const format = measure === 'value' ? money : int
   const first = days[0]
@@ -43,31 +49,12 @@ export function SalesChart({ days }: { days: DailySales[] }) {
             <i className="key-line" /> {t.weekAverage}
           </li>
         </ul>
-        <button type="button" className="quiet" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
+        <button type="button" className="quiet" aria-pressed={asTable} onClick={() => updateParams({ sales: asTable ? null : 'table' }, { replace: true })}>
           {asTable ? t.showChart : t.showTable}
         </button>
       </div>
       {asTable ? (
-        <div className="chart-table" tabIndex={0} role="region" aria-label={t.salesTable}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t.day}</th>
-                <th scope="col" className="num">{texts.fields.units}</th>
-                <th scope="col" className="num">{t.valueAtCost}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days.toReversed().map((day) => (
-                <tr key={day.date}>
-                  <td>{weekdayDate(day.date)}</td>
-                  <td className="num">{int(day.units)}</td>
-                  <td className="num">{money(day.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SalesTable days={days} />
       ) : (
         <Plot
           key={measure}
@@ -80,6 +67,18 @@ export function SalesChart({ days }: { days: DailySales[] }) {
       )}
     </>
   )
+}
+
+function SalesTable({ days }: { days: DailySales[] }) {
+  const texts = useMessages()
+  const t = texts.overview
+  const columns: Column<DailySales>[] = [
+    { head: t.day, field: 'date', kind: 'date', value: (row) => row.date, rowHead: true, cell: (row) => weekdayDate(row.date) },
+    { head: texts.fields.units, field: 'units', kind: 'number', value: (row) => row.units, num: true, cell: (row) => int(row.units) },
+    { head: t.valueAtCost, field: 'value', kind: 'number', value: (row) => row.value, num: true, cell: (row) => money(row.value) },
+  ]
+  const view = useUrlView({ columns, prefix: 'sales' })
+  return <DataTable label={t.salesTable} rows={days.toReversed()} rowKey={(row) => row.date} columns={columns} view={view} scrolls />
 }
 
 interface PlotProps {

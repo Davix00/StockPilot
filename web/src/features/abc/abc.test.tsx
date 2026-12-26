@@ -35,14 +35,14 @@ describe('the ABC page', () => {
   it('filters the products by class and line, in the URL', async () => {
     const { api, location, screen, user } = await renderApp({ path: '/abc?branchId=9' })
     await user.click(await screen.findByRole('button', { name: 'AAA' }))
-    expect(location()).toBe('/abc?branchId=9&class=AAA')
+    expect(location()).toBe('/abc?branchId=9&f.abcClass=AAA')
     expect(screen.getByRole('button', { name: 'AAA' })).toHaveAttribute('aria-pressed', 'true')
-    await user.selectOptions(screen.getByLabelText('Line'), 'Air Springs')
-    expect(location()).toBe('/abc?branchId=9&class=AAA&lineId=31')
+    await user.type(screen.getByRole('searchbox', { name: 'Filter Line' }), 'air springs{Enter}')
+    expect(location()).toBe('/abc?branchId=9&f.abcClass=AAA&f.lineName=air+springs')
     expect(await screen.findByRole('link', { name: /^ASP-61606/ })).toHaveAttribute('href', '/what-to-buy?branchId=9&suggested=all&calc=9-1735')
-    expect(api.calls).toContain('GET /abc?level=branch&branchId=9&class=AAA&lineId=31&page=1&pageSize=50')
+    expect(api.calls).toContain('GET /abc?f.lineName=air+springs&f.abcClass=AAA&level=branch&branchId=9&page=1&pageSize=50')
     await user.click(screen.getByRole('button', { name: 'AAA' }))
-    expect(location()).toBe('/abc?branchId=9&lineId=31')
+    expect(location()).toBe('/abc?branchId=9&f.lineName=air+springs')
   })
 
   it('ranks by zone, starting with the first, and never sends the branch along', async () => {
@@ -56,6 +56,16 @@ describe('the ABC page', () => {
     expect(await screen.findByRole('heading', { name: 'Products by the sales of all of South Texas' })).toBeVisible()
     expect(api.calls).toContain('GET /abc/summary?zoneId=3')
     expect(api.calls).toContain('GET /abc?level=zone&zoneId=3&page=1&pageSize=50')
+  })
+
+  it('drops what a ranking by zone does not have when it changes to it', async () => {
+    const { api, location, screen, user } = await renderApp({ path: '/abc?f.branch=hou&f.zoneAbcClass=AAA&f.abcClass=A&sort=-branch' })
+    await user.click(await screen.findByRole('radio', { name: 'By zone' }))
+    expect(location()).toBe('/abc?f.abcClass=A&level=zone')
+    expect(screen.queryByRole('columnheader', { name: 'Branch' })).toBeNull()
+    await user.click(screen.getByRole('radio', { name: 'By branch' }))
+    expect(location()).toBe('/abc?f.abcClass=A')
+    expect(api.calls.some((call) => call.includes('level=zone') && call.includes('f.branch'))).toBe(false)
   })
 
   it('explains the distribution center instead of showing a ranking without sales', async () => {
@@ -91,7 +101,8 @@ describe('the ABC page', () => {
     await user.click(await screen.findByRole('button', { name: 'Clear the filters' }))
     expect(location()).toBe('/abc')
     api.failures.push({ path: /^\/abc/, status: 500, title: 'An error occurred while processing your request.' })
-    await user.selectOptions(screen.getByLabelText('Class'), 'C')
+    await user.click(screen.getByRole('button', { name: 'Filter Class: Any' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'C' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('An error occurred')
   })
 })

@@ -6,10 +6,11 @@ const rowButton = /^ASP-61606/
 
 it('starts at the distribution center with only what is suggested, largest value first', async () => {
   const { api, screen } = await renderApp({ path: '/what-to-buy' })
-  const rows = within(await screen.findByRole('table')).getAllByRole('row')
-  expect(rows).toHaveLength(51)
-  expect(rows[1]).toHaveTextContent('ASP-61606')
-  expect(rows[1]).toHaveTextContent('$107,700')
+  await screen.findByRole('button', { name: rowButton })
+  const rows = within(screen.getByRole('table')).getAllByRole('row')
+  expect(rows).toHaveLength(52)
+  expect(rows[2]).toHaveTextContent('ASP-61606')
+  expect(rows[2]).toHaveTextContent('$107,700')
   expect(api.calls).toContain('GET /purchase-targets?branchId=1&onlySuggested=true&page=1&pageSize=50')
 })
 
@@ -18,12 +19,12 @@ it('keeps the filters and the page in the URL', async () => {
   await user.click(await screen.findByRole('button', { name: 'Next' }))
   expect(await screen.findByText('51 to 60 of 60')).toBeVisible()
   expect(location()).toBe('/what-to-buy?page=2')
-  await user.selectOptions(screen.getByLabelText('Supplier'), '6')
+  await user.type(screen.getByRole('searchbox', { name: 'Filter Supplier' }), 'folded crane{Enter}')
   // A new filter goes back to the first page.
-  expect(location()).toBe('/what-to-buy?supplierId=6')
+  expect(location()).toBe('/what-to-buy?f.supplier=folded+crane')
   await waitFor(() => expect(screen.queryByText(/SUP-022/)).toBeNull())
   await user.click(screen.getByRole('checkbox', { name: 'Only suggested' }))
-  expect(location()).toBe('/what-to-buy?supplierId=6&suggested=all')
+  expect(location()).toBe('/what-to-buy?f.supplier=folded+crane&suggested=all')
 })
 
 it('moves through the rows with the keyboard and brings the panel along', async () => {
@@ -71,10 +72,12 @@ it('treats a store as asking the distribution center, not buying', async () => {
 
 it('drafts orders after a confirmation, and a new plan counts them', async () => {
   const { api, screen, user } = await renderApp({ path: '/what-to-buy?supplierId=6' })
-  await user.click(await screen.findByRole('button', { name: 'Draft purchase orders' }))
+  // The list is filtered and the action is not: its name says so.
+  expect(await screen.findByText(/Only the filtered rows are added up\./)).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: 'Draft the orders of the whole plan' }))
   const confirm = within(await screen.findByRole('dialog', { name: 'Draft purchase orders for Dallas Distribution Center' }))
   expect(await confirm.findByText('60 suggested lines')).toBeVisible()
-  expect(confirm.getByText(/The supplier filter does not apply/)).toBeVisible()
+  expect(confirm.getByText(/^It always takes every suggestion of the distribution center: 60 lines worth \$[\d,]+\. The filters of the list do not apply/)).toBeVisible()
   expect(api.calls.some((call) => call.startsWith('POST'))).toBe(false)
 
   await user.click(confirm.getByRole('button', { name: 'Draft the orders' }))
@@ -85,7 +88,7 @@ it('drafts orders after a confirmation, and a new plan counts them', async () =>
   await user.click(result.getByRole('button', { name: 'Recalculate the plan' }))
   expect(await result.findByText(/calculated as of Nov 30, 2026, 65 with a suggestion/)).toBeVisible()
   await user.click(result.getByRole('button', { name: 'Close' }))
-  expect(await screen.findByText('No targets match')).toBeVisible()
+  expect(await screen.findByText('No row passes the filters')).toBeVisible()
 })
 
 it('says which suggestions are old after a receipt, and why, until the plan is calculated again', async () => {

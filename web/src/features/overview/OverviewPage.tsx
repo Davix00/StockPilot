@@ -1,7 +1,9 @@
 import { Link } from 'react-router'
 import { useDashboard } from '../../api/queries.ts'
 import type { Dashboard, DashboardBranch } from '../../api/types.ts'
-import { useScope, useUpdateParams, type Scope } from '../../shell/scope.ts'
+import { useScope, type Scope } from '../../shell/scope.ts'
+import { useUrlView } from '../../table/view.ts'
+import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { date, int, money, moneyShort } from '../../ui/format.ts'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
 import { statuses } from '../orders/status.ts'
@@ -115,70 +117,56 @@ function PlanSummary({ data, asOf, planAsOf, scope }: { data: Dashboard; asOf: s
 
 function OrdersByStatus({ rows, branchId }: { rows: Dashboard['ordersByStatus']; branchId: number | null }) {
   const texts = useMessages()
-  if (rows.every((row) => row.count === 0)) return <p className="muted">{texts.overview.noOrders}</p>
   const max = Math.max(...rows.map((row) => row.value), 1)
-  return (
-    <table className="status-table">
-      <thead>
-        <tr>
-          <th scope="col">{texts.fields.status}</th>
-          <th scope="col" className="num">{texts.overview.orders}</th>
-          <th scope="col" className="num">{texts.fields.value}</th>
-          <td />
-        </tr>
-      </thead>
-      <tbody>
-        {statuses.map((status) => {
-          const row = rows.find((r) => r.status === status) ?? { count: 0, value: 0 }
-          return (
-            <tr key={status}>
-              <th scope="row">
-                <Link to={`/purchase-orders?status=${status}${branchId === null ? '' : `&branchId=${branchId}`}`}>{texts.orders.statuses[status]}</Link>
-              </th>
-              <td className="num">{int(row.count)}</td>
-              <td className="num">{money(row.value)}</td>
-              <td className="bar-cell">{row.value > 0 && <i style={{ width: `${(row.value / max) * 100}%` }} />}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
-  )
+  const columns: Column<Dashboard['ordersByStatus'][number]>[] = [
+    {
+      head: texts.fields.status,
+      field: 'status',
+      kind: 'list',
+      options: statuses.map((value) => ({ value, label: texts.orders.statuses[value] })),
+      value: (row) => row.status,
+      to: (row) => `/purchase-orders?status=${row.status}${branchId === null ? '' : `&branchId=${branchId}`}`,
+      cell: (row) => texts.orders.statuses[row.status],
+    },
+    { head: texts.overview.orders, field: 'count', kind: 'number', value: (row) => row.count, num: true, cell: (row) => int(row.count) },
+    { head: texts.fields.value, field: 'value', kind: 'number', value: (row) => row.value, num: true, cell: (row) => money(row.value) },
+    { head: '', className: 'bar-cell', cell: (row) => row.value > 0 && <i style={{ width: `${(row.value / max) * 100}%` }} /> },
+  ]
+  const view = useUrlView({ columns, prefix: 'orders' })
+  if (rows.every((row) => row.count === 0)) return <p className="muted">{texts.overview.noOrders}</p>
+  const all = statuses.map((status) => rows.find((row) => row.status === status) ?? { status, count: 0, value: 0 })
+  return <DataTable label={texts.overview.ordersByStatus} className="status-table" rows={all} rowKey={(row) => row.status} columns={columns} view={view} />
 }
 
 function BranchTable({ rows }: { rows: DashboardBranch[] }) {
-  const t = useMessages().fields
-  const updateParams = useUpdateParams()
+  const texts = useMessages()
+  const t = texts.fields
   const max = Math.max(...rows.map((row) => row.inventoryValue), 1)
-  const sorted = rows.toSorted((a, b) => b.inventoryValue - a.inventoryValue)
+  const columns: Column<DashboardBranch>[] = [
+    {
+      head: t.branch,
+      field: 'branch',
+      value: (row) => `${row.code} ${row.name}`,
+      to: (row) => `/?branchId=${row.branchId}`,
+      cell: (row) => (
+        <>
+          <span className="sku">{row.code}</span> <span className="name">{row.name}</span>
+        </>
+      ),
+    },
+    { head: t.inventoryValue, field: 'inventoryValue', kind: 'number', value: (row) => row.inventoryValue, num: true, cell: (row) => money(row.inventoryValue) },
+    { head: '', leaves: 1, className: 'bar-cell', cell: (row) => <i style={{ width: `${(row.inventoryValue / max) * 100}%` }} /> },
+    { head: t.stockouts, field: 'openStockouts', kind: 'number', value: (row) => row.openStockouts, num: true, cell: (row) => int(row.openStockouts) },
+  ]
+  const view = useUrlView({ columns, prefix: 'branches' })
   return (
-    <table className="branch-table">
-      <thead>
-        <tr>
-          <th scope="col">{t.branch}</th>
-          <th scope="col" className="num">{t.inventoryValue}</th>
-          <td className="wide-only" />
-          <th scope="col" className="num">
-            {t.stockouts}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map((row) => (
-          <tr key={row.branchId}>
-            <td>
-              <button type="button" className="row-link" onClick={() => updateParams({ branchId: String(row.branchId) })}>
-                <span className="sku">{row.code}</span> <span className="name">{row.name}</span>
-              </button>
-            </td>
-            <td className="num">{money(row.inventoryValue)}</td>
-            <td className="bar-cell wide-only">
-              <i style={{ width: `${(row.inventoryValue / max) * 100}%` }} />
-            </td>
-            <td className="num">{int(row.openStockouts)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataTable
+      label={texts.shell.pages.branches}
+      className="branch-table"
+      rows={rows.toSorted((a, b) => b.inventoryValue - a.inventoryValue)}
+      rowKey={(row) => row.branchId}
+      columns={columns}
+      view={view}
+    />
   )
 }
