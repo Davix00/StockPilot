@@ -6,7 +6,8 @@ using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Dashboard;
 
-/// <param name="AsOf">Date (UTC) of the last ledger movement in the whole chain; null when the ledger is empty.</param>
+/// <param name="AsOf">Date (UTC) of the last sale in the whole chain; null when nothing was ever sold. Other movements do
+/// not change it, so it is the date to pass to the ABC and target recalculations. The stock figures are always current.</param>
 /// <param name="BranchId">The branch every figure is limited to; null for the whole chain.</param>
 /// <param name="InventoryValue">On hand at current unit costs.</param>
 /// <param name="SkusInStock">Products with stock at one branch of the scope or more.</param>
@@ -49,7 +50,7 @@ public static class GetDashboard
     // OPTION (RECOMPILE) lets SQL Server drop the branch filter when it does not apply (see GetProducts).
     // MovementTypeId 2 is Sale; its quantities are negative in the ledger.
     private const string Sql = """
-        DECLARE @AsOf date = (SELECT MAX(OccurredAt) FROM dbo.InventoryMovement);
+        DECLARE @AsOf date = (SELECT TOP (1) OccurredAt FROM dbo.InventoryMovement WHERE MovementTypeId = 2 ORDER BY OccurredAt DESC);
         DECLARE @From datetime2(0) = DATEADD(day, 1 - @SalesDays, @AsOf);
 
         SELECT b.BranchId, b.Code, b.Name,
@@ -123,8 +124,8 @@ public static class GetDashboard
            .WithSummary("Get the dashboard")
            .WithDescription(
                "Stock value, open stockouts, suggested purchases and transfers, orders by status and daily sales, for one branch or, without " +
-               $"`branchId`, for the whole chain. `asOf` is the date of the last ledger movement and ends the {SalesDays} days of " +
-               "`dailySales`. Values are at unit cost.")
+               $"`branchId`, for the whole chain. `asOf` is the date of the last sale of the chain and ends the {SalesDays} days of " +
+               "`dailySales`; stock figures are current. Values are at unit cost.")
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound);
 
