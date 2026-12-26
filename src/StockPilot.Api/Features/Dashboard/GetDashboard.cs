@@ -12,9 +12,11 @@ namespace StockPilot.Api.Features.Dashboard;
 /// <param name="SkusInStock">Products with stock at one branch of the scope or more.</param>
 /// <param name="OpenStockouts">Active items (branch and product) at zero stock now, counted as POST /api/stock/stockout-days does.</param>
 /// <param name="PlanAsOf">As-of date of the latest purchase targets; null when they were never calculated.</param>
-/// <param name="SuggestedLines">Purchase targets with a suggested quantity. At a store that is a transfer from the
-/// distribution center, at the distribution center a purchase; the whole chain counts both.</param>
-/// <param name="SuggestedValue">Suggested quantities at current unit costs.</param>
+/// <param name="PurchaseLines">Suggestions of the distribution center, bought from suppliers; 0 for a store.</param>
+/// <param name="PurchaseValue">Their quantities at current unit costs.</param>
+/// <param name="TransferLines">Suggestions of the stores, requested from the distribution center; 0 for the distribution center.</param>
+/// <param name="TransferValue">Their quantities at current unit costs. Not money to spend: the chain already owns these goods
+/// or buys them through <paramref name="PurchaseValue"/>.</param>
 /// <param name="OrdersByStatus">Every purchase order status, zeros included; values are ordered quantities at the lines' costs.</param>
 /// <param name="DailySales">The 90 days ending on <paramref name="AsOf"/>, one row per day, zeros included.</param>
 /// <param name="Branches">The branches of the scope.</param>
@@ -25,8 +27,10 @@ public sealed record DashboardResponse(
     int SkusInStock,
     int OpenStockouts,
     DateOnly? PlanAsOf,
-    int SuggestedLines,
-    decimal SuggestedValue,
+    int PurchaseLines,
+    decimal PurchaseValue,
+    int TransferLines,
+    decimal TransferValue,
     IReadOnlyList<DashboardOrderStatus> OrdersByStatus,
     IReadOnlyList<DashboardDailySales> DailySales,
     IReadOnlyList<DashboardBranch> Branches);
@@ -76,12 +80,15 @@ public static class GetDashboard
                (SELECT COUNT(DISTINCT st.ProductId)
                 FROM dbo.Stock AS st
                 WHERE st.OnHand > 0 AND (@BranchId IS NULL OR st.BranchId = @BranchId)) AS SkusInStock,
-               pt.PlanAsOf, pt.SuggestedLines, pt.SuggestedValue
+               pt.PlanAsOf, pt.PurchaseLines, pt.PurchaseValue, pt.TransferLines, pt.TransferValue
         FROM (
             SELECT MAX(t.AsOfDate) AS PlanAsOf,
-                   COUNT(CASE WHEN t.SuggestedQty > 0 THEN 1 END) AS SuggestedLines,
-                   COALESCE(SUM(t.SuggestedQty * p.UnitCost), 0) AS SuggestedValue
+                   COUNT(CASE WHEN b.IsDistributionCenter = 1 AND t.SuggestedQty > 0 THEN 1 END) AS PurchaseLines,
+                   COALESCE(SUM(CASE WHEN b.IsDistributionCenter = 1 THEN t.SuggestedQty * p.UnitCost END), 0) AS PurchaseValue,
+                   COUNT(CASE WHEN b.IsDistributionCenter = 0 AND t.SuggestedQty > 0 THEN 1 END) AS TransferLines,
+                   COALESCE(SUM(CASE WHEN b.IsDistributionCenter = 0 THEN t.SuggestedQty * p.UnitCost END), 0) AS TransferValue
             FROM dbo.PurchaseTarget AS t
+            JOIN dbo.Branch AS b ON b.BranchId = t.BranchId
             JOIN dbo.Product AS p ON p.ProductId = t.ProductId
             WHERE @BranchId IS NULL OR t.BranchId = @BranchId
         ) AS pt
@@ -115,7 +122,7 @@ public static class GetDashboard
            .WithName("GetDashboard")
            .WithSummary("Get the dashboard")
            .WithDescription(
-               "Stock value, open stockouts, purchase suggestions, orders by status and daily sales, for one branch or, without " +
+               "Stock value, open stockouts, suggested purchases and transfers, orders by status and daily sales, for one branch or, without " +
                $"`branchId`, for the whole chain. `asOf` is the date of the last ledger movement and ends the {SalesDays} days of " +
                "`dailySales`. Values are at unit cost.")
            .ProducesValidationProblem()
@@ -152,8 +159,10 @@ public static class GetDashboard
             summary.SkusInStock,
             branches.Sum(branch => branch.OpenStockouts),
             summary.PlanAsOf is { } plan ? DateOnly.FromDateTime(plan) : null,
-            summary.SuggestedLines,
-            summary.SuggestedValue,
+            summary.PurchaseLines,
+            summary.PurchaseValue,
+            summary.TransferLines,
+            summary.TransferValue,
             Enum.GetValues<PurchaseOrderStatus>()
                 .Select(status => orders.GetValueOrDefault(status) ?? new DashboardOrderStatus(status, 0, 0m))
                 .ToList(),
@@ -170,7 +179,14 @@ public static class GetDashboard
             .ToList();
 
     // Dapper materializes date columns as DateTime; the response exposes DateOnly.
-    private sealed record SummaryRow(DateTime? AsOf, int SkusInStock, DateTime? PlanAsOf, int SuggestedLines, decimal SuggestedValue);
+    private sealed record SummaryRow(
+        DateTime? AsOf,
+        int SkusInStock,
+        DateTime? PlanAsOf,
+        int PurchaseLines,
+        decimal PurchaseValue,
+        int TransferLines,
+        decimal TransferValue);
 
     private sealed record SalesRow(DateTime Date, int Units, decimal Value);
 }

@@ -74,7 +74,11 @@ public sealed class DashboardTests(ApiFixture seeded, DashboardFixture fixture) 
 
         Assert.Equal(JsonValueKind.Null, json.GetProperty("planAsOf").ValueKind);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("branchId").ValueKind);
-        Assert.Equal((0, 0m), (json.GetProperty("suggestedLines").GetInt32(), json.GetProperty("suggestedValue").GetDecimal()));
+        foreach (var name in new[] { "purchaseLines", "purchaseValue", "transferLines", "transferValue" })
+        {
+            Assert.Equal(0m, json.GetProperty(name).GetDecimal());
+        }
+
         Assert.Equal(
             ["Draft", "Approved", "PartiallyReceived", "Received", "Cancelled"],
             json.GetProperty("ordersByStatus").EnumerateArray().Select(row => row.GetProperty("status").GetString()!));
@@ -112,11 +116,17 @@ public sealed class DashboardTests(ApiFixture seeded, DashboardFixture fixture) 
 
         var chain = await GetAsync(fixture, branchId: null);
         var store = await GetAsync(fixture, storeId);
+        var dc = await GetAsync(fixture, branchId: 1);
 
         Assert.Equal(new DateOnly(2026, 11, 15), chain.PlanAsOf);
-        Assert.Equal((suggested.Count, suggested.Sum(s => s.Value)), (chain.SuggestedLines, chain.SuggestedValue));
-        var atStore = suggested.Where(s => s.BranchId == storeId).ToList();
-        Assert.Equal((atStore.Count, atStore.Sum(s => s.Value)), (store.SuggestedLines, store.SuggestedValue));
+
+        // The distribution center (branch 1) buys, the stores request transfers from it.
+        var purchases = Total(suggested.Where(s => s.BranchId == 1));
+        var transfers = Total(suggested.Where(s => s.BranchId != 1));
+        Assert.True(purchases.Lines > 0 && transfers.Lines > 0, "The plan should suggest purchases and transfers.");
+        Assert.Equal((purchases, transfers), Suggestions(chain));
+        Assert.Equal((purchases, (0, 0m)), Suggestions(dc));
+        Assert.Equal(((0, 0m), Total(suggested.Where(s => s.BranchId == storeId))), Suggestions(store));
 
         Assert.Equal(new DashboardOrderStatus(PurchaseOrderStatus.Draft, 1, draft.Order.Totals.OrderedValue), store.OrdersByStatus[0]);
         Assert.Equal(new DashboardOrderStatus(PurchaseOrderStatus.Approved, 1, approved.Order.Totals.OrderedValue), store.OrdersByStatus[1]);
@@ -129,6 +139,12 @@ public sealed class DashboardTests(ApiFixture seeded, DashboardFixture fixture) 
         Assert.Equal((soldOn, 3), (chain.DailySales[^1].Date, chain.DailySales[^1].Units));
         Assert.Equal(90, chain.DailySales.Count);
     }
+
+    private static (int Lines, decimal Value) Total(IEnumerable<(int BranchId, decimal Value)> suggestions) =>
+        (suggestions.Count(), suggestions.Sum(s => s.Value));
+
+    private static ((int Lines, decimal Value) Purchases, (int Lines, decimal Value) Transfers) Suggestions(DashboardResponse dashboard) =>
+        ((dashboard.PurchaseLines, dashboard.PurchaseValue), (dashboard.TransferLines, dashboard.TransferValue));
 
     [Theory]
     [InlineData("branchId=999999", HttpStatusCode.NotFound)]

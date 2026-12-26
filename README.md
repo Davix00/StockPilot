@@ -79,7 +79,7 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | Health | `GET /health` | API and database health |
 | Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Open and close a session; who is signed in |
 | | `GET /api/auth/demo-accounts` | The demo users with their password when `Demo:Enabled` is true, otherwise an empty list |
-| Dashboard | `GET /api/dashboard?branchId=` | Stock value, open stockouts, suggestions, orders by status and 90 days of sales, for a branch or the whole chain |
+| Dashboard | `GET /api/dashboard?branchId=` | Stock value, open stockouts, suggested purchases (the DC's, from suppliers) and transfers (the stores', from the DC), orders by status and 90 days of sales, for a branch or the whole chain |
 | Catalog | `GET /api/zones`, `GET /api/branches?zoneId=`, `GET /api/suppliers`, `GET /api/product-lines` | The chain and its suppliers |
 | | `GET /api/products?search=&lineId=`, `GET /api/products/{id}` | Product search (SKU prefix or name) and details |
 | Inventory | `GET /api/branches/{id}/stock?search=&belowQty=` | On hand and stock value per product at a branch |
@@ -167,8 +167,8 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 | `POST /api/purchase-orders/{id}/receive`, partial | 23 orders, 37 lines each on average | 10 ms median, 21 ms average, 137 ms max |
 | Transfer create, ship and receive | 21 transfers, 387 lines each on average | 15, 26 and 31 ms average |
 | `GET /api/purchase-targets/{branchId}/{productId}` | One DC explanation, 11 stores | 2 ms; 66 ms on the first call |
-| `GET /api/dashboard`, whole chain | 24,000 stock rows, 23,436 targets, 90 days of sales | 83 ms median of 20 (133 ms without the index of script 1003) |
-| `GET /api/dashboard`, one branch | The DC; a store | 34 and 47 ms median of 20 |
+| `GET /api/dashboard`, whole chain | 24,000 stock rows, 23,436 targets, 90 days of sales | 102 ms median of 20 |
+| `GET /api/dashboard`, one branch | The DC; a store | 39 and 51 ms median of 20 |
 | `GET /api/transfers` | 20,000 generated transfers with 800,000 lines | 14 ms median of 20; 16 ms for 100 rows of one branch |
 
 The dashboard and the transfer list were measured separately, 20 requests each after a first one. The other rows, except the seeder, come from one end-to-end run on a fresh seed:
@@ -192,7 +192,6 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **The DC's target row holds totals.** Its day and unit counts are store-days and store units, and its trend factor is the forecast divided by the sum of the stores' averages. The per-store values are in `PurchaseTargetStoreDemand` and the explanation.
 - **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /api/abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
 - **Signing out only removes the browser's cookie.** Sessions are not stored on the server, so a copied cookie works until it expires or the user is deactivated.
-- **The dashboard's suggestions add up two kinds of line.** For the whole chain, `suggestedLines` and `suggestedValue` count the stores' transfers from the DC and the DC's purchases. `branchId=<DC>` gives the purchases alone.
 - **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.
 
 ## Design decisions
