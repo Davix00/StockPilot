@@ -17,7 +17,15 @@ public sealed class TestDatabase : IAsyncDisposable
 
     public string ConnectionString { get; }
 
-    public static async Task<TestDatabase> CreateSeededAsync(CancellationToken cancellationToken = default)
+    public static async Task<TestDatabase> CreateSeededAsync(CancellationToken cancellationToken = default, bool demo = false)
+    {
+        var database = New();
+        await DataSeeder.SeedAsync(database.ConnectionString, SeedProfile.Small, cancellationToken: cancellationToken, demo: demo);
+        return database;
+    }
+
+    /// <summary>A name that no database has yet.</summary>
+    public static TestDatabase New()
     {
         var server = Environment.GetEnvironmentVariable("STOCKPILOT_TEST_CONNECTION") ?? DefaultServer;
         var builder = new SqlConnectionStringBuilder(server)
@@ -25,9 +33,7 @@ public sealed class TestDatabase : IAsyncDisposable
             InitialCatalog = $"StockPilot_Test_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid():N}"[..40],
         };
 
-        var database = new TestDatabase(builder.ConnectionString);
-        await DataSeeder.SeedAsync(database.ConnectionString, SeedProfile.Small, cancellationToken: cancellationToken);
-        return database;
+        return new TestDatabase(builder.ConnectionString);
     }
 
     public async ValueTask DisposeAsync()

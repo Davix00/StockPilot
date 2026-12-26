@@ -1,4 +1,8 @@
+using System.Data;
 using DbUp;
+using DbUp.Engine.Transactions;
+using DbUp.SqlServer;
+using DbUp.Support;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,7 +25,7 @@ public static class DatabaseMigrator
         EnsureDatabaseExists(connectionString, logger);
 
         var upgrader = DeployChanges.To
-            .SqlDatabase(connectionString)
+            .SqlDatabase(new ConnectionManager(connectionString), schema: null)
             .WithScriptsEmbeddedInAssembly(typeof(DatabaseMigrator).Assembly, name => name.StartsWith(ScriptPrefix, StringComparison.Ordinal))
             .WithTransactionPerScript()
             .WithVariablesDisabled()
@@ -37,7 +41,10 @@ public static class DatabaseMigrator
         }
     }
 
-    /// <summary>Creates the database named in the connection string if it does not exist yet.</summary>
+    /// <summary>
+    /// Creates the database named in the connection string if it does not exist yet. Only then does it connect to
+    /// master, where the users of an Azure SQL database usually have no access.
+    /// </summary>
     public static void EnsureDatabaseExists(string connectionString, ILogger? logger = null)
     {
         var builder = new SqlConnectionStringBuilder(connectionString);
@@ -47,8 +54,13 @@ public static class DatabaseMigrator
             throw new ArgumentException("The connection string must name a database (Database=...).", nameof(connectionString));
         }
 
+        if (Exists(connectionString))
+        {
+            return;
+        }
+
         builder.InitialCatalog = "master";
-        using var connection = new SqlConnection(builder.ConnectionString);
+        using var connection = DatabaseConnections.Create(builder.ConnectionString);
         connection.Open();
 
         using var command = connection.CreateCommand();
@@ -68,5 +80,29 @@ public static class DatabaseMigrator
         {
             logger?.LogInformation("Created database {Database}", databaseName);
         }
+    }
+    private static bool Exists(string connectionString)
+    {
+        // Without a pool: a pool would repeat a failed attempt to the connections that come after the database is created.
+        // Without retries: SqlClient would wait 10 seconds for a database that does not exist.
+        var builder = new SqlConnectionStringBuilder(connectionString) { Pooling = false, ConnectRetryCount = 0 };
+        try
+        {
+            using var connection = DatabaseConnections.Create(builder.ConnectionString);
+            connection.Open();
+            return true;
+        }
+        catch (SqlException exception) when (exception.Number == TransientErrors.CannotOpenDatabase)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>DbUp's own connections, opened the same way as every other one.</summary>
+    private sealed class ConnectionManager(string connectionString)
+        : DatabaseConnectionManager(_ => DatabaseConnections.Create(connectionString))
+    {
+        public override IEnumerable<string> SplitScriptIntoCommands(string scriptContents) =>
+            new SqlCommandSplitter().SplitScriptIntoCommands(scriptContents);
     }
 }

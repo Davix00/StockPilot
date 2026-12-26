@@ -1,38 +1,108 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Data.SqlClient;
 using StockPilot.Database;
 
 namespace StockPilot.Seeder;
 
 public sealed record SeedReport(string Profile, IReadOnlyList<(string Table, long Rows)> RowCounts, TimeSpan Elapsed);
 
+/// <summary>What to do with an existing database that has data.</summary>
+public enum ExistingData
+{
+    /// <summary>Stop: <see cref="DatabaseHasDataException"/>. Nothing is changed.</summary>
+    Refuse,
+
+    /// <summary>Keep it and only apply the pending migrations.</summary>
+    Keep,
+
+    /// <summary>Remove everything in the database, tables and procedures included, and load it again.</summary>
+    Replace,
+}
+
+public sealed class DatabaseHasDataException(string database)
+    : Exception($"The database '{database}' has data. Nothing was changed. Use --keep-data to only apply migrations, or --replace-data to delete it and load it again.");
+
 /// <summary>
-/// Recreates a database, applies the migrations and loads a deterministic dataset.
+/// Applies the migrations and loads a deterministic dataset, either in a database that it recreates or in an existing one.
 /// Used by the command line tool and by the integration tests (with <see cref="SeedProfile.Small"/>).
 /// </summary>
 public static class DataSeeder
 {
     private const int MovementBatchSize = 250_000;
 
+    /// <summary>Drops the database if it exists, creates it again and loads it.</summary>
+    /// <param name="demo">Adds a calculated plan and documents in every status, and takes the baseline of the daily reset.</param>
     public static async Task<SeedReport> SeedAsync(
         string connectionString,
         SeedProfile profile,
+        Action<string>? log = null,
+        CancellationToken cancellationToken = default,
+        bool demo = false)
+    {
+        log ??= _ => { };
+        var total = Stopwatch.StartNew();
+
+        await SeedWriter.RecreateDatabaseAsync(connectionString, cancellationToken);
+        DatabaseMigrator.Migrate(connectionString);
+        log($"Database recreated and migrated in {total.Elapsed.TotalSeconds:N1}s");
+
+        return await LoadAsync(connectionString, profile, demo, total, log, cancellationToken);
+    }
+
+    /// <summary>
+    /// Loads a database that already exists, without connecting to master nor creating or dropping any database: what a
+    /// user of an Azure SQL database can do. Waits for the database when it is paused.
+    /// </summary>
+    /// <returns>The report, or null when the database had data and it was kept.</returns>
+    public static async Task<SeedReport?> SeedExistingAsync(
+        string connectionString,
+        SeedProfile profile,
+        bool demo,
+        ExistingData existingData,
         Action<string>? log = null,
         CancellationToken cancellationToken = default)
     {
         log ??= _ => { };
         var total = Stopwatch.StartNew();
-        var step = Stopwatch.StartNew();
 
-        await SeedWriter.RecreateDatabaseAsync(connectionString, cancellationToken);
+        await using (var connection = await ExistingDatabase.OpenWhenAwakeAsync(connectionString, log, cancellationToken))
+        {
+            if (await ExistingDatabase.HasDataAsync(connection, cancellationToken))
+            {
+                switch (existingData)
+                {
+                    case ExistingData.Refuse:
+                        throw new DatabaseHasDataException(connection.Database);
+                    case ExistingData.Keep:
+                        DatabaseMigrator.Migrate(connectionString);
+                        log("The database has data: it was kept, and the pending migrations were applied.");
+                        return null;
+                    case ExistingData.Replace:
+                        await ExistingDatabase.RemoveEverythingAsync(connection, cancellationToken);
+                        log("Everything in the database was removed.");
+                        break;
+                }
+            }
+        }
+
         DatabaseMigrator.Migrate(connectionString);
-        log($"Database recreated and migrated in {step.Elapsed.TotalSeconds:N1}s");
+        log($"Database migrated in {total.Elapsed.TotalSeconds:N1}s");
 
-        step.Restart();
+        return await LoadAsync(connectionString, profile, demo, total, log, cancellationToken);
+    }
+
+    private static async Task<SeedReport> LoadAsync(
+        string connectionString,
+        SeedProfile profile,
+        bool demo,
+        Stopwatch total,
+        Action<string> log,
+        CancellationToken cancellationToken)
+    {
+        var step = Stopwatch.StartNew();
         var catalog = CatalogGenerator.Generate(profile);
 
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = DatabaseConnections.Create(connectionString);
         await connection.OpenAsync(cancellationToken);
         var writer = new SeedWriter(connection);
 
@@ -63,6 +133,13 @@ public static class DataSeeder
         await writer.WriteUsersAsync(HashPasswords(DemoAccounts.All, profile), cancellationToken);
         await writer.ReseedIdentitiesAsync(cancellationToken);
         log($"{profile.Days} days of history ({profile.FirstDay:yyyy-MM-dd} to {profile.LastDay:yyyy-MM-dd}) loaded in {step.Elapsed.TotalSeconds:N1}s: {movementCount:N0} movements");
+
+        if (demo)
+        {
+            step.Restart();
+            await DemoData.AddAsync(connection, profile.LastDay, cancellationToken);
+            log($"Plan, documents and baseline of the demo in {step.Elapsed.TotalSeconds:N1}s");
+        }
 
         var counts = await writer.CountRowsAsync(cancellationToken);
         return new SeedReport(profile.Name, counts, total.Elapsed);

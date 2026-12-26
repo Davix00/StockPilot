@@ -22,6 +22,9 @@ public abstract class SeededApiFixture : IAsyncLifetime
     private WebApplicationFactory<Program>? _factory;
     private readonly Dictionary<UserRole, string> _sessionCookies = [];
 
+    /// <summary>Whether the database also gets the documents and the baseline of the public demo.</summary>
+    protected virtual bool IsDemo => false;
+
     public string ConnectionString => _database?.ConnectionString ?? throw new InvalidOperationException("Fixture not initialized.");
 
     public WebApplicationFactory<Program> Factory => _factory ?? throw new InvalidOperationException("Fixture not initialized.");
@@ -59,7 +62,7 @@ public abstract class SeededApiFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _database = await TestDatabase.CreateSeededAsync(TestContext.Current.CancellationToken);
+        _database = await TestDatabase.CreateSeededAsync(TestContext.Current.CancellationToken, IsDemo);
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
             .UseEnvironment("Development")
             // Without a web app, even when the project's own wwwroot holds a built one.

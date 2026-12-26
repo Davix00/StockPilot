@@ -105,7 +105,8 @@ internal sealed class SeedWriter(SqlConnection connection)
 
     /// <summary>
     /// Drops and recreates the database named in the connection string, in SIMPLE recovery so bulk loads are
-    /// minimally logged. Starting from an empty database is what makes two runs produce identical data.
+    /// minimally logged, and with READ_COMMITTED_SNAPSHOT, which Azure SQL has on by default: readers do not wait for
+    /// writers in any of the two. Starting from an empty database is what makes two runs produce identical data.
     /// </summary>
     public static async Task RecreateDatabaseAsync(string connectionString, CancellationToken cancellationToken)
     {
@@ -117,7 +118,7 @@ internal sealed class SeedWriter(SqlConnection connection)
         }
 
         builder.InitialCatalog = "master";
-        await using var connection = new SqlConnection(builder.ConnectionString);
+        await using var connection = DatabaseConnections.Create(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
 
         await using var command = connection.CreateCommand();
@@ -130,6 +131,7 @@ internal sealed class SeedWriter(SqlConnection connection)
             END
             EXEC (N'CREATE DATABASE ' + @db + N';');
             EXEC (N'ALTER DATABASE ' + @db + N' SET RECOVERY SIMPLE;');
+            EXEC (N'ALTER DATABASE ' + @db + N' SET READ_COMMITTED_SNAPSHOT ON;');
             """;
         command.Parameters.Add("@name", SqlDbType.NVarChar, 128).Value = databaseName;
         await command.ExecuteNonQueryAsync(cancellationToken);
