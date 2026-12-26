@@ -10,7 +10,8 @@ export default defineConfig(async ({ command, mode }) => ({
     command === 'serve' && mode === 'mock' ? (await import('./mocks/vite-plugin.ts')).mockApi() : null,
   ],
   server: {
-    port: 5183,
+    // Another port lets two checkouts run side by side.
+    port: Number(process.env.STOCKPILOT_WEB_PORT ?? 5183),
     strictPort: true,
     proxy: mode === 'mock' ? undefined : { '/api': { target: API_URL } },
   },

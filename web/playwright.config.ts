@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const url = `http://localhost:${process.env.STOCKPILOT_WEB_PORT ?? 5183}`
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -11,8 +13,8 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     // Uses the browser already on the machine, so nothing has to be downloaded.
     channel: process.env.PLAYWRIGHT_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : 'chrome'),
-    baseURL: 'http://localhost:5183',
+    baseURL: url,
     trace: 'retain-on-failure',
   },
-  webServer: { command: 'npm run dev:mock', url: 'http://localhost:5183', reuseExistingServer: !process.env.CI, timeout: 30_000 },
+  webServer: { command: 'npm run dev:mock', url, reuseExistingServer: !process.env.CI, timeout: 30_000 },
 })
