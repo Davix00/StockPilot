@@ -67,7 +67,10 @@ public static class SuggestPurchaseOrders
                 title: "Branch not found",
                 detail: branchId is null
                     ? "There is no distribution center to suggest purchase orders for."
-                    : $"There is no branch with id {branchId}.");
+                    : $"There is no branch with id {branchId}.",
+                extensions: branchId is null
+                    ? ProblemCodes.Extensions("noDistributionCenter")
+                    : ProblemCodes.Extensions("branchNotFound", new { Id = branchId }));
         }
 
         var orders = (await results.ReadAsync<SuggestedPurchaseOrder>()).AsList();

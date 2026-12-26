@@ -41,7 +41,8 @@ public static class Login
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Sign-in failed",
-                detail: "The user name or the password is not correct.");
+                detail: "The user name or the password is not correct.",
+                extensions: ProblemCodes.Extensions("signInFailed"));
         }
 
         await httpContext.SignInAsync(user!.ToPrincipal());

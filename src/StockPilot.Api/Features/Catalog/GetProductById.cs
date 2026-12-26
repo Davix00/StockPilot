@@ -55,7 +55,8 @@ public static class GetProductById
             ? TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Product not found",
-                detail: $"There is no product with id {id}.")
+                detail: $"There is no product with id {id}.",
+                extensions: ProblemCodes.Extensions("productNotFound", new { id }))
             : TypedResults.Ok(product);
     }
 }

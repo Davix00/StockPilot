@@ -78,10 +78,7 @@ public static class GetAbcSummary
     {
         if (branchId is not null && zoneId is not null)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["zoneId"] = ["Use branchId or zoneId, not both."],
-            });
+            return FieldErrors.Single("zoneId", "Use branchId or zoneId, not both.", "branchOrZone");
         }
 
         await using var connection = await db.OpenAsync(cancellationToken);
@@ -94,7 +91,8 @@ public static class GetAbcSummary
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Branch not found",
-                detail: $"There is no branch with id {branchId}.");
+                detail: $"There is no branch with id {branchId}.",
+                extensions: ProblemCodes.Extensions("branchNotFound", new { Id = branchId }));
         }
 
         var zoneCode = await results.ReadSingleOrDefaultAsync<string>();
@@ -103,7 +101,8 @@ public static class GetAbcSummary
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Zone not found",
-                detail: $"There is no zone with id {zoneId}.");
+                detail: $"There is no zone with id {zoneId}.",
+                extensions: ProblemCodes.Extensions("zoneNotFound", new { Id = zoneId }));
         }
 
         var period = await results.ReadSingleAsync<PeriodRow>();

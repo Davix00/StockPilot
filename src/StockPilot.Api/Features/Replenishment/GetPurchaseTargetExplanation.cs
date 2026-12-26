@@ -237,7 +237,8 @@ public static class GetPurchaseTargetExplanation
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Purchase target not found",
                 detail: $"There is no purchase target for product {productId} in branch {branchId}. " +
-                        "Run POST /api/purchase-targets/recalculate for the branch first.");
+                        "Run POST /api/purchase-targets/recalculate for the branch first.",
+                extensions: ProblemCodes.Extensions("purchaseTargetNotFound", new { branchId, productId }));
         }
 
         var stockoutDates = (await results.ReadAsync<DateTime>()).Select(DateOnly.FromDateTime).ToList();

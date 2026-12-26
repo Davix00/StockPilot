@@ -19,7 +19,8 @@ public static class CrossOriginGuard
         await TypedResults.Problem(
             statusCode: StatusCodes.Status403Forbidden,
             title: "Cross-origin request rejected",
-            detail: "Requests that change data must come from the application's own origin.").ExecuteAsync(context);
+            detail: "Requests that change data must come from the application's own origin.",
+            extensions: ProblemCodes.Extensions("crossOrigin")).ExecuteAsync(context);
     });
 
     private static bool IsAllowed(HttpRequest request)

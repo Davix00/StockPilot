@@ -89,10 +89,7 @@ public static class GetProductMovements
     {
         if (from > to)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["to"] = ["'to' must be on or after 'from'."],
-            });
+            return FieldErrors.Single("to", "'to' must be on or after 'from'.", "endBeforeStart");
         }
 
         var parameters = new DynamicParameters(new
@@ -115,7 +112,8 @@ public static class GetProductMovements
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Product not found",
-                detail: $"There is no product with id {id}.");
+                detail: $"There is no product with id {id}.",
+                extensions: ProblemCodes.Extensions("productNotFound", new { id }));
         }
 
         var totalCount = await results.ReadSingleAsync<int>();

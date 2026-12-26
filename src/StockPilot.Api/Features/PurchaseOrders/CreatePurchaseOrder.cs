@@ -45,7 +45,7 @@ public static class CreatePurchaseOrder
         var duplicates = PurchaseOrderCommands.FindDuplicateProducts(productIds);
         if (duplicates.Count > 0)
         {
-            return TypedResults.ValidationProblem(duplicates);
+            return duplicates.ToProblem();
         }
 
         var parameters = new

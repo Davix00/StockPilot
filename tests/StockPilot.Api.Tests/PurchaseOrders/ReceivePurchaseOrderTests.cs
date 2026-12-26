@@ -112,6 +112,8 @@ public sealed class ReceivePurchaseOrderTests(PurchaseOrderFixture fixture)
         Assert.Equal("Receipt exceeds the outstanding quantity", problem.Title);
         var errors = Assert.IsType<System.Text.Json.JsonElement>(problem.Extensions["errors"]);
         Assert.Contains("6 units", errors.GetProperty("Lines[1].Qty")[0].GetString());
+        problem.ShouldHaveCode("receiptExceedsPending", "id", order.Order.Id);
+        problem.ShouldHaveFieldCode("Lines[1].Qty", "exceedsPending");
 
         var after = await _api.GetAsync(order.Order.Id);
         Assert.Equal(order.ETag, after.ETag);

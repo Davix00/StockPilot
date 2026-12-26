@@ -122,10 +122,7 @@ public static class GetAbcClassifications
         var zoneLevel = string.Equals(level, "zone", StringComparison.OrdinalIgnoreCase);
         if (zoneLevel && branchId is not null)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["branchId"] = ["branchId does not apply to level=zone; filter zone rows with zoneId."],
-            });
+            return FieldErrors.Single("branchId", "branchId does not apply to level=zone; filter zone rows with zoneId.", "branchOrZone");
         }
 
         var parameters = new

@@ -72,7 +72,8 @@ public static class RecalculateAbc
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Zone not found",
-                detail: $"There is no zone with id {zoneId}.");
+                detail: $"There is no zone with id {zoneId}.",
+                extensions: ProblemCodes.Extensions("zoneNotFound", new { Id = zoneId }));
         }
 
         var parameters = new

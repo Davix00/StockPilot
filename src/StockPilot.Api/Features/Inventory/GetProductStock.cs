@@ -86,7 +86,8 @@ public static class GetProductStock
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Product not found",
-                detail: $"There is no product with id {id}.");
+                detail: $"There is no product with id {id}.",
+                extensions: ProblemCodes.Extensions("productNotFound", new { id }));
         }
 
         return TypedResults.Ok<IReadOnlyList<ProductStockItem>>((await results.ReadAsync<ProductStockItem>()).AsList());

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi;
+using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
 
@@ -41,7 +42,8 @@ public static class PurchaseOrderETag
                 title: "If-Match header required",
                 detail: "Changing a purchase order requires an If-Match header with its current ETag. " +
                         "Get the order first and send back its ETag.",
-                type: "https://www.rfc-editor.org/rfc/rfc6585#section-3");
+                type: "https://www.rfc-editor.org/rfc/rfc6585#section-3",
+                extensions: ProblemCodes.Extensions("versionRequired"));
             return false;
         }
 
@@ -50,7 +52,8 @@ public static class PurchaseOrderETag
             problem = TypedResults.Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Invalid If-Match header",
-                detail: "If-Match must hold a single entity tag, such as \"00000000000007D1\", or *.");
+                detail: "If-Match must hold a single entity tag, such as \"00000000000007D1\", or *.",
+                extensions: ProblemCodes.Extensions("invalidVersion"));
             return false;
         }
 

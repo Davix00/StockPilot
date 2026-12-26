@@ -50,6 +50,8 @@ public sealed class SessionTests(AuthFixture fixture)
         var unknown = await FailAsync("nobody", DemoAccounts.Password);
         var inactive = await FailAsync(disabled, DemoAccounts.Password);
 
+        wrong.ShouldHaveCode("signInFailed");
+        unknown.ShouldHaveCode("signInFailed");
         Assert.Equal((wrong.Title, wrong.Detail, wrong.Type), (unknown.Title, unknown.Detail, unknown.Type));
         Assert.Equal((wrong.Title, wrong.Detail, wrong.Type), (inactive.Title, inactive.Detail, inactive.Type));
 
@@ -86,8 +88,10 @@ public sealed class SessionTests(AuthFixture fixture)
         // Even the right password waits, and the rest of the API does not.
         var response = await LoginAsync(client, "viewer", DemoAccounts.Password);
 
-        await response.ShouldBeProblemAsync(HttpStatusCode.TooManyRequests);
-        Assert.InRange(response.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 60);
+        var problem = await response.ShouldBeProblemAsync(HttpStatusCode.TooManyRequests);
+        var wait = response.Headers.RetryAfter!.Delta!.Value.TotalSeconds;
+        Assert.InRange(wait, 1, 60);
+        problem.ShouldHaveCode("tooManySignIns", "seconds", wait);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/demo-accounts", Ct)).StatusCode);
     }
 

@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Data.SqlClient;
+using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
 
@@ -35,25 +36,27 @@ internal static class InventoryProblems
         problem = error?.Number switch
         {
             InsufficientStock => InsufficientStockProblem(error.Message),
-            MovementBeforeLatest => Problem(StatusCodes.Status409Conflict, "Movement out of order", error.Message),
-            MovementInFuture or MovementBeforeProductCreated =>
-                Problem(StatusCodes.Status422UnprocessableEntity, "Invalid movement date", error.Message),
-            InvalidArgument => Problem(StatusCodes.Status400BadRequest, "Invalid request", error.Message),
-            UnknownBranch => Problem(StatusCodes.Status422UnprocessableEntity, "Unknown branch", error.Message),
-            UnknownProduct => Problem(StatusCodes.Status422UnprocessableEntity, "Unknown product", error.Message),
-            BranchNotFound => Problem(StatusCodes.Status404NotFound, "Branch not found", error.Message),
-            TransferNotFound => Problem(StatusCodes.Status404NotFound, "Transfer not found", error.Message),
-            TransferVersionMismatch => Problem(StatusCodes.Status412PreconditionFailed, "Transfer was modified", error.Message),
-            InvalidTransferTransition => Problem(StatusCodes.Status409Conflict, "Invalid transfer status", error.Message),
-            TransferSuggestionUnavailable => Problem(StatusCodes.Status409Conflict, "Transfer not suggested", error.Message),
+            MovementBeforeLatest => Problem(StatusCodes.Status409Conflict, "Movement out of order", error.Message, "movementBeforeLatest"),
+            MovementInFuture =>
+                Problem(StatusCodes.Status422UnprocessableEntity, "Invalid movement date", error.Message, "movementInFuture"),
+            MovementBeforeProductCreated =>
+                Problem(StatusCodes.Status422UnprocessableEntity, "Invalid movement date", error.Message, "movementBeforeProduct"),
+            InvalidArgument => Problem(StatusCodes.Status400BadRequest, "Invalid request", error.Message, "invalidInventoryRequest"),
+            UnknownBranch => Problem(StatusCodes.Status422UnprocessableEntity, "Unknown branch", error.Message, "unknownBranch"),
+            UnknownProduct => Problem(StatusCodes.Status422UnprocessableEntity, "Unknown product", error.Message, "unknownProduct"),
+            BranchNotFound => Problem(StatusCodes.Status404NotFound, "Branch not found", error.Message, "branchNotFound"),
+            TransferNotFound => Problem(StatusCodes.Status404NotFound, "Transfer not found", error.Message, "transferNotFound"),
+            TransferVersionMismatch => Problem(StatusCodes.Status412PreconditionFailed, "Transfer was modified", error.Message, "transferChanged"),
+            InvalidTransferTransition => Problem(StatusCodes.Status409Conflict, "Invalid transfer status", error.Message, "transferStatus"),
+            TransferSuggestionUnavailable => Problem(StatusCodes.Status409Conflict, "Transfer not suggested", error.Message, "transferNotSuggested"),
             _ => null,
         };
 
         return problem is not null;
     }
 
-    private static ProblemHttpResult Problem(int status, string title, string detail) =>
-        TypedResults.Problem(statusCode: status, title: title, detail: detail);
+    private static ProblemHttpResult Problem(int status, string title, string detail, string code) =>
+        TypedResults.Problem(statusCode: status, title: title, detail: detail, extensions: ProblemCodes.Extensions(code));
 
     /// <summary>The procedure reports the short lines as JSON in the error message (at most 10, plus the total).</summary>
     private static ProblemHttpResult InsufficientStockProblem(string message)
@@ -70,7 +73,7 @@ internal static class InventoryProblems
 
         if (report?.Items is not { Count: > 0 })
         {
-            return Problem(StatusCodes.Status409Conflict, "Insufficient stock", message);
+            return Problem(StatusCodes.Status409Conflict, "Insufficient stock", message, "insufficientStock");
         }
 
         var examples = string.Join("; ", report.Items.Take(MaxShortagesInDetail).Select(s =>
@@ -81,7 +84,7 @@ internal static class InventoryProblems
             statusCode: StatusCodes.Status409Conflict,
             title: "Insufficient stock",
             detail: $"{report.TotalCount} line(s) would take stock below zero, so nothing was posted: {examples}{more}.",
-            extensions: new Dictionary<string, object?>
+            extensions: new Dictionary<string, object?>(ProblemCodes.Extensions("insufficientStock"))
             {
                 ["shortageCount"] = report.TotalCount,
                 ["shortages"] = report.Items,

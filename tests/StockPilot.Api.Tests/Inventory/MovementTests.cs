@@ -80,6 +80,7 @@ public sealed class MovementTests(InventoryFixture fixture)
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.Conflict);
         Assert.Equal("Insufficient stock", problem.Title);
+        problem.ShouldHaveCode("insufficientStock");
         Assert.Equal(1, ((JsonElement)problem.Extensions["shortageCount"]!).GetInt32());
         var shortage = Assert.Single(((JsonElement)problem.Extensions["shortages"]!).Deserialize<List<StockShortage>>(JsonSerializerOptions.Web)!);
         Assert.Equal(new StockShortage(fixture.StoreId, shortItem, shortage.Sku, shortBefore, shortBefore + 1), shortage);

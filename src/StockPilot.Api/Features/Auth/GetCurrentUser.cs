@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Auth;
 
@@ -18,5 +19,6 @@ public static class GetCurrentUser
             : TypedResults.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "Not signed in",
-                detail: "There is no session, or it has expired.");
+                detail: "There is no session, or it has expired.",
+                extensions: ProblemCodes.Extensions("notSignedIn"));
 }

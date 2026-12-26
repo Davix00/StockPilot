@@ -103,12 +103,12 @@ public static class GetMovements
         // Enum binding accepts any number ("type=9"); only the defined types are valid.
         if (type is { } value && !Enum.IsDefined(value))
         {
-            return Invalid("type", $"Unknown movement type. Use one of: {string.Join(", ", Enum.GetNames<MovementType>())}.");
+            return FieldErrors.Single("type", $"Unknown movement type. Use one of: {string.Join(", ", Enum.GetNames<MovementType>())}.", "unknownOption");
         }
 
         if (from > to)
         {
-            return Invalid("to", "'to' must be on or after 'from'.");
+            return FieldErrors.Single("to", "'to' must be on or after 'from'.", "endBeforeStart");
         }
 
         await using var connection = await db.OpenAsync(cancellationToken);
@@ -149,7 +149,4 @@ public static class GetMovements
 
         return TypedResults.Ok(new MovementsResponse(items, page, pageSize, totalCount, envelope.TotalPages, from, to));
     }
-
-    private static ValidationProblem Invalid(string field, string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 }

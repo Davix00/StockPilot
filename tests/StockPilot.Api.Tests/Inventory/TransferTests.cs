@@ -197,6 +197,7 @@ public sealed class TransferTests(InventoryFixture fixture)
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed);
         Assert.Equal("Transfer was modified", problem.Title);
+        problem.ShouldHaveCode("transferChanged");
         var current = await (await _client.GetAsync($"/api/transfers/{transfer.Id}", Ct)).ShouldBeOkAsync<TransferDetails>();
         Assert.Equal(TransferStatus.InTransit, current.Status);
     }

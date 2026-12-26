@@ -51,7 +51,7 @@ public static class ReceivePurchaseOrder
         var duplicates = PurchaseOrderCommands.FindDuplicateProducts(productIds);
         if (duplicates.Count > 0)
         {
-            return TypedResults.ValidationProblem(duplicates);
+            return duplicates.ToProblem();
         }
 
         var change = new PurchaseOrderChange(

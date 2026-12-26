@@ -129,6 +129,7 @@ public static class SignInSetup
             statusCode: StatusCodes.Status429TooManyRequests,
             title: "Too many sign-in attempts",
             detail: $"Try again in {seconds} seconds.",
-            type: "https://www.rfc-editor.org/rfc/rfc6585#section-4").ExecuteAsync(context.HttpContext);
+            type: "https://www.rfc-editor.org/rfc/rfc6585#section-4",
+            extensions: ProblemCodes.Extensions("tooManySignIns", new { seconds })).ExecuteAsync(context.HttpContext);
     }
 }

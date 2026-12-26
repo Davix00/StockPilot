@@ -96,7 +96,8 @@ public static class GetBranchStock
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Branch not found",
-                detail: $"There is no branch with id {id}.");
+                detail: $"There is no branch with id {id}.",
+                extensions: ProblemCodes.Extensions("branchNotFound", new { id }));
         }
 
         var totalCount = await results.ReadSingleAsync<int>();

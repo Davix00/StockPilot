@@ -94,10 +94,8 @@ public static class GetPurchaseOrders
         // Enum binding accepts any number ("status=9"); only the defined statuses are valid.
         if (status is { } value && !Enum.IsDefined(value))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["status"] = [$"Unknown status. Use one of: {string.Join(", ", Enum.GetNames<PurchaseOrderStatus>())}."],
-            });
+            return FieldErrors.Single(
+                "status", $"Unknown status. Use one of: {string.Join(", ", Enum.GetNames<PurchaseOrderStatus>())}.", "unknownOption");
         }
 
         var parameters = new

@@ -232,6 +232,7 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.Conflict);
         Assert.Equal("Invalid status transition", problem.Title);
         Assert.Equal(status.ToString(), problem.Extensions["currentStatus"]?.ToString());
+        problem.ShouldHaveCode("purchaseOrderStatus", "status", status);
 
         var after = await _api.GetAsync(order.Order.Id);
         Assert.Equal(order.ETag, after.ETag);
@@ -254,7 +255,7 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         var staleApprove = await _api.PostAsync(draft.Order.Id, "approve", draft.ETag);
         var staleCancel = await _api.PostAsync(draft.Order.Id, "cancel", draft.ETag);
 
-        await staleEdit.ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed);
+        (await staleEdit.ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed)).ShouldHaveCode("purchaseOrderChanged", "id", draft.Order.Id);
         await staleApprove.ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed);
         await staleCancel.ShouldBeProblemAsync(HttpStatusCode.PreconditionFailed);
 

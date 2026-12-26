@@ -153,7 +153,8 @@ public static class GetDashboard
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Branch not found",
-                detail: $"There is no branch with id {branchId}.");
+                detail: $"There is no branch with id {branchId}.",
+                extensions: ProblemCodes.Extensions("branchNotFound", new { Id = branchId }));
         }
 
         var summary = await results.ReadSingleAsync<SummaryRow>();

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -33,6 +34,24 @@ internal static class HttpAssertions
 
     public static Task<ProblemDetails> ShouldBeProblemAsync(this HttpResponseMessage response, HttpStatusCode status) =>
         response.ShouldBeProblemAsync<ProblemDetails>(status);
+
+    /// <summary>Asserts the stable code that names the problem and, when it is given, one of its figures.</summary>
+    public static void ShouldHaveCode(this ProblemDetails problem, string code, string? parameter = null, object? value = null)
+    {
+        Assert.Equal(code, problem.Extensions["code"]?.ToString());
+        if (parameter is not null)
+        {
+            var parameters = Assert.IsType<JsonElement>(problem.Extensions["params"]);
+            Assert.Equal(value?.ToString(), parameters.GetProperty(parameter).ToString());
+        }
+    }
+
+    /// <summary>Asserts the code of what is wrong with one field; it travels next to the message, under the same key.</summary>
+    public static void ShouldHaveFieldCode(this ProblemDetails problem, string field, string code)
+    {
+        var codes = Assert.IsType<JsonElement>(problem.Extensions["errorCodes"]);
+        Assert.Equal(code, codes.GetProperty(field)[0].GetProperty("code").GetString());
+    }
 
     public static async Task<HttpValidationProblemDetails> ShouldBeValidationProblemAsync(this HttpResponseMessage response, string field)
     {

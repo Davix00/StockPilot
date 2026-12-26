@@ -30,7 +30,8 @@ public static class GetTransferById
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Transfer not found",
-                detail: $"There is no transfer with id {id}.");
+                detail: $"There is no transfer with id {id}.",
+                extensions: ProblemCodes.Extensions("transferNotFound", new { id }));
         }
 
         httpContext.Response.Headers.ETag = transfer.ETag;

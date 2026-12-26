@@ -80,10 +80,8 @@ public static class GetTransfers
         // Enum binding accepts any number ("status=9"); only the defined statuses are valid.
         if (status is { } value && !Enum.IsDefined(value))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["status"] = [$"Unknown status. Use one of: {string.Join(", ", Enum.GetNames<TransferStatus>())}."],
-            });
+            return FieldErrors.Single(
+                "status", $"Unknown status. Use one of: {string.Join(", ", Enum.GetNames<TransferStatus>())}.", "unknownOption");
         }
 
         var parameters = new

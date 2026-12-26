@@ -131,15 +131,15 @@ public static class PurchaseOrderCommands
     /// Validation errors for products listed more than once, keyed like the built-in validation
     /// (<c>Lines[2].ProductId</c>). Empty when every product appears once.
     /// </summary>
-    public static Dictionary<string, string[]> FindDuplicateProducts(IReadOnlyList<int> productIds)
+    public static FieldErrors FindDuplicateProducts(IReadOnlyList<int> productIds)
     {
-        var errors = new Dictionary<string, string[]>();
+        var errors = new FieldErrors();
         var seen = new HashSet<int>();
         for (var i = 0; i < productIds.Count; i++)
         {
             if (!seen.Add(productIds[i]))
             {
-                errors[$"Lines[{i}].ProductId"] = [$"Product {productIds[i]} is listed more than once."];
+                errors.Add($"Lines[{i}].ProductId", $"Product {productIds[i]} is listed more than once.", "repeatedProduct", new { ProductId = productIds[i] });
             }
         }
 
@@ -150,7 +150,8 @@ public static class PurchaseOrderCommands
         TypedResults.Problem(
             statusCode: StatusCodes.Status404NotFound,
             title: "Purchase order not found",
-            detail: $"There is no purchase order with id {id}.");
+            detail: $"There is no purchase order with id {id}.",
+            extensions: ProblemCodes.Extensions("purchaseOrderNotFound", new { id }));
 
     /// <summary>
     /// Maps a failed outcome to its problem response. <paramref name="statusRule"/> explains which statuses the
@@ -172,64 +173,68 @@ public static class PurchaseOrderCommands
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status412PreconditionFailed,
                     title: "Purchase order changed",
-                    detail: $"Purchase order {id} was changed after you read it. Get it again and retry with its current ETag.");
+                    detail: $"Purchase order {id} was changed after you read it. Get it again and retry with its current ETag.",
+                    extensions: ProblemCodes.Extensions("purchaseOrderChanged", new { id }));
 
             case PurchaseOrderOutcome.InvalidStatus:
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status409Conflict,
                     title: "Invalid status transition",
                     detail: $"Purchase order {id} is {result.Status}. {statusRule}",
-                    extensions: new Dictionary<string, object?> { ["currentStatus"] = result.Status?.ToString() });
+                    extensions: new Dictionary<string, object?>(ProblemCodes.Extensions("purchaseOrderStatus", new { id, Status = result.Status?.ToString() }))
+                    {
+                        ["currentStatus"] = result.Status?.ToString(),
+                    });
 
             case PurchaseOrderOutcome.NoLines:
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status409Conflict,
                     title: "Purchase order has no lines",
-                    detail: $"Purchase order {id} has no lines. Add lines before approving it.");
+                    detail: $"Purchase order {id} has no lines. Add lines before approving it.",
+                    extensions: ProblemCodes.Extensions("purchaseOrderWithoutLines", new { id }));
 
             case PurchaseOrderOutcome.OverReceive:
+                var exceeded = LineErrors(result, id, productIds);
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status409Conflict,
                     title: "Receipt exceeds the outstanding quantity",
                     detail: $"Some lines receive more than is outstanding on purchase order {id}. Nothing was received.",
-                    extensions: new Dictionary<string, object?> { ["errors"] = LineErrors(result, id, productIds) });
+                    extensions: new Dictionary<string, object?>(ProblemCodes.Extensions("receiptExceedsPending", new { id }))
+                    {
+                        ["errors"] = exceeded.Messages,
+                        ["errorCodes"] = exceeded.Codes,
+                    });
 
             case PurchaseOrderOutcome.InvalidLines or PurchaseOrderOutcome.NotOnOrder:
-                return TypedResults.ValidationProblem(LineErrors(result, id, productIds));
+                return LineErrors(result, id, productIds).ToProblem();
 
             case PurchaseOrderOutcome.SupplierNotFound:
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["SupplierId"] = ["The supplier does not exist."],
-                });
+                return FieldErrors.Single("SupplierId", "The supplier does not exist.", "unknownSupplier");
 
             case PurchaseOrderOutcome.BranchNotFound:
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["BranchId"] = ["The branch does not exist."],
-                });
+                return FieldErrors.Single("BranchId", "The branch does not exist.", "unknownBranch");
 
             default:
                 throw new InvalidOperationException($"Outcome {result.Outcome} is not a failure.");
         }
     }
 
-    private static Dictionary<string, string[]> LineErrors(PurchaseOrderCommandResult result, int id, IReadOnlyList<int> productIds)
+    private static FieldErrors LineErrors(PurchaseOrderCommandResult result, int id, IReadOnlyList<int> productIds)
     {
-        var errors = new Dictionary<string, string[]>();
+        var errors = new FieldErrors();
         foreach (var issue in result.LineIssues)
         {
             var index = IndexOf(productIds, issue.ProductId);
-            var (field, message) = issue.Issue switch
+            var (field, message, code) = issue.Issue switch
             {
-                "UnknownProduct" => ("ProductId", $"Product {issue.ProductId} does not exist."),
-                "WrongSupplier" => ("ProductId", $"Product {issue.ProductId} is not sold by the order's supplier."),
-                "Discontinued" => ("ProductId", $"Product {issue.ProductId} is discontinued."),
-                "NotOnOrder" => ("ProductId", $"Product {issue.ProductId} is not on purchase order {id}."),
-                "ExceedsOutstanding" => ("Qty", $"Only {issue.AvailableQty} units of product {issue.ProductId} are outstanding."),
-                _ => ("ProductId", $"Product {issue.ProductId}: {issue.Issue}."),
+                "UnknownProduct" => ("ProductId", $"Product {issue.ProductId} does not exist.", "unknownProduct"),
+                "WrongSupplier" => ("ProductId", $"Product {issue.ProductId} is not sold by the order's supplier.", "wrongSupplier"),
+                "Discontinued" => ("ProductId", $"Product {issue.ProductId} is discontinued.", "discontinued"),
+                "NotOnOrder" => ("ProductId", $"Product {issue.ProductId} is not on purchase order {id}.", "notOnOrder"),
+                "ExceedsOutstanding" => ("Qty", $"Only {issue.AvailableQty} units of product {issue.ProductId} are outstanding.", "exceedsPending"),
+                _ => ("ProductId", $"Product {issue.ProductId}: {issue.Issue}.", "invalidLine"),
             };
-            errors[$"Lines[{index}].{field}"] = [message];
+            errors.Add($"Lines[{index}].{field}", message, code, new { issue.ProductId, Qty = issue.AvailableQty });
         }
 
         return errors;
