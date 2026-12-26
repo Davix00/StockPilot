@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 import { LoginPage } from './auth/LoginPage.tsx'
 import { RequireSession } from './auth/RequireSession.tsx'
+import { AbcPage } from './features/abc/AbcPage.tsx'
 import { BuyingPage } from './features/buying/BuyingPage.tsx'
 import { NewOrderPage } from './features/orders/NewOrderPage.tsx'
 import { OrderPage } from './features/orders/OrderPage.tsx'
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <OverviewPage /> },
           { path: 'what-to-buy', element: <BuyingPage /> },
+          { path: 'abc', element: <AbcPage /> },
           { path: 'purchase-orders', element: <OrdersPage /> },
           { path: 'purchase-orders/new', element: <NewOrderPage /> },
           { path: 'purchase-orders/:orderId', element: <OrderPage /> },

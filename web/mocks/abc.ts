@@ -3,9 +3,10 @@ import rowData from './data/abc-rows.json' with { type: 'json' }
 import summaryData from './data/abc-summaries.json' with { type: 'json' }
 import { json, matching, paged } from './respond.ts'
 
-// Rows: the air springs of three zones and of the Fort Worth and Houston stores. Summaries: every branch, and the chain.
+// Rows: the air springs of three zones and of the Fort Worth and Houston stores. Summaries: every
+// branch, every zone and the chain; those of a zone and the chain add up the classes of their branches.
 const rows: AbcRow[] = rowData
-const summaries: (AbcSummary & { branchId: number | null })[] = summaryData
+const summaries: (AbcSummary & { branchId: number | null; zoneId: number | null })[] = summaryData
 
 /** Answers the ABC reads; `calculated` is false until the first run. */
 export function abc(path: string, query: URLSearchParams, calculated: boolean): Response | null {
@@ -16,9 +17,9 @@ export function abc(path: string, query: URLSearchParams, calculated: boolean): 
   }
   if (path !== '/abc/summary') return null
 
-  const zoneId = query.get('zoneId')
-  if (calculated && zoneId) return json(summarize(rows.filter((row) => row.branchId === null && String(row.zoneId) === zoneId)))
-  const summary = summaries.find((s) => String(s.branchId) === (query.get('branchId') ?? 'null'))
+  const summary = summaries.find(
+    (s) => String(s.branchId) === (query.get('branchId') ?? 'null') && String(s.zoneId) === (query.get('zoneId') ?? 'null'),
+  )
   if (!summary) return null
   if (calculated) return json(summary)
   return json({
@@ -31,28 +32,4 @@ export function abc(path: string, query: URLSearchParams, calculated: boolean): 
     salesValue: 0,
     classes: summary.classes.map(({ abcClass }) => ({ abcClass, products: 0, productShare: 0, salesQty: 0, salesValue: 0, salesShare: 0 })),
   })
-}
-
-function summarize(scope: AbcRow[]): AbcSummary {
-  const total = scope.reduce((sum, row) => sum + row.salesValue, 0)
-  return {
-    periodStart: scope[0]?.periodStart ?? null,
-    periodEnd: scope[0]?.periodEnd ?? null,
-    calculatedAt: '2026-12-01T15:00:00+00:00',
-    products: scope.length,
-    salesQty: scope.reduce((sum, row) => sum + row.salesQty, 0),
-    salesValue: total,
-    classes: ['AAA', 'AA', 'A', 'B', 'C', 'NEW'].map((abcClass) => {
-      const inClass = scope.filter((row) => row.abcClass === abcClass)
-      const value = inClass.reduce((sum, row) => sum + row.salesValue, 0)
-      return {
-        abcClass,
-        products: inClass.length,
-        productShare: scope.length ? inClass.length / scope.length : 0,
-        salesQty: inClass.reduce((sum, row) => sum + row.salesQty, 0),
-        salesValue: value,
-        salesShare: total ? value / total : 0,
-      }
-    }),
-  }
 }

@@ -22,6 +22,13 @@
   --beam-soft: #fdebdd;
   --alert-ink: #9f1c17;
   --alert-soft: #fbe6e4;
+  /* ABC classes, from the few products that sell most to the many that sell least. */
+  --abc-aaa: #0a3f70;
+  --abc-aa: #2c6093;
+  --abc-a: #527fab;
+  --abc-b: #7a9ebf;
+  --abc-c: #a3bacf;
+  --abc-new: #75818b;
   --label: #ffffff;
   --label-ink: #16212b;
   --label-ink-2: #4a5762;
@@ -65,6 +72,12 @@
   --beam-soft: #43291a;
   --alert-ink: #ffa39c;
   --alert-soft: #452221;
+  --abc-aaa: #b9d8f4;
+  --abc-aa: #93b9dc;
+  --abc-a: #7098bd;
+  --abc-b: #54799c;
+  --abc-c: #42617d;
+  --abc-new: #74838f;
   /* A label stays paper in the dark, only dimmer. */
   --label: #dfe3e2;
   --label-ink: #16212b;

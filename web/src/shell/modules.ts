@@ -24,7 +24,7 @@ export const navigation: { group: string | null; modules: Module[] }[] = [
   },
   {
     group: 'Analysis',
-    modules: [{ path: '/abc', label: 'ABC', planned: 'It will show how products rank within their line, per branch and per zone.' }],
+    modules: [{ path: '/abc', label: 'ABC' }],
   },
   {
     group: 'Catalog',
