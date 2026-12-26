@@ -50,6 +50,7 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 | `AbcClassification`, `AbcZoneClassification`, `AbcChainClassification`, `AbcRun` | The latest class per branch, per zone and for the whole chain, and a log of runs |
 | `PurchaseTarget`, `PurchaseTargetStoreDemand`, `ReplenishmentServiceLevel`, `ReplenishmentRun` | The latest target per branch and product, with every input of its calculation; for the DC, each store's share of its demand |
 | `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled`; who created and approved them |
+| `PurchaseOrderEvent`, `PurchaseOrderEventLine` | The history of each order: created, edited, approved, received (with the quantities of each receipt) and cancelled, by whom and when |
 | `AppUser`, `UserRole` | Who can sign in, with a password hash and one role |
 
 ## How it decides what to buy
@@ -93,12 +94,12 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | | `POST /api/transfers`, `GET /api/transfers/{id}`, `POST /api/transfers/{id}/ship`, `POST /api/transfers/{id}/receive` | Move stock between branches: Draft, InTransit, Received |
 | | `POST /api/transfers/{id}/cancel` | Cancel a draft: its units stop counting as in transit and are available to suggestions again (409 once shipped) |
 | ABC | `POST /api/abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch, per zone and (without `zoneId`) for the whole chain |
-| | `GET /api/abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /api/abc/summary?branchId=&zoneId=` | Classes ranked within each line; value and units per class |
+| | `GET /api/abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /api/abc/summary?branchId=&zoneId=` | Classes ranked within each line; products, units and value per class over the stores (the DC is left out of the chain and of its zone; its own `branchId` answers with what it shipped to the stores) |
 | Replenishment | `POST /api/purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch (stores, then the DC), or of one |
 | | `GET /api/purchase-targets?branchId=&onlySuggested=&supplierId=` | Targets, largest suggested value first, across every branch |
 | | `GET /api/purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step**; for the DC, each store's demand, the pooled deviation and the safety stock. `trendReason` says why a trend was not applied |
 | Purchase orders | `POST /api/purchase-orders/suggest?branchId=` | Draft one order per supplier from the suggestions (default: the DC; safe to repeat) |
-| | `GET /api/purchase-orders?status=&supplierId=&branchId=`, `GET /api/purchase-orders/{id}` | Orders with lines, totals, who created and approved them, and ETag |
+| | `GET /api/purchase-orders?status=&supplierId=&branchId=`, `GET /api/purchase-orders/{id}` | Orders with lines, totals, who created and approved them, and ETag; one order also returns its `history`, oldest first |
 | | `POST /api/purchase-orders`, `PUT /api/purchase-orders/{id}/lines` | Manual drafts and line edits |
 | | `POST /api/purchase-orders/{id}/approve`, `/cancel`, `/receive` | Approve, cancel, receive goods (partial receipts allowed) |
 
@@ -161,7 +162,7 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 
 | Operation | Volume | Time |
 | --- | --- | --- |
-| Seeder: create the database, run the 27 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
+| Seeder: create the database, run the 28 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
 | `POST /api/abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
 | `POST /api/purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
 | `POST /api/purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
@@ -202,6 +203,8 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /api/abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
 - **A draft transfer does not reserve stock.** `POST /api/transfers/suggest` leaves out the units on the DC's open drafts, but `POST /api/transfers` accepts any quantity. Shipping checks the stock again and answers 409 instead of going below zero. Stores are served in the order they ask. Cancelling a draft frees its units, but if the store's targets were recalculated while the draft was open, recalculate them before suggesting again: the stored suggestion had already left those units out.
 - **A sale posted today moves the dashboard to today.** `asOf` is the last sale of the chain. Receipts, adjustments and transfers do not move it, but a sale posted weeks after the seeded history does: the 90 days of the chart and the demand window then include the days in between, without sales.
+- **The class list includes the DC.** `GET /api/abc` lists the branch rows of the DC too, and the class counts in the answer of `POST /api/abc/recalculate` cover every row the run wrote. `GET /api/abc/summary` counts only the stores, so its product counts are lower by the DC's rows.
+- **Older orders have a partial history.** Orders from before script 4009 show what was recorded then: creation, approval and receipts with their times, without the user who received. A cancelled one shows the cancellation without date or user, and edits are unknown. Receipts of different products posted within the same second show as one.
 - **Signing out only removes the browser's cookie.** Sessions are not stored on the server, so a copied cookie works until it expires or the user is deactivated.
 - **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.
 
@@ -249,7 +252,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 321 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 331 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
@@ -257,6 +260,7 @@ The suite has 321 integration tests and runs in about 20 seconds (longer on the 
 - The end-to-end test drives the whole chain through the API: ABC, targets, the DC's demand checked against its stores, a suggested order for the DC, approval, a partial receipt, the stock and the ledger, then a recalculation.
 - The transfer suggestion tests cover two stores drawing on the same DC stock, several asking at once, repeats, shipping what was suggested, and reusing the units of a cancelled draft.
 - The access tests take the list of endpoints from the running app, call each one without a session and with every role, and fail when a new endpoint that changes data has no row in the role matrix.
+- The purchase order history tests check the events of a whole order, that a rejected or repeated request leaves none, that a change whose event cannot be written is undone, and what an upgraded database knows about its older orders.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
