@@ -251,7 +251,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 331 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 336 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
