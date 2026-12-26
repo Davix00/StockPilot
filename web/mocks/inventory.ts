@@ -14,7 +14,9 @@ import type {
   TransferSuggestion,
 } from '../src/api/inventory.ts'
 import type { Branch, Product, PurchaseTarget, Role, Supplier } from '../src/api/types.ts'
-import { json, paged, problem } from './respond.ts'
+import { movementTypes, transferStatuses } from '../src/ui/labels.ts'
+import { codes, listPage } from './listing.ts'
+import { json, problem } from './respond.ts'
 
 interface Catalog {
   branches: Branch[]
@@ -68,7 +70,15 @@ export class MockInventory {
     if (post) return null
 
     if (collection === 'branches' && action === 'stock') {
-      return paged(this.branchStock(Number(id), query.get('search'), number('belowQty')), query)
+      return listPage(
+        this.branchStock(Number(id), query.get('search'), number('belowQty')),
+        query,
+        [
+          { field: 'product', value: (row) => `${row.sku} ${row.name}` },
+          { field: 'updatedAt', kind: 'time', value: (row) => row.updatedAt },
+        ],
+        (rows) => ({ stockValue: cents(rows.reduce((total, row) => total + row.stockValue, 0)), skusInStock: rows.filter((row) => row.onHand > 0).length }),
+      )
     }
     if (path === '/movements') {
       const last = day(this.ledger.at(-1)?.occurredAt ?? new Date(LAST_DAY).toISOString())
@@ -78,16 +88,28 @@ export class MockInventory {
         errors: { to: ["'to' must be on or after 'from'."] },
         errorCodes: { to: [{ code: 'endBeforeStart' }] },
       })
+      // The filter of the column takes the place of the last 30 days.
+      const usual = !query.get('f.occurredAt')
       const rows = this.ledger.filter(
         (m) =>
-          day(m.occurredAt) >= from &&
-          day(m.occurredAt) <= to &&
+          (!(usual || query.has('from')) || day(m.occurredAt) >= from) &&
+          (!(usual || query.has('to')) || day(m.occurredAt) <= to) &&
           (number('branchId') === null || m.branchId === number('branchId')) &&
           (number('productId') === null || m.productId === number('productId')) &&
           (!query.get('type') || m.type === query.get('type')),
       )
-      const page = paged(rows.toReversed().map((row) => this.describe(row)), query)
-      return json({ ...((await page.json()) as object), from, to })
+      return listPage(
+        rows.toReversed().map((row) => this.describe(row)),
+        query,
+        [
+          { field: 'branch', value: (row) => `${row.branchCode} ${row.branchName}` },
+          { field: 'product', value: (row) => `${row.sku} ${row.productName}` },
+          { field: 'type', kind: 'list', options: codes(movementTypes), value: (row) => row.type },
+          { field: 'occurredAt', kind: 'time', value: (row) => row.occurredAt },
+          { field: 'reference', value: (row) => row.reference },
+        ],
+        () => (usual ? { from, to } : { from: query.get('from'), to: query.get('to') }),
+      )
     }
     if (path === '/transfers') {
       const rows = this.transfers.filter(
@@ -95,7 +117,15 @@ export class MockInventory {
           (number('branchId') === null || t.fromBranchId === number('branchId') || t.toBranchId === number('branchId')) &&
           (!query.get('status') || t.status === query.get('status')),
       )
-      return paged(rows.toReversed().map(summary), query)
+      const codeOf = (id: number) => this.branch(id).code
+      return listPage(rows.toReversed().map(summary), query, [
+        { field: 'source', value: (row) => `${row.fromBranchName} ${codeOf(row.fromBranchId)}` },
+        { field: 'destination', value: (row) => `${row.toBranchName} ${codeOf(row.toBranchId)}` },
+        { field: 'status', kind: 'list', options: codes(transferStatuses), value: (row) => row.status },
+        { field: 'createdAt', kind: 'time', value: (row) => row.createdAt },
+        { field: 'shippedAt', kind: 'time', value: (row) => row.shippedAt },
+        { field: 'receivedAt', kind: 'time', value: (row) => row.receivedAt },
+      ])
     }
     if (collection === 'transfers') {
       const transfer = this.transfers.find((t) => t.id === Number(id))
@@ -114,7 +144,7 @@ export class MockInventory {
           balances.set(m.branchId, balance)
           return [{ ...m, balance }]
         })
-        return paged(
+        return listPage(
           rows.filter(
             (m) =>
               (number('branchId') === null || m.branchId === number('branchId')) &&
@@ -122,6 +152,7 @@ export class MockInventory {
               day(m.occurredAt) <= (query.get('to') ?? '9999'),
           ),
           query,
+          [{ field: 'occurredAt', kind: 'time', value: (row) => row.occurredAt }],
         )
       }
     }

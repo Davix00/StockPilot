@@ -15,12 +15,14 @@ import targetRows from './data/targets.json' with { type: 'json' }
 import zones from './data/zones.json' with { type: 'json' }
 import { MockInventory } from './inventory.ts'
 import { MockOrders, type MockOrder } from './purchase-orders.ts'
-import { json, matching, paged, problem } from './respond.ts'
+import { abcClasses } from '../src/features/abc/types.ts'
+import { codes, listed, listPage } from './listing.ts'
+import { json, matching, problem } from './respond.ts'
 
 const branches: Branch[] = branchRows
 const suppliers: Supplier[] = supplierRows
 const products: Product[] = productRows
-const targets: Omit<PurchaseTarget, 'positionChanged'>[] = targetRows
+const targets: Omit<PurchaseTarget, 'positionChanged' | 'supplierName' | 'targetProgress'>[] = targetRows
 const explanations = explanationRows as Omit<TargetExplanation, 'currentPosition'>[]
 const sales = dailySales as [branchId: number, date: string, units: number, value: number][]
 const DC = 1
@@ -48,6 +50,9 @@ interface Failure {
   status: number
   title: string
   detail?: string
+  /** With a code the app explains it in its own words. */
+  code?: string
+  params?: { field: string }
 }
 
 const sum = <T>(rows: T[], pick: (row: T) => number) => Math.round(rows.reduce((total, row) => total + pick(row), 0) * 100) / 100
@@ -72,7 +77,7 @@ export class MockApi {
     this.calls.push(`${request.method} ${path}${url.search}`)
 
     const failure = this.failures.find((f) => f.path.test(path))
-    if (failure) return problem(failure.status, failure.title, failure.detail)
+    if (failure) return problem(failure.status, failure.title, failure.detail, failure.code ? { code: failure.code, params: failure.params } : undefined)
 
     if (path === '/auth/demo-accounts') return json(demoAccounts)
     if (path === '/auth/login') return this.login((await request.json()) as { userName: string; password: string })
@@ -189,19 +194,49 @@ export class MockApi {
         return json(productLines)
       case '/branches':
         return json(branches)
-      case '/suppliers':
-        return json(suppliers)
+      case '/suppliers': {
+        const found = listed(suppliers, query, [
+          { field: 'supplier', value: (row) => `${row.code} ${row.name}` },
+          { field: 'origin', kind: 'list', options: codes(['MX', 'US', 'CN']), value: (row) => row.origin },
+        ])
+        return found instanceof Response ? found : json(found)
+      }
       case '/products': {
         const search = (query.get('search') ?? '').toLowerCase()
         const found = products.filter((p) => p.sku.toLowerCase().startsWith(search) || p.name.toLowerCase().includes(search))
-        return paged(matching(found, query, { supplierId: 'supplierId', lineId: 'lineId' }), query)
+        return listPage(matching(found, query, { supplierId: 'supplierId', lineId: 'lineId' }), query, [
+          { field: 'product', value: (row) => `${row.sku} ${row.name}` },
+          { field: 'supplier', value: (row) => `${suppliers.find((s) => s.id === row.supplierId)?.code} ${row.supplierName}` },
+        ])
       }
       case '/purchase-targets':
-        return paged(
+        return listPage(
           matching(planOf(state), query, { branchId: 'branchId', supplierId: 'supplierId' }).filter(
             (t) => query.get('onlySuggested') !== 'true' || t.suggestedQty > 0,
           ),
           query,
+          [
+            { field: 'branch', value: (row) => `${row.branchCode} ${branches.find((b) => b.id === row.branchId)?.name}` },
+            { field: 'product', value: (row) => `${row.sku} ${row.productName}` },
+            { field: 'supplier', value: (row) => `${row.supplierCode} ${row.supplierName}` },
+            { field: 'abcClass', kind: 'list', options: codes(abcClasses), value: (row) => row.abcClass },
+            {
+              field: 'targetProgress',
+              kind: 'number',
+              value: (row) => row.targetProgress && row.targetProgress * 100,
+            },
+          ],
+          (rows) => {
+            // The distribution center buys; every other branch requests.
+            const purchases = rows.filter((t) => t.branchId === DC && t.suggestedQty > 0)
+            const requests = rows.filter((t) => t.branchId !== DC && t.suggestedQty > 0)
+            return {
+              purchaseLines: purchases.length,
+              purchaseValue: sum(purchases, (t) => t.suggestedValue),
+              transferLines: requests.length,
+              transferValue: sum(requests, (t) => t.suggestedValue),
+            }
+          },
         )
       case '/dashboard':
         return json(dashboard(state, number('branchId')))
@@ -262,7 +297,7 @@ function planOf(state: SessionState): PurchaseTarget[] {
       const now = current.get(keyOf(t))
       const positionChanged = now?.onHandQty !== onHandQty || now.inTransitQty !== inTransitQty || now.onOrderQty !== onOrderQty
       const suggestedQty = Math.max(0, t.targetQty - totalQty)
-      return { ...t, onHandQty, inTransitQty, onOrderQty, positionChanged, suggestedQty, suggestedValue: Math.round(suggestedQty * t.unitCost * 100) / 100 }
+      return { ...t, onHandQty, inTransitQty, onOrderQty, positionChanged, suggestedQty, suggestedValue: Math.round(suggestedQty * t.unitCost * 100) / 100, supplierName: suppliers.find((s) => s.id === t.supplierId)?.name ?? '', targetProgress: t.targetQty > 0 ? totalQty / t.targetQty : null }
     })
     .sort((a, b) => b.suggestedValue - a.suggestedValue || a.sku.localeCompare(b.sku))
 }

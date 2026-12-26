@@ -1,7 +1,9 @@
 import type { AbcRow, AbcSummary } from '../src/features/abc/types.ts'
 import rowData from './data/abc-rows.json' with { type: 'json' }
 import summaryData from './data/abc-summaries.json' with { type: 'json' }
-import { json, matching, paged } from './respond.ts'
+import { abcClasses } from '../src/features/abc/types.ts'
+import { codes, listPage } from './listing.ts'
+import { json, matching } from './respond.ts'
 
 // Rows: the air springs of three zones and of the Fort Worth and Houston stores. Summaries: every
 // branch, every zone and the chain; those of a zone and the chain add up the classes of their stores, without the distribution center.
@@ -13,7 +15,14 @@ export function abc(path: string, query: URLSearchParams, calculated: boolean): 
   if (path === '/abc') {
     const zoneLevel = query.get('level') === 'zone'
     const level = calculated ? rows.filter((row) => (row.branchId === null) === zoneLevel) : []
-    return paged(matching(level, query, { branchId: 'branchId', zoneId: 'zoneId', class: 'abcClass', lineId: 'lineId' }), query)
+    return listPage(matching(level, query, { branchId: 'branchId', zoneId: 'zoneId', class: 'abcClass', lineId: 'lineId' }), query, [
+      { field: 'branch', value: (row) => row.branchCode },
+      { field: 'product', value: (row) => `${row.sku} ${row.productName}` },
+      { field: 'abcClass', kind: 'list', options: codes(abcClasses), value: (row) => row.abcClass },
+      { field: 'zoneAbcClass', kind: 'list', options: codes(abcClasses), value: (row) => row.zoneAbcClass },
+      { field: 'lineRank', kind: 'number', value: (row) => row.lineRank },
+      { field: 'cumulativeShare', kind: 'number', value: (row) => row.cumulativeShare && row.cumulativeShare * 100 },
+    ])
   }
   if (path !== '/abc/summary') return null
 

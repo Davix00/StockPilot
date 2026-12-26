@@ -3,7 +3,9 @@ import type { Order, OrderEvent, OrderListItem } from '../src/features/orders/ty
 import branchRows from './data/branches.json' with { type: 'json' }
 import productRows from './data/products.json' with { type: 'json' }
 import supplierRows from './data/suppliers.json' with { type: 'json' }
-import { json, matching, paged, problem } from './respond.ts'
+import { statuses } from '../src/features/orders/status.ts'
+import { codes, listPage } from './listing.ts'
+import { json, matching, problem } from './respond.ts'
 
 const branches: Branch[] = branchRows
 const suppliers: Supplier[] = supplierRows
@@ -146,7 +148,17 @@ export class MockOrders {
       void branchName
       return { ...header, lineCount: totals.lineCount, orderedQty: totals.orderedQty, receivedQty: totals.receivedQty, orderedValue: totals.orderedValue }
     })
-    return paged(matching(rows, query, { status: 'status', supplierId: 'supplierId', branchId: 'branchId' }), query)
+    return listPage(matching(rows, query, { status: 'status', supplierId: 'supplierId', branchId: 'branchId' }), query, [
+      { field: 'supplier', value: (row) => `${row.supplierCode} ${row.supplierName}` },
+      { field: 'branch', value: (row) => row.branchCode },
+      { field: 'status', kind: 'list', options: codes(statuses), value: (row) => row.status },
+      { field: 'createdAt', kind: 'time', value: (row) => row.createdAt },
+      { field: 'approvedAt', kind: 'time', value: (row) => row.approvedAt },
+      { field: 'expectedDate', kind: 'date', value: (row) => row.expectedDate },
+      { field: 'createdBy', value: (row) => row.createdBy },
+      { field: 'approvedBy', value: (row) => row.approvedBy },
+      { field: 'outstandingQty', kind: 'number', value: (row) => (row.status === 'Cancelled' ? 0 : row.orderedQty - row.receivedQty) },
+    ])
   }
 
   private create(request: { supplierId: number; branchId: number; expectedDate?: string | null; lines?: LineRequest[] }, user: DemoAccount) {
