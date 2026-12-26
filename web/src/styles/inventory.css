@@ -1,0 +1,245 @@
+/* Stock, movements, transfers and the catalog. The lists reuse the table of What to buy. */
+a.row-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.row-link:hover {
+  color: var(--upright);
+  text-decoration: underline;
+}
+
+/* Rows that open nothing. */
+.targets.plain tbody tr {
+  cursor: auto;
+}
+
+.targets.plain tbody tr:hover > * {
+  background: none;
+}
+
+/* Takes the spare width in a table without a naming column. */
+.targets .spare {
+  width: 100%;
+}
+
+.panel .table-scroll {
+  border-width: 1px 0 0;
+}
+
+.panel .targets thead th {
+  position: static;
+}
+
+.out {
+  padding: 0 4px;
+  background: var(--beam-soft);
+  color: var(--beam-ink);
+  font-weight: 600;
+}
+
+.qty-out,
+.qty-in {
+  font-weight: 500;
+}
+
+.toolbar input.short {
+  width: 5.5em;
+}
+
+.toolbar select.auto {
+  width: auto;
+}
+
+.toolbar .search {
+  flex: 0 1 300px;
+}
+
+.chosen {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+}
+
+.hint {
+  padding-top: var(--s2);
+}
+
+.back {
+  margin-bottom: var(--s1);
+}
+
+.page-head .toolbar-actions {
+  align-self: center;
+}
+
+/* Zones are bands across the table of branches. */
+.zones .zone > * {
+  padding-top: var(--s2);
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.zones a.row-link {
+  display: flex;
+  gap: 0.5em;
+}
+
+/* The way of a transfer: one beam that fills as it moves on. */
+.progress {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 640px;
+  margin-bottom: var(--s4);
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  display: grid;
+  padding-top: var(--s2);
+  border-top: 5px solid var(--line);
+  color: var(--ink-2);
+}
+
+.progress li.done {
+  border-color: var(--upright-fill);
+}
+
+.progress li.done strong {
+  color: var(--ink);
+}
+
+/* Product page */
+.product-page {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.product-page .area-recent {
+  grid-column: 1 / -1;
+}
+
+.product-page .shelf-label {
+  border-bottom: 5px solid var(--beam);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s1) var(--s4);
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.stack {
+  display: grid;
+  gap: var(--s4);
+}
+
+/* Documents: movements and transfers written by hand. */
+.modal.wide {
+  width: min(760px, calc(100vw - 2 * var(--s3)));
+  /* Room for the product list under the last line. */
+  min-height: min(480px, calc(100dvh - 2 * var(--s5)));
+}
+
+.document {
+  display: grid;
+  gap: var(--s3);
+}
+
+.document .segmented {
+  justify-self: start;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s3);
+}
+
+.fields label {
+  display: grid;
+  gap: var(--s1);
+  font-weight: 500;
+}
+
+.fields select,
+.fields input {
+  width: 100%;
+  font-weight: 400;
+}
+
+.line-editor {
+  display: grid;
+  gap: var(--s2);
+}
+
+.line-editor td {
+  height: calc(var(--control) + 8px);
+}
+
+.line-editor .line-product {
+  width: 100%;
+  white-space: normal;
+}
+
+.line-editor td input {
+  text-align: right;
+}
+
+.line-editor input[aria-invalid='true'] {
+  border-color: var(--alert-ink);
+}
+
+.line-note {
+  display: block;
+  color: var(--alert-ink);
+  font-size: var(--text-s);
+}
+
+.line-editor .search-results li[aria-disabled='true'] {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.shortages {
+  display: grid;
+  gap: var(--s1);
+}
+
+@media (max-width: 1099px) {
+  .product-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar .search {
+    flex-basis: 100%;
+  }
+
+  .modal.wide {
+    padding-inline: var(--s3);
+  }
+
+  /* What each line leaves behind stays; what it starts from can go. */
+  .line-editor th:nth-child(2),
+  .line-editor td:nth-child(2) {
+    display: none;
+  }
+
+  .line-editor th,
+  .line-editor td {
+    padding-inline: 4px;
+  }
+}
