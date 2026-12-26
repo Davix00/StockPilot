@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
 import type { PurchaseTarget } from '../../api/types.ts'
 import { dec2, int, money, unitPrice } from '../../ui/format.ts'
+import { useRowNavigation } from '../../ui/rowNavigation.ts'
 import { ClassTag } from '../../ui/tags.tsx'
 import { calcParam, type CalcRef } from './filters.ts'
 import { LevelBar } from './LevelBar.tsx'
@@ -18,24 +18,11 @@ interface TargetTableProps {
 const same = (a: CalcRef | null, b: CalcRef) => a !== null && a.branchId === b.branchId && a.productId === b.productId
 
 export function TargetTable({ rows, showBranch, selected, followFocus, stale, onOpen }: TargetTableProps) {
-  const body = useRef<HTMLTableSectionElement>(null)
-  // One tab stop for the whole table; the arrows move it.
-  const [current, setCurrent] = useState<string | null>(null)
-  const keys = rows.map(calcParam)
-  const selectedKey = selected && calcParam(selected)
-  const tabStop = [current, selectedKey].find((key) => key !== null && keys.includes(key)) ?? keys[0]
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    const from = keys.indexOf((event.target as HTMLElement).id.replace('target-', ''))
-    if (from < 0) return
-    const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: rows.length - 1 }[event.key]
-    if (to === undefined) return
-    event.preventDefault()
-    const row = rows[Math.min(rows.length - 1, Math.max(0, to))]
-    if (!row) return
-    body.current?.querySelector<HTMLElement>(`#target-${calcParam(row)}`)?.focus()
-    if (selected && followFocus && !same(selected, row)) onOpen({ branchId: row.branchId, productId: row.productId }, { replace: true })
-  }
+  const refs = new Map(rows.map((row) => [calcParam(row), { branchId: row.branchId, productId: row.productId }]))
+  const navigation = useRowNavigation('target', [...refs.keys()], selected && calcParam(selected), (key) => {
+    const ref = refs.get(key)
+    if (ref && selected && followFocus && !same(selected, ref)) onOpen(ref, { replace: true })
+  })
 
   return (
     <div className={stale ? 'table-scroll stale' : 'table-scroll'} aria-busy={stale}>
@@ -60,7 +47,7 @@ export function TargetTable({ rows, showBranch, selected, followFocus, stale, on
             <th scope="col" className="num">Value</th>
           </tr>
         </thead>
-        <tbody ref={body} onKeyDown={onKeyDown}>
+        <tbody {...navigation.body}>
           {rows.map((row) => {
             const key = calcParam(row)
             const ref = { branchId: row.branchId, productId: row.productId }
@@ -70,11 +57,9 @@ export function TargetTable({ rows, showBranch, selected, followFocus, stale, on
                 <td className="product">
                   <button
                     type="button"
-                    id={`target-${key}`}
                     className="row-link"
-                    tabIndex={key === tabStop ? 0 : -1}
                     aria-expanded={same(selected, row)}
-                    onFocus={() => setCurrent(key)}
+                    {...navigation.row(key)}
                     onClick={(event) => {
                       event.stopPropagation()
                       onOpen(ref)

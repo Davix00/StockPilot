@@ -4,9 +4,10 @@ import { useDashboard, useSuppliers, useTargets } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useScope, useUpdateParams } from '../../shell/scope.ts'
-import { date, int, moneyShort, plural } from '../../ui/format.ts'
+import { date, moneyShort, plural } from '../../ui/format.ts'
 import { useMediaQuery } from '../../ui/hooks.ts'
 import { Modal } from '../../ui/Modal.tsx'
+import { Pager } from '../../ui/Pager.tsx'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
 import { NoPlan, PlanRunner } from '../plan/PlanRunner.tsx'
 import { Calculation } from './Calculation.tsx'
@@ -159,17 +160,7 @@ export function BuyingPage() {
                     stale={targets.isPlaceholderData}
                     onOpen={openCalc}
                   />
-                  <nav className="pager" aria-label="Pages">
-                    <span>
-                      {int((list.page - 1) * list.pageSize + 1)} to {int((list.page - 1) * list.pageSize + list.items.length)} of {int(list.totalCount)}
-                    </span>
-                    <button type="button" disabled={page <= 1} onClick={() => updateParams({ page: page === 2 ? null : String(page - 1), calc: null })}>
-                      Previous
-                    </button>
-                    <button type="button" disabled={page >= list.totalPages} onClick={() => updateParams({ page: String(page + 1), calc: null })}>
-                      Next
-                    </button>
-                  </nav>
+                  <Pager list={list} onPage={(next) => updateParams({ page: next === 1 ? null : String(next), calc: null })} />
                 </>
               )}
             </section>
