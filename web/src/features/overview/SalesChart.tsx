@@ -91,7 +91,7 @@ function Plot({ days, average, measure, format, label }: PlotProps) {
   const [width, ref] = useWidth(720)
   const [active, setActive] = useState<number | null>(null)
 
-  const height = width < 600 ? 232 : 300
+  const height = width < 600 ? 232 : 384
   const ticks = ticksUpTo(Math.max(...days.map((day) => day[measure])))
   const top = ticks.at(-1) || 1
   const plotWidth = Math.max(width - margin.left - margin.right, 90)

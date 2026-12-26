@@ -18,7 +18,9 @@ npm run dev:mock
 npm run dev
 ```
 
-Both serve http://localhost:5183. In development Vite forwards `/api` to the API. In production the API and the files of `npm run build` share one origin, and the server has to answer `index.html` for any path that is not a file, `/api`, `/health`, `/openapi` or `/scalar`.
+Both serve http://localhost:5183. In development Vite forwards `/api` to the API. In production the API serves the web app from the same origin: copy the contents of `web/dist` after `npm run build` to `src/StockPilot.Api/wwwroot` before starting it.
+
+The API allows 10 sign-ins a minute. Raise `Auth__LoginAttemptsPerMinute` for a script that signs in more often.
 
 ## Checks
 
