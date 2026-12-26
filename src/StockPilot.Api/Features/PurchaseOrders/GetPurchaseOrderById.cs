@@ -8,6 +8,7 @@ namespace StockPilot.Api.Features.PurchaseOrders;
 
 /// <param name="CreatedBy">Display name of the user who created the order; null for orders from before users existed.</param>
 /// <param name="ApprovedBy">Display name of the user who approved it; null until then, and for older orders.</param>
+/// <param name="History">Every recorded change, oldest first.</param>
 public sealed record PurchaseOrderDetails(
     int Id,
     PurchaseOrderStatus Status,
@@ -23,7 +24,8 @@ public sealed record PurchaseOrderDetails(
     PurchaseOrderTotals Totals,
     IReadOnlyList<PurchaseOrderLineDetails> Lines,
     string? CreatedBy,
-    string? ApprovedBy);
+    string? ApprovedBy,
+    IReadOnlyList<PurchaseOrderEvent> History);
 
 /// <summary>Sums over the order's lines. Values are at the lines' unit costs.</summary>
 public sealed record PurchaseOrderTotals(
@@ -73,6 +75,20 @@ public static class GetPurchaseOrderById
         JOIN dbo.Product AS p ON p.ProductId = l.ProductId
         WHERE l.PurchaseOrderId = @Id
         ORDER BY p.Sku;
+
+        SELECT e.PurchaseOrderEventId AS EventId, e.PurchaseOrderEventTypeId AS Type,
+               TODATETIMEOFFSET(e.OccurredAt, 0) AS OccurredAt, u.DisplayName AS [User]
+        FROM dbo.PurchaseOrderEvent AS e
+        LEFT JOIN dbo.AppUser AS u ON u.AppUserId = e.UserId
+        WHERE e.PurchaseOrderId = @Id
+        ORDER BY e.PurchaseOrderEventId;
+
+        SELECT el.PurchaseOrderEventId AS EventId, el.ProductId, p.Sku, p.Name AS ProductName, el.Qty
+        FROM dbo.PurchaseOrderEvent AS e
+        JOIN dbo.PurchaseOrderEventLine AS el ON el.PurchaseOrderEventId = e.PurchaseOrderEventId
+        JOIN dbo.Product AS p ON p.ProductId = el.ProductId
+        WHERE e.PurchaseOrderId = @Id
+        ORDER BY p.Sku;
         """;
 
     public static void Map(IEndpointRouteBuilder app) =>
@@ -81,7 +97,8 @@ public static class GetPurchaseOrderById
            .WithSummary("Get a purchase order")
            .WithDescription(
                "The order with its supplier, ship-to branch, lines (ordered, received and outstanding quantities) " +
-               "and totals. The `ETag` response header is the order's version: send it in `If-Match` to change the order.")
+               "and totals, and its `history`, oldest first: who created, edited, approved, received or cancelled it and when, with " +
+               "the quantities of each receipt. `user` and `occurredAt` are null where an older order did not record them. The `ETag` response header is the order's version: send it in `If-Match` to change the order.")
            .WithETagResponseHeader()
            .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -115,6 +132,9 @@ public static class GetPurchaseOrderById
         }
 
         var lines = (await results.ReadAsync<PurchaseOrderLineDetails>()).AsList();
+        var events = (await results.ReadAsync<EventRow>()).AsList();
+        var eventLines = (await results.ReadAsync<EventLineRow>()).ToLookup(
+            l => l.EventId, l => new PurchaseOrderEventLine(l.ProductId, l.Sku, l.ProductName, l.Qty));
         var totals = new PurchaseOrderTotals(
             LineCount: lines.Count,
             OrderedQty: lines.Sum(l => l.OrderedQty),
@@ -129,10 +149,15 @@ public static class GetPurchaseOrderById
             header.BranchId, header.BranchCode, header.BranchName,
             header.CreatedAt, header.ApprovedAt,
             header.ExpectedDate is { } expected ? DateOnly.FromDateTime(expected) : null,
-            totals, lines, header.CreatedBy, header.ApprovedBy);
+            totals, lines, header.CreatedBy, header.ApprovedBy,
+            events.Select(e => new PurchaseOrderEvent(e.Type, e.OccurredAt, e.User, eventLines[e.EventId].ToList())).ToList());
 
         return new VersionedPurchaseOrder(order, PurchaseOrderETag.Format(header.RowVersion));
     }
+
+    private sealed record EventRow(int EventId, PurchaseOrderEventType Type, DateTimeOffset? OccurredAt, string? User);
+
+    private sealed record EventLineRow(int EventId, int ProductId, string Sku, string ProductName, int Qty);
 
     private sealed record HeaderRow(
         int Id,

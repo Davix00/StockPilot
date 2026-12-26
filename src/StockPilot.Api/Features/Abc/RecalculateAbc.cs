@@ -17,7 +17,8 @@ public sealed record AbcRunClassCount(string AbcClass, int Products, decimal Sal
 /// <param name="ZoneRows">Zone-level classes written: each zone's stores ranked as one store.</param>
 /// <param name="ChainRows">Chain-level classes written: every store ranked as one, the class the distribution center's
 /// purchase targets use. Only whole-chain runs write them; 0 when <paramref name="ZoneId"/> is set.</param>
-/// <param name="Classes">Branch-level class counts.</param>
+/// <param name="Classes">Class counts of the <paramref name="BranchRows"/> written, the distribution center's included. GET /api/abc/summary
+/// has the figures of the stores.</param>
 public sealed record AbcRunResponse(
     int RunId,
     DateOnly AsOf,

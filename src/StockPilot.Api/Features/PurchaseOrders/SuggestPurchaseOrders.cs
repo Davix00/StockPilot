@@ -55,7 +55,7 @@ public static class SuggestPurchaseOrders
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(new CommandDefinition(
             "dbo.PurchaseOrders_Suggest",
-            new { BranchId = branchId, CreatedByUserId = user.GetUserId() },
+            new { BranchId = branchId, UserId = user.GetUserId() },
             commandType: CommandType.StoredProcedure,
             cancellationToken: cancellationToken));
 
