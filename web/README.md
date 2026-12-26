@@ -41,6 +41,14 @@ npm run build
 
 Playwright drives the browser already installed: Edge on Windows, Chrome elsewhere. Set `PLAYWRIGHT_CHANNEL` to use another one.
 
+## Screenshots
+
+`npm run screenshots` takes the images of the main README and writes them to `docs/images`, each under 200 kB. It needs an API that serves the current build of the web app, over a database just seeded with the full profile: the script calculates the plan and creates the orders it shows, and stops if there are orders already.
+
+```bash
+STOCKPILOT_URL=http://localhost:5080 npm run screenshots
+```
+
 ## Dependencies
 
 | Package | Why |
@@ -66,6 +74,7 @@ src/styles/     tokens first, then base, shell and screens
 mocks/          the in-memory API and its data
 eslint-rules/   the check for text outside the dictionaries
 e2e/            Playwright tests
+scripts/        the screenshots of the main README
 ```
 
 - **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme and the language are kept in `localStorage`.
