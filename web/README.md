@@ -60,12 +60,14 @@ src/auth/       session, roles and the sign-in page
 src/shell/      navigation, branch selector, product search, user menu
 src/features/   one folder per screen; plan/ is shared by Overview and What to buy
 src/ui/         formatting, dialog, states, theme
+src/i18n/       the Spanish and English texts, and the choice between them
 src/styles/     tokens first, then base, shell and screens
 mocks/          the in-memory API and its data
+eslint-rules/   the check for text outside the dictionaries
 e2e/            Playwright tests
 ```
 
-- **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme choice is kept in `localStorage`.
+- **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme and the language are kept in `localStorage`.
 - **Roles decide what a screen offers, not what is allowed.** `src/auth/roles.ts` hides the actions a role lacks. The API checks every call.
 - **The URL holds the state worth sharing:** branch, filters, page and the open calculation.
 - **A change never overwrites somebody else's.** Orders are sent back with the version they were read at (`If-Match`). If the order changed meanwhile, the page reads it again, lists the differences and lays what was typed over the new lines.
@@ -81,6 +83,44 @@ e2e/            Playwright tests
 - **Posting and creating by hand** share `features/lines`. The editor shows the stock each line leaves and warns before it goes negative. The API decides: when it refuses, the message names each short line and what was typed stays.
 - **Transfers** send the version the person saw when they decided. If someone changed the transfer meanwhile, the page says so and shows it as it is now. Shipping, receiving and cancelling ask first.
 - **Any change refreshes everything on screen** except the lists that no action changes (branches, suppliers, lines), because stock, documents and plan feed each other.
+
+## Languages
+
+The app speaks Spanish (Mexico) and English. The switch is on the sign-in page and in the top bar. A first visit follows the browser: the first of its languages that the app has, English if it has neither. Changing it applies at once and keeps the page, the filters and what was typed.
+
+- **Two typed dictionaries.** `src/i18n/en.tsx` sets the shape and `es.tsx` must match it, so a missing or extra text fails `npm run typecheck`. A text with a figure or a plural is a function.
+- **No text outside them.** The lint rule `stockpilot/no-visible-text` rejects words written in a component, in an `aria-label`, `title`, `alt` or `placeholder`.
+- **Problems of the API are translated by code.** Each one carries a `code`, its `params` and, for fields, `errorCodes`; `problems.ts` picks the text from them and never reads the English sentence. For a code it does not know, Spanish says what the status means.
+- **Dates and numbers** follow the language. Amounts are US dollars in both.
+- **What stays as stored:** names of products, lines, suppliers, branches, zones and users, SKUs, references, document numbers (`PO-1`, `TRANSFER-1`) and class codes. Addresses and the API are in English. The date picker is the browser's and follows its language.
+
+Spanish addresses the reader as “tú” and uses sentence case. Its terms:
+
+| English | Spanish | Note |
+| --- | --- | --- |
+| Overview | Resumen | |
+| What to buy | Qué comprar | |
+| Purchase order | Orden de compra | |
+| Stock, on hand | Existencias, existencia | “Existencia” for one product at one branch |
+| Movement | Movimiento | |
+| Receipt, sale, adjustment | Entrada, venta, ajuste | Types of movement |
+| Transfer | Traspaso | |
+| ABC classes | Clasificación ABC | |
+| Distribution center | CEDIS | |
+| Store, branch | Tienda, sucursal | A branch is a store or the CEDIS |
+| Target | Ideal de compra | “Ideal” for a store, which does not buy |
+| Suggested | Sugerido | |
+| Old (suggestion) | Anterior | From before the last change |
+| In transit | En tránsito | Between branches |
+| On order | Por recibir | From a supplier |
+| Stockout | Desabasto | |
+| Lead time | Tiempo de entrega | |
+| Safety stock | Inventario de seguridad | |
+| Reorder point | Punto de reorden | |
+| Running balance | Saldo | |
+| Status | Estatus | |
+| Draft, approved, partially received, received, cancelled | Borrador, aprobada, parcialmente recibida, recibida, cancelada | In the masculine for a transfer |
+| Viewer, buyer, warehouse, manager | Consulta, Compras, Almacén, Gerente | Roles |
 
 ## Design
 

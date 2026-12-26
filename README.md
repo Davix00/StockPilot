@@ -73,7 +73,7 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 
 ## API
 
-Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a `traceId`. Lists that can grow are paginated (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). Transfers and purchase orders return an `ETag`. Changing an existing one (ship, receive, cancel, approve, edit lines) requires `If-Match`: 428 without it, 412 when it is stale. Everything under `/api` needs a session (see [Sign-in and roles](#sign-in-and-roles)).
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a `traceId`. Each has a stable `code` and the `params` of its message; a validation problem also has `errorCodes`, with the same keys as `errors`, so a client can translate it. Lists that can grow are paginated (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). Transfers and purchase orders return an `ETag`. Changing an existing one (ship, receive, cancel, approve, edit lines) requires `If-Match`: 428 without it, 412 when it is stale. Everything under `/api` needs a session (see [Sign-in and roles](#sign-in-and-roles)).
 
 | Feature | Endpoint | Purpose |
 | --- | --- | --- |
