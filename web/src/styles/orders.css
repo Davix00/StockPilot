@@ -322,3 +322,11 @@ a.button.primary:hover {
   color: var(--upright);
   cursor: pointer;
 }
+
+/* The longest status takes two lines on the narrowest phones. */
+@container list (max-width: 359px) {
+  .orders .status-tag {
+    line-height: 1.2;
+    white-space: normal;
+  }
+}

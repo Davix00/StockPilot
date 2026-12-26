@@ -137,7 +137,7 @@ describe('filters', () => {
     await user.type(await screen.findByRole('searchbox', { name: 'Filter Supplier' }), 'crane')
     fireEvent.click(screen.getByRole('button', { name: 'Supplier' }))
     await waitFor(() => expect(location()).toBe('/purchase-orders?sort=supplierName&f.supplier=crane'))
-    fireEvent.click(screen.getByRole('button', { name: 'Clear the filters' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear the filters' }))
     fireEvent.click(screen.getByRole('button', { name: 'Supplier' }))
     await waitFor(() => expect(location()).toBe('/purchase-orders?sort=-supplierName'))
   })
