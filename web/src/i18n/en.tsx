@@ -967,7 +967,6 @@ export const en = {
     ),
     openOrders: 'Open purchase orders',
     nothingOnOrder: 'Nothing is on order. Drafts come from What to buy.',
-    someOf: (shown: number, total: number) => `${int(shown)} of ${int(total)} open orders.`,
     noProducts: 'No products from this supplier',
 
     branches: 'Branches',
