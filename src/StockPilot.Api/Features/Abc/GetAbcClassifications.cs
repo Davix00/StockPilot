@@ -36,65 +36,82 @@ public static class GetAbcClassifications
     public const int MaxPageSize = 100;
 
     // As in the summary, the distribution center only counts when it is asked for by its own id: it sells to no customer.
-    private const string BranchFilter = """
-        WHERE (@BranchId IS NOT NULL OR b.IsDistributionCenter = 0)
+    // Rows go branch by branch, line by line, in Pareto order; NEW products close each line.
+    public static ListColumns BranchColumns { get; } = new(
+        "dbo.AbcClassification AS a",
+        """
+        (@BranchId IS NOT NULL OR b.IsDistributionCenter = 0)
           AND (@BranchId IS NULL OR a.BranchId = @BranchId)
           AND (@ZoneId IS NULL OR b.ZoneId = @ZoneId)
           AND (@AbcClass IS NULL OR a.AbcClass = @AbcClass)
           AND (@LineId IS NULL OR p.LineId = @LineId)
-        """;
+        """,
+        defaultOrder: "b.Code, l.Name, CASE WHEN a.LineRank IS NULL THEN 1 ELSE 0 END, a.LineRank, p.Sku",
+        key: [("p.Sku", false), ("b.Code", false)],
+        joins:
+        [
+            new("JOIN dbo.Branch AS b ON b.BranchId = a.BranchId", "b"),
+            new("JOIN dbo.Zone AS z ON z.ZoneId = b.ZoneId", "z"),
+            new("JOIN dbo.Product AS p ON p.ProductId = a.ProductId", "p"),
+            new("JOIN dbo.ProductLine AS l ON l.LineId = p.LineId", "l"),
+            new("LEFT JOIN dbo.AbcZoneClassification AS zc ON zc.ZoneId = b.ZoneId AND zc.ProductId = a.ProductId", "zc"),
+        ],
+        columns:
+        [
+            ListColumn.Text("branch", "b.Code", "b.Name"),
+            ListColumn.Whole("branchId", "a.BranchId"),
+            ListColumn.Text("branchCode", "b.Code"),
+            ListColumn.Codes("zoneAbcClass", "zc.AbcClass", AbcClasses.All, nullable: true),
+            .. CommonColumns("a", zoneId: "b.ZoneId"),
+        ]);
 
-    // Rows go branch by branch, line by line, in Pareto order; NEW products close each line.
-    private const string BranchSql = $"""
-        SELECT COUNT(*)
-        FROM dbo.AbcClassification AS a
-        JOIN dbo.Branch AS b ON b.BranchId = a.BranchId
-        JOIN dbo.Product AS p ON p.ProductId = a.ProductId
-        {BranchFilter}
-        OPTION (RECOMPILE);
-
-        SELECT a.BranchId, b.Code AS BranchCode, b.ZoneId, z.Code AS ZoneCode,
-               a.ProductId, p.Sku, p.Name AS ProductName, p.LineId, l.Name AS LineName,
-               a.AbcClass, zc.AbcClass AS ZoneAbcClass, a.LineRank, a.SalesQty, a.SalesValue, a.CumulativeShare,
-               a.PeriodStart, a.PeriodEnd
-        FROM dbo.AbcClassification AS a
-        JOIN dbo.Branch AS b ON b.BranchId = a.BranchId
-        JOIN dbo.Zone AS z ON z.ZoneId = b.ZoneId
-        JOIN dbo.Product AS p ON p.ProductId = a.ProductId
-        JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
-        LEFT JOIN dbo.AbcZoneClassification AS zc ON zc.ZoneId = b.ZoneId AND zc.ProductId = a.ProductId
-        {BranchFilter}
-        ORDER BY b.Code, l.Name, CASE WHEN a.LineRank IS NULL THEN 1 ELSE 0 END, a.LineRank, p.Sku
-        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        OPTION (RECOMPILE);
-        """;
-
-    private const string ZoneFilter = """
-        WHERE (@ZoneId IS NULL OR zc.ZoneId = @ZoneId)
-          AND (@AbcClass IS NULL OR zc.AbcClass = @AbcClass)
+    // A zone's rows have no branch and no class in a zone: those columns do not exist here.
+    public static ListColumns ZoneColumns { get; } = new(
+        "dbo.AbcZoneClassification AS a",
+        """
+        (@ZoneId IS NULL OR a.ZoneId = @ZoneId)
+          AND (@AbcClass IS NULL OR a.AbcClass = @AbcClass)
           AND (@LineId IS NULL OR p.LineId = @LineId)
+        """,
+        defaultOrder: "z.Code, l.Name, CASE WHEN a.LineRank IS NULL THEN 1 ELSE 0 END, a.LineRank, p.Sku",
+        key: [("p.Sku", false), ("z.Code", false)],
+        joins:
+        [
+            new("JOIN dbo.Zone AS z ON z.ZoneId = a.ZoneId", "z"),
+            new("JOIN dbo.Product AS p ON p.ProductId = a.ProductId", "p"),
+            new("JOIN dbo.ProductLine AS l ON l.LineId = p.LineId", "l"),
+        ],
+        columns: CommonColumns("a", zoneId: "a.ZoneId"));
+
+    private static ListColumn[] CommonColumns(string row, string zoneId) =>
+    [
+        ListColumn.Text("product", "p.Sku", "p.Name"),
+        ListColumn.Whole("zoneId", zoneId),
+        ListColumn.Text("zoneCode", "z.Code"),
+        ListColumn.Whole("productId", $"{row}.ProductId"),
+        ListColumn.Text("sku", "p.Sku"),
+        ListColumn.Text("productName", "p.Name"),
+        ListColumn.Whole("lineId", "p.LineId"),
+        ListColumn.Text("lineName", "l.Name"),
+        ListColumn.Codes("abcClass", $"{row}.AbcClass", AbcClasses.All),
+        ListColumn.Whole("lineRank", $"{row}.LineRank", nullable: true),
+        ListColumn.Whole("salesQty", $"{row}.SalesQty"),
+        ListColumn.Decimal("salesValue", $"{row}.SalesValue"),
+        ListColumn.Percent("cumulativeShare", $"{row}.CumulativeShare"),
+        ListColumn.Day("periodStart", $"{row}.PeriodStart"),
+        ListColumn.Day("periodEnd", $"{row}.PeriodEnd"),
+    ];
+
+    private const string CommonSelect = """
+        a.ProductId, p.Sku, p.Name AS ProductName, p.LineId, l.Name AS LineName,
+               a.AbcClass, a.LineRank, a.SalesQty, a.SalesValue, a.CumulativeShare, a.PeriodStart, a.PeriodEnd
         """;
 
-    private const string ZoneSql = $"""
-        SELECT COUNT(*)
-        FROM dbo.AbcZoneClassification AS zc
-        JOIN dbo.Product AS p ON p.ProductId = zc.ProductId
-        {ZoneFilter}
-        OPTION (RECOMPILE);
+    private const string BranchSelect =
+        $"a.BranchId, b.Code AS BranchCode, b.ZoneId, z.Code AS ZoneCode, zc.AbcClass AS ZoneAbcClass, {CommonSelect}";
 
-        SELECT CAST(NULL AS int) AS BranchId, CAST(NULL AS varchar(10)) AS BranchCode, zc.ZoneId, z.Code AS ZoneCode,
-               zc.ProductId, p.Sku, p.Name AS ProductName, p.LineId, l.Name AS LineName,
-               zc.AbcClass, CAST(NULL AS varchar(3)) AS ZoneAbcClass, zc.LineRank, zc.SalesQty, zc.SalesValue, zc.CumulativeShare,
-               zc.PeriodStart, zc.PeriodEnd
-        FROM dbo.AbcZoneClassification AS zc
-        JOIN dbo.Zone AS z ON z.ZoneId = zc.ZoneId
-        JOIN dbo.Product AS p ON p.ProductId = zc.ProductId
-        JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
-        {ZoneFilter}
-        ORDER BY z.Code, l.Name, CASE WHEN zc.LineRank IS NULL THEN 1 ELSE 0 END, zc.LineRank, p.Sku
-        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        OPTION (RECOMPILE);
-        """;
+    private const string ZoneSelect =
+        $"CAST(NULL AS int) AS BranchId, CAST(NULL AS varchar(10)) AS BranchCode, a.ZoneId, z.Code AS ZoneCode, CAST(NULL AS varchar(3)) AS ZoneAbcClass, {CommonSelect}";
 
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/abc", HandleAsync)
@@ -105,10 +122,11 @@ public static class GetAbcClassifications
                "`level=branch` (default) lists the rows of every store, of the stores of `zoneId` or of one `branchId`, " +
                "each with the product's class in its zone. The distribution center is listed only by its own `branchId`. `level=zone` lists the zone-level classification " +
                "(each zone's stores as one store), optionally of one `zoneId`. " +
-               $"Filter by `class` ({AbcClasses.Description}) and `lineId`.")
-           .ProducesValidationProblem();
+               $"Filter by `class` ({AbcClasses.Description}) and `lineId`. `level=zone` has no `branch`, `branchId`, `branchCode` or `zoneAbcClass` column to sort or filter by.")
+           .WithColumns(BranchColumns);
 
     public static async Task<Results<Ok<PagedResponse<AbcClassificationItem>>, ValidationProblem>> HandleAsync(
+        HttpRequest request,
         SqlConnectionFactory db,
         CancellationToken cancellationToken,
         [RegularExpression("^(?i:branch|zone)$")] string? level = null,
@@ -125,6 +143,12 @@ public static class GetAbcClassifications
             return FieldErrors.Single("branchId", "branchId does not apply to level=zone; filter zone rows with zoneId.", "branchOrZone");
         }
 
+        var (query, problem) = (zoneLevel ? ZoneColumns : BranchColumns).Read(request.Query);
+        if (query is null)
+        {
+            return problem!;
+        }
+
         var parameters = new
         {
             BranchId = branchId,
@@ -138,7 +162,10 @@ public static class GetAbcClassifications
 
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(
-            new CommandDefinition(zoneLevel ? ZoneSql : BranchSql, parameters, cancellationToken: cancellationToken));
+            new CommandDefinition(
+                zoneLevel ? query.PageSql(ZoneSelect, "ZoneId", "ProductId") : query.PageSql(BranchSelect, "BranchId", "ProductId"),
+                query.Parameters(parameters),
+                cancellationToken: cancellationToken));
 
         var totalCount = await results.ReadSingleAsync<int>();
         var items = (await results.ReadAsync<Row>()).Select(row => row.ToItem()).ToList();
@@ -152,13 +179,13 @@ public static class GetAbcClassifications
         string? BranchCode,
         int ZoneId,
         string ZoneCode,
+        string? ZoneAbcClass,
         int ProductId,
         string Sku,
         string ProductName,
         int LineId,
         string LineName,
         string AbcClass,
-        string? ZoneAbcClass,
         int? LineRank,
         int SalesQty,
         decimal SalesValue,

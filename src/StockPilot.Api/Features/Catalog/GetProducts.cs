@@ -12,6 +12,7 @@ public sealed record ProductListItem(
     int LineId,
     string LineName,
     int SupplierId,
+    string SupplierCode,
     string SupplierName,
     decimal UnitCost,
     bool IsActive);
@@ -26,30 +27,40 @@ public static class GetProducts
     // so SQL Server can drop the predicates that do not apply instead of reusing a one-size-fits-all plan.
     // The search names its collation so it ignores case whatever the database's collation is. The name
     // substring has to scan anyway, so the explicit collation costs nothing.
-    private const string Sql = """
-        SELECT COUNT(*)
-        FROM dbo.Product AS p
-        WHERE (@LineId IS NULL OR p.LineId = @LineId)
+    public static ListColumns Columns { get; } = new(
+        "dbo.Product AS p",
+        """
+        (@LineId IS NULL OR p.LineId = @LineId)
           AND (@SupplierId IS NULL OR p.SupplierId = @SupplierId)
           AND (@SkuPattern IS NULL
                OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
                OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
-        OPTION (RECOMPILE);
+        """,
+        defaultOrder: "p.Sku",
+        key: [("p.Sku", false)],
+        joins:
+        [
+            new("JOIN dbo.ProductLine AS l ON l.LineId = p.LineId", "l"),
+            new("JOIN dbo.Supplier AS s ON s.SupplierId = p.SupplierId", "s"),
+        ],
+        columns:
+        [
+            ListColumn.Text("product", "p.Sku", "p.Name"),
+            ListColumn.Text("supplier", "s.Code", "s.Name"),
+            ListColumn.Whole("id", "p.ProductId"),
+            ListColumn.Text("sku", "p.Sku"),
+            ListColumn.Text("name", "p.Name"),
+            ListColumn.Whole("lineId", "p.LineId"),
+            ListColumn.Text("lineName", "l.Name"),
+            ListColumn.Whole("supplierId", "p.SupplierId"),
+            ListColumn.Text("supplierCode", "s.Code"),
+            ListColumn.Text("supplierName", "s.Name"),
+            ListColumn.Decimal("unitCost", "p.UnitCost"),
+            ListColumn.Flag("isActive", "p.IsActive"),
+        ]);
 
-        SELECT p.ProductId AS Id, p.Sku, p.Name, p.LineId, l.Name AS LineName,
-               p.SupplierId, s.Name AS SupplierName, p.UnitCost, p.IsActive
-        FROM dbo.Product AS p
-        JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
-        JOIN dbo.Supplier AS s ON s.SupplierId = p.SupplierId
-        WHERE (@LineId IS NULL OR p.LineId = @LineId)
-          AND (@SupplierId IS NULL OR p.SupplierId = @SupplierId)
-          AND (@SkuPattern IS NULL
-               OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
-               OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
-        ORDER BY p.Sku
-        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
-        OPTION (RECOMPILE);
-        """;
+    private const string Select =
+        "p.ProductId AS Id, p.Sku, p.Name, p.LineId, l.Name AS LineName, p.SupplierId, s.Code AS SupplierCode, s.Name AS SupplierName, p.UnitCost, p.IsActive";
 
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapGet("/products", HandleAsync)
@@ -58,10 +69,11 @@ public static class GetProducts
            .WithDescription(
                "Paginated product list ordered by SKU. `search` matches a SKU prefix or any part of the name; " +
                $"`lineId` filters by product line and `supplierId` by supplier. `page` is 1-based, `pageSize` is 1..{MaxPageSize}.")
-           .ProducesValidationProblem();
+           .WithColumns(Columns);
 
     // Query parameters are validated by the minimal API validation filter (AddValidation) before the handler runs.
-    public static async Task<Ok<PagedResponse<ProductListItem>>> HandleAsync(
+    public static async Task<Results<Ok<PagedResponse<ProductListItem>>, ValidationProblem>> HandleAsync(
+        HttpRequest request,
         SqlConnectionFactory db,
         CancellationToken cancellationToken,
         [StringLength(MaxSearchLength)] string? search = null,
@@ -70,6 +82,12 @@ public static class GetProducts
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, MaxPageSize)] int pageSize = DefaultPageSize)
     {
+        var (query, problem) = Columns.Read(request.Query);
+        if (query is null)
+        {
+            return problem!;
+        }
+
         search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         var parameters = new
         {
@@ -84,7 +102,7 @@ public static class GetProducts
 
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(
-            new CommandDefinition(Sql, parameters, cancellationToken: cancellationToken));
+            new CommandDefinition(query.PageSql(Select, "ProductId"), query.Parameters(parameters), cancellationToken: cancellationToken));
 
         var totalCount = await results.ReadSingleAsync<int>();
         var items = (await results.ReadAsync<ProductListItem>()).AsList();

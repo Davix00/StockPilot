@@ -61,10 +61,17 @@ Every feature owns a range, so parallel work never collides on a file name:
 
 - Seeded history is fixed and ends on **2026-11-30**. Calculations over "the last N days" should take an explicit as-of date (defaulting to today), so tests and demos can use the seeded window.
 
+## Lists
+
+- A list declares its columns in a `ListColumns` (see `Infrastructure/ListColumns.cs`): one `ListColumn` per property of its items, with its SQL, plus the joins it may need. Add `.WithColumns(Columns)` to the route and take the query from `Columns.Read(request.Query)`; sorting, filters, errors and OpenAPI come with it.
+- Write the SQL of a column as a constant. Never build it from anything a request sends: values go through `ListParameters`.
+- End the default order and the `key` in something unique.
+- Add the list to `ListFixture.Cases`, so every column is tested in both directions and with every filter.
+
 ## Tests
 
 - Tests run against a real SQL Server. Each fixture derived from `SeededApiFixture` creates a database, seeds it with `SeedProfile.Small` (about a second), hosts the API in memory and drops the database at the end. Get the fixture through the test class constructor.
-- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `AuthFixture`, `DashboardFixture`, `InventoryFixture`, `TransferListFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`, `PurchasingChainFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
+- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `AuthFixture`, `DashboardFixture`, `InventoryFixture`, `TransferListFixture`, `ListFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`, `PurchasingChainFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
 - `fixture.CreateClient()` is signed in as the demo manager. Pass a `UserRole` for another role, or use `CreateAnonymousClient()`.
 - Test classes run in parallel (the Analytics collection runs its classes one after another). Inside a feature's database, a test that writes uses its own rows (its own branch, reserved products, transfer or purchase order) and asserts on those only.
 - Name tests `Method_condition_expected_result`. Assert problem details with the helpers in `Infrastructure/HttpAssertions.cs`.
