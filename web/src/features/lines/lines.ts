@@ -1,5 +1,6 @@
 import type { Line } from '../../api/inventory.ts'
 import type { Product } from '../../api/types.ts'
+import { messages } from '../../i18n/index.ts'
 
 export const MAX_LINES = 500
 const MAX_QTY = 1_000_000
@@ -12,13 +13,14 @@ export interface DraftLine {
 
 /** The quantity of a line, or what is wrong with it. An empty field is null: not wrong, just not finished. */
 export function readQty(text: string, allowNegative: boolean): { qty: number } | { error: string } | null {
+  const t = messages().lines
   const clean = text.trim().replace('−', '-')
   if (clean === '' || clean === '-' || clean === '+') return null
-  if (!/^[+-]?\d+$/.test(clean)) return { error: 'Use a whole number.' }
+  if (!/^[+-]?\d+$/.test(clean)) return { error: t.wholeNumber }
   const qty = Number(clean)
-  if (qty === 0) return { error: 'The quantity cannot be zero.' }
-  if (qty < 0 && !allowNegative) return { error: 'The quantity must be positive.' }
-  if (Math.abs(qty) > MAX_QTY) return { error: 'The most a line takes is 1,000,000 units.' }
+  if (qty === 0) return { error: t.notZero }
+  if (qty < 0 && !allowNegative) return { error: t.positive }
+  if (Math.abs(qty) > MAX_QTY) return { error: t.tooMany }
   return { qty }
 }
 

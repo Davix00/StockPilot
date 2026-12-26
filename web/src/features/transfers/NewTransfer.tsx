@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { useCreateTransfer } from '../../api/inventory.ts'
 import { useScope } from '../../shell/scope.ts'
-import { plural } from '../../ui/format.ts'
 import { DocumentModal } from '../../ui/DocumentModal.tsx'
 import { ProblemView } from '../../ui/states.tsx'
 import { BranchOptions } from '../lines/BranchOptions.tsx'
 import { LineEditor } from '../lines/LineEditor.tsx'
 import { readLines, type DraftLine } from '../lines/lines.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 export function NewTransfer({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+  const texts = useMessages()
+  const t = texts.transfers
   const { branch, dc, branches } = useScope()
   // Most transfers go from the distribution center to the store in use.
   const [from, setFrom] = useState<number | null>(dc?.id ?? null)
@@ -18,7 +20,7 @@ export function NewTransfer({ onClose, onCreated }: { onClose: () => void; onCre
   const ready = readLines(lines, false)
 
   return (
-    <DocumentModal title="New transfer" dirty={lines.length > 0} onClose={onClose}>
+    <DocumentModal title={t.new} dirty={lines.length > 0} onClose={onClose}>
       {(leave) => (
         <form
           className="document"
@@ -30,7 +32,7 @@ export function NewTransfer({ onClose, onCreated }: { onClose: () => void; onCre
         >
           <div className="form-fields">
             <label>
-              From
+              {t.from}
               <BranchOptions
                 branches={branches}
                 value={from}
@@ -41,19 +43,19 @@ export function NewTransfer({ onClose, onCreated }: { onClose: () => void; onCre
               />
             </label>
             <label>
-              To
+              {t.to}
               <BranchOptions branches={branches} value={to} onChange={setTo} except={from} />
             </label>
           </div>
           <LineEditor lines={lines} onChange={setLines} branchId={from} effect={-1} />
-          <p className="muted">This saves a draft. The stock leaves the origin when the transfer ships, and is checked then.</p>
+          <p className="muted">{t.draftNote}</p>
           {create.error && <ProblemView error={create.error} />}
           <div className="modal-actions">
             <button type="button" onClick={leave}>
-              Cancel
+              {texts.common.cancel}
             </button>
             <button type="submit" className="primary" disabled={from === null || to === null || !ready || create.isPending}>
-              {create.isPending ? 'Saving…' : ready ? `Save a draft of ${plural(ready.length, 'line')}` : 'Save the draft'}
+              {create.isPending ? texts.common.saving : ready ? t.saveDraftOf(ready.length) : t.saveDraft}
             </button>
           </div>
         </form>

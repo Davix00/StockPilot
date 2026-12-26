@@ -257,15 +257,39 @@ a.row-link:hover {
   gap: var(--s1);
 }
 
+.when-medium {
+  display: none;
+}
+
 @container list (max-width: 859px) {
+  /* The code of the branch in place of its name. */
+  .when-wide {
+    display: none;
+  }
+
+  .when-medium {
+    display: inline;
+  }
+
   .targets .capped {
     max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  .targets .wraps {
+    line-height: 1.3;
+    white-space: normal;
+  }
 }
 
 @container list (max-width: 559px) {
+  .panel .targets thead th {
+    line-height: 1.2;
+    vertical-align: bottom;
+    white-space: normal;
+  }
+
   .targets a.row-link {
     gap: 0;
   }

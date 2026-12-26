@@ -1,40 +1,38 @@
+import type { ProblemParams } from '../i18n/en.tsx'
+
 type Params = Record<string, string | number | boolean | null | undefined>
 
-interface Problem {
+interface Coded {
+  /** Names the problem in every language; see `src/i18n/problems.ts`. */
+  code: string
+  params?: ProblemParams
+}
+
+interface Problem extends Partial<Coded> {
   title?: string
   detail?: string
   traceId?: string
   errors?: Record<string, string[]>
+  /** The codes behind `errors`, by the same fields. */
+  errorCodes?: Record<string, Coded[]>
   /** The lines behind a 409 on negative stock (at most 10; `shortageCount` has them all). */
   shortages?: { branchId: number; productId: number; sku: string; onHand: number; requested: number }[]
   shortageCount?: number
 }
 
-/** A failed call. `status` is 0 when no answer arrived at all. */
+/** A failed call. `status` is 0 when no answer arrived at all. `problemText` says it in the language in use. */
 export class ApiError extends Error {
   readonly status: number
-  readonly title: string
-  readonly detail: string | undefined
   readonly traceId: string | undefined
   readonly problem: Problem
 
   constructor(status: number, problem: Problem = {}) {
-    const title = problem.title ?? defaultTitle(status)
-    super(title)
+    super(problem.title ?? `HTTP ${status}`)
     this.name = 'ApiError'
     this.status = status
     this.problem = problem
-    this.title = title
-    this.detail = [problem.detail, ...Object.values(problem.errors ?? {}).flat()].filter(Boolean).join(' ') || undefined
     this.traceId = problem.traceId
   }
-}
-
-function defaultTitle(status: number) {
-  if (status === 0) return 'The server did not answer'
-  if (status === 401) return 'Your session has ended'
-  if (status === 403) return 'Your role does not allow this'
-  return `The server answered with an error (${status})`
 }
 
 export function buildUrl(path: string, params: Params = {}) {
@@ -86,7 +84,7 @@ async function request<T>(method: Method, url: string, { body, signal, etag }: R
     })
   } catch (error) {
     if (signal?.aborted) throw error
-    throw new ApiError(0, { detail: 'Check your connection and try again.' })
+    throw new ApiError(0)
   }
   if (!response.ok) throw new ApiError(response.status, await readProblem(response))
   const version = response.headers.get('ETag') ?? ''
@@ -95,7 +93,7 @@ async function request<T>(method: Method, url: string, { body, signal, etag }: R
     return { data: (await response.json()) as T, etag: version }
   } catch {
     // For example an HTML page from a proxy in front of the API.
-    throw new ApiError(response.status, { title: 'The server sent an answer this page cannot read' })
+    throw new ApiError(response.status, { code: 'unreadableAnswer' })
   }
 }
 

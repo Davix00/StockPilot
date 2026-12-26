@@ -1,4 +1,4 @@
-import { int } from '../../ui/format.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 interface LevelBarProps {
   onHand: number
@@ -9,6 +9,7 @@ interface LevelBarProps {
 
 /** How full the shelf is against its target: on hand, on the way and missing, with a mark at the reorder point. */
 export function LevelBar({ onHand, coming, target, reorderPoint }: LevelBarProps) {
+  const t = useMessages().buying
   const full = Math.max(target, onHand + coming, 1)
   const width = (n: number) => `${(n / full) * 100}%`
   const missing = Math.max(0, target - onHand - coming)
@@ -16,7 +17,7 @@ export function LevelBar({ onHand, coming, target, reorderPoint }: LevelBarProps
     <span
       className="level"
       role="img"
-      aria-label={`${int(onHand)} on hand, ${int(coming)} on the way, ${int(missing)} missing to the target of ${int(target)}; reorder at ${int(reorderPoint)}`}
+      aria-label={t.level(onHand, coming, missing, target, reorderPoint)}
     >
       <i className="on-hand" style={{ width: width(onHand) }} />
       <i className="coming" style={{ width: width(coming) }} />

@@ -179,6 +179,19 @@
   padding: var(--s4);
 }
 
+.topbar .language {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+
+.topbar .language + .user-menu {
+  margin-left: 0;
+}
+
+.topbar .language span {
+  padding: 0 var(--s2);
+}
+
 @media (max-width: 859px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);

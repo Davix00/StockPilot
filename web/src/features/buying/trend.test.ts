@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import explanations from '../../../mocks/data/explanations.json' with { type: 'json' }
 import type { TargetExplanation } from '../../api/types.ts'
+import { en } from '../../i18n/en.tsx'
 import { readFilters } from './filters.ts'
 import { explainTrend, windowDays } from './trend.ts'
 
@@ -8,11 +9,11 @@ const houston = (explanations as TargetExplanation[]).find((e) => e.branchId ===
 if (!houston) throw new Error('The sample has no Houston calculation for product 1735.')
 const { demand } = houston
 const withTrend = (trend: Partial<typeof demand.trend>, trendReason: TargetExplanation['trendReason'] = null, demandQty = 200) =>
-  explainTrend({ demand: { ...demand, demandQty, trend: { ...demand.trend, ...trend } }, trendReason })
+  explainTrend({ demand: { ...demand, demandQty, trend: { ...demand.trend, ...trend } }, trendReason }, en.calculation.trendReasons)
 
 describe('explainTrend', () => {
   it('says when a drop was held at the floor', () => {
-    expect(explainTrend(houston)).toMatchObject({ applied: true, reason: 'Demand fell further, but a drop counts for no less than 0.8.' })
+    expect(explainTrend(houston, en.calculation.trendReasons)).toMatchObject({ applied: true, reason: 'Demand fell further, but a drop counts for no less than 0.8.' })
   })
 
   it('says when a rise was held at the ceiling', () => {

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
+import { useMessages } from '../i18n/index.ts'
+import { problemText } from '../i18n/problems.ts'
 
 export const Loading = ({ label }: { label: string }) => (
   <p className="state loading" role="status">
@@ -16,23 +18,25 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   )
 }
 
-/** An error as the API described it, with the trace id to look it up in the logs. */
+/** An error in the language in use, with the trace id to look it up in the logs. */
 export function ProblemView({ error, onRetry }: { error: Error; onRetry?: () => unknown }) {
+  const t = useMessages()
   const problem = error instanceof ApiError ? error : null
+  const { title, detail } = problemText(error)
   const forbidden = problem?.status === 403
   return (
     <div className="state problem" role="alert">
-      <h2>{problem?.title ?? 'Something went wrong on this page'}</h2>
-      {problem?.detail && <p>{problem.detail}</p>}
-      {forbidden && <p>Sign in with an account whose role includes it, or ask a manager.</p>}
+      <h2>{title}</h2>
+      {detail && <p>{detail}</p>}
+      {forbidden && <p>{t.problems.forbiddenHelp}</p>}
       {problem?.traceId && (
         <p className="trace">
-          Trace ID <code>{problem.traceId}</code>
+          {t.problems.traceId} <code>{problem.traceId}</code>
         </p>
       )}
       {onRetry && !forbidden && (
         <button type="button" onClick={() => void onRetry()}>
-          Try again
+          {t.common.tryAgain}
         </button>
       )}
     </div>

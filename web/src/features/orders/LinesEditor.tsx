@@ -5,6 +5,7 @@ import { moveInColumn } from '../../ui/inputColumn.ts'
 import { ProductCombobox } from '../../ui/ProductCombobox.tsx'
 import { applyEdits, dropLine, editLine, parseQty, type LineEdits } from './lines.ts'
 import type { OrderLine } from './types.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 interface LinesEditorProps {
   supplierId: number
@@ -17,6 +18,8 @@ const inputId = (column: string, productId: number) => `${column}-${productId}`
 
 /** The lines of a draft as a sheet to type in, with a search that adds products of its supplier. */
 export function LinesEditor({ supplierId, lines, edits, onChange }: LinesEditorProps) {
+  const texts = useMessages()
+  const t = texts.orders
   const rows = applyEdits(lines, edits)
   const kept = rows.filter((row) => !row.removed)
   const total = money(kept.reduce((sum, row) => sum + (row.value ?? 0), 0))
@@ -32,28 +35,28 @@ export function LinesEditor({ supplierId, lines, edits, onChange }: LinesEditorP
   return (
     <>
       <div className="add-line">
-        <span aria-hidden="true">Add a product</span>
+        <span aria-hidden="true">{t.addProduct}</span>
         <ProductCombobox
           key={supplierId}
-          label="Add a product of this supplier"
-          placeholder="SKU or part of the name"
-          note="Adds a line to the order."
+          label={t.addProductOf}
+          placeholder={t.addProductHint}
+          note={t.addProductNote}
           supplierId={supplierId}
-          unavailable={(product) => (kept.some((row) => row.productId === product.id) ? 'already on the order' : product.isActive ? null : 'no longer sold')}
+          unavailable={(product) => (kept.some((row) => row.productId === product.id) ? t.alreadyOnOrder : product.isActive ? null : t.noLongerSold)}
           onChoose={add}
         />
       </div>
       {rows.length === 0 ? (
-        <p className="muted">No lines yet. Search a product above to add the first one.</p>
+        <p className="muted">{t.noLinesYet}</p>
       ) : (
         <div className="table-scroll">
           <table className="lines editing">
             <thead>
               <tr>
-                <th scope="col">Product</th>
-                <th scope="col" className="num">Units</th>
-                <th scope="col" className="num">Unit cost</th>
-                <th scope="col" className="num p1">Value</th>
+                <th scope="col">{texts.fields.product}</th>
+                <th scope="col" className="num">{texts.fields.units}</th>
+                <th scope="col" className="num">{texts.fields.unitCost}</th>
+                <th scope="col" className="num p1">{texts.fields.value}</th>
                 <td />
               </tr>
             </thead>
@@ -70,7 +73,7 @@ export function LinesEditor({ supplierId, lines, edits, onChange }: LinesEditorP
                     type="text"
                     inputMode={column === 'qty' ? 'numeric' : 'decimal'}
                     autoComplete="off"
-                    aria-label={`${label} of ${row.sku}`}
+                    aria-label={label}
                     aria-invalid={wrong && shown ? true : undefined}
                     aria-describedby={wrong && shown ? errorId : undefined}
                     value={row[column]}
@@ -86,25 +89,25 @@ export function LinesEditor({ supplierId, lines, edits, onChange }: LinesEditorP
                       {row.removed ? (
                         <>
                           <td colSpan={2} className="num muted">
-                            Removed when you save
+                            {t.removedOnSave}
                           </td>
                           <td className="p1" />
                         </>
                       ) : (
                         <>
-                          <td className="num">{field('qty', 'Units', row.qtyError !== null)}</td>
-                          <td className="num">{field('cost', 'Unit cost', row.costError !== null)}</td>
+                          <td className="num">{field('qty', t.unitsOf(row.sku), row.qtyError !== null)}</td>
+                          <td className="num">{field('cost', t.unitCostOf(row.sku), row.costError !== null)}</td>
                           <td className="num p1">{row.value === null ? '' : money(row.value)}</td>
                         </>
                       )}
                       <td>
                         {row.removed ? (
-                          <button type="button" className="quiet" aria-label={`Keep ${row.sku}`} onClick={() => onChange(editLine(edits, row.productId, { removed: false }))}>
-                            Keep
+                          <button type="button" className="quiet" aria-label={t.keepItem(row.sku)} onClick={() => onChange(editLine(edits, row.productId, { removed: false }))}>
+                            {t.keep}
                           </button>
                         ) : (
-                          <button type="button" className="quiet" aria-label={`Remove ${row.sku}`} onClick={() => onChange(dropLine(edits, row))}>
-                            Remove
+                          <button type="button" className="quiet" aria-label={texts.common.removeItem(row.sku)} onClick={() => onChange(dropLine(edits, row))}>
+                            {texts.common.remove}
                           </button>
                         )}
                       </td>
@@ -123,7 +126,7 @@ export function LinesEditor({ supplierId, lines, edits, onChange }: LinesEditorP
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row">Total</th>
+                <th scope="row">{texts.common.total}</th>
                 <td className="num">{int(kept.reduce((sum, row) => sum + (parseQty(row.qty) ?? 0), 0))}</td>
                 <td className="num">
                   <span className="narrow-only">{total}</span>

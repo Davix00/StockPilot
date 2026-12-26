@@ -16,7 +16,12 @@
   gap: var(--s3);
 }
 
-.login-form .brand {
+.login-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
   margin-bottom: var(--s3);
 }
 
@@ -703,6 +708,23 @@ tr.selected > * {
 .store-demand td {
   height: 24px;
   padding: 0 var(--s1);
+}
+
+.store-demand thead th {
+  line-height: 1.2;
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+/* On a phone the store goes by its code; its name is still read aloud. */
+@media (max-width: 479px) {
+  .store-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .day-strip {

@@ -1,26 +1,29 @@
 import type { TargetExplanation } from '../../api/types.ts'
+import type { Messages } from '../../i18n/index.ts'
 
 type Demand = TargetExplanation['demand']
 
+type TrendReason = Messages['calculation']['trendReasons']
+
 /** The trend factor in words. The API says why a trend was left out; the rest follows from the numbers it used. */
-export function explainTrend({ demand: { trend, demandQty }, trendReason }: Pick<TargetExplanation, 'demand' | 'trendReason'>) {
+export function explainTrend({ demand: { trend, demandQty }, trendReason }: Pick<TargetExplanation, 'demand' | 'trendReason'>, t: TrendReason) {
   const { factor, floor, ceiling, minTrendQty, recentDailyDemand: recent, olderDailyDemand: older } = trend
   const ratio = older > 0 ? recent / older : null
   if (trendReason === 'TooFewDays') {
-    return { applied: false, ratio, reason: 'Not applied: one of the two periods has fewer than 14 counted days.' }
+    return { applied: false, ratio, reason: t.tooFewDays }
   }
   if (trendReason === 'TooFewUnits') {
-    return { applied: false, ratio, reason: `Not applied: the trend needs ${minTrendQty ?? 'more'} units in the window and there are ${demandQty}.` }
+    return { applied: false, ratio, reason: t.tooFewUnits(minTrendQty, demandQty) }
   }
-  if (ratio === null) return { applied: false, ratio, reason: 'Not applied: nothing sold in the older period to compare with.' }
+  if (ratio === null) return { applied: false, ratio, reason: t.nothingOlder }
 
   if (floor !== null && factor === floor && ratio < floor) {
-    return { applied: true, ratio, reason: `Demand fell further, but a drop counts for no less than ${floor}.` }
+    return { applied: true, ratio, reason: t.atFloor(floor) }
   }
   if (ceiling !== null && factor === ceiling && ratio > ceiling) {
-    return { applied: true, ratio, reason: `Demand rose further, but a rise counts for no more than ${ceiling}.` }
+    return { applied: true, ratio, reason: t.atCeiling(ceiling) }
   }
-  return { applied: true, ratio, reason: factor === 1 ? 'Demand is steady.' : factor < 1 ? 'Demand is falling.' : 'Demand is rising.' }
+  return { applied: true, ratio, reason: factor === 1 ? t.steady : factor < 1 ? t.falling : t.rising }
 }
 
 export type DayKind = 'counted' | 'stockout' | 'capped' | 'before-launch'

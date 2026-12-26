@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { useExplanation } from '../../api/queries.ts'
 import type { Position, TargetExplanation } from '../../api/types.ts'
-import { date, dateRanges, dayMonth, dec2, dec4, int, money, percent, plural, unitPrice } from '../../ui/format.ts'
+import { date, dateRanges, dayMonth, dec2, dec4, int, money, percent, unitPrice } from '../../ui/format.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { LevelBar } from './LevelBar.tsx'
 import { explainTrend, windowDays, type DayKind } from './trend.ts'
+import { useMessages } from '../../i18n/index.ts'
+import { className } from '../../ui/labels.ts'
 
 interface CalculationProps {
   branchId: number
@@ -14,9 +16,10 @@ interface CalculationProps {
 }
 
 export function Calculation({ branchId, productId, onOpenStore }: CalculationProps) {
+  const t = useMessages().calculation
   const { data, error, isPlaceholderData, refetch } = useExplanation(branchId, productId)
   if (error) return <ProblemView error={error} onRetry={refetch} />
-  if (!data) return <Loading label="Loading the calculation" />
+  if (!data) return <Loading label={t.loading} />
   return (
     <div className={isPlaceholderData ? 'calc stale' : 'calc'} aria-busy={isPlaceholderData}>
       <Answer target={data} />
@@ -24,14 +27,13 @@ export function Calculation({ branchId, productId, onOpenStore }: CalculationPro
         {data.echelon ? <EchelonSteps target={data} echelon={data.echelon} onOpenStore={onOpenStore} /> : <StoreSteps target={data} />}
         <LevelSteps target={data} />
       </ol>
-      <p className="muted">
-        {data.runId !== null && `Run ${data.runId}, `}calculated {date(data.calculatedAt)} with data up to {date(data.asOfDate)}.
-      </p>
+      <p className="muted">{t.run(data.runId, date(data.calculatedAt), date(data.asOfDate))}</p>
     </div>
   )
 }
 
 function Answer({ target }: { target: TargetExplanation }) {
+  const t = useMessages().calculation
   const { position, suggestedQty, targetQty, reorderPointQty, echelon } = target
   const coming = position.inTransitQty + position.onOrderQty
   return (
@@ -46,29 +48,27 @@ function Answer({ target }: { target: TargetExplanation }) {
       <Changed then={position} now={target.currentPosition} />
       <p className="verdict" aria-live="polite">
         {suggestedQty === 0
-          ? 'Nothing to order: the stock covers the target.'
+          ? t.nothing
           : echelon
-            ? `Buy ${plural(suggestedQty, 'unit')} from ${target.leadTime.supplierName}`
-            : `Request ${plural(suggestedQty, 'unit')} from the distribution center`}
+            ? t.buy(suggestedQty, target.leadTime.supplierName)
+            : t.request(suggestedQty)}
       </p>
       {suggestedQty > 0 && (
-        <p>
-          <strong>{money(suggestedQty * target.unitCost)}</strong> at {unitPrice(target.unitCost)} each
-        </p>
+        <p>{t.worth(money(suggestedQty * target.unitCost), unitPrice(target.unitCost))}</p>
       )}
       <LevelBar onHand={position.onHandQty} coming={coming} target={targetQty} reorderPoint={reorderPointQty} />
       <ul className="legend">
         <li>
-          <i className="on-hand" /> {int(position.onHandQty)} on hand
+          <i className="on-hand" /> {t.onHand(position.onHandQty)}
         </li>
         <li>
-          <i className="coming" /> {int(coming)} on the way
+          <i className="coming" /> {t.onTheWay(coming)}
         </li>
         <li>
-          <i className="missing" /> {int(suggestedQty)} missing
+          <i className="missing" /> {t.missing(suggestedQty)}
         </li>
         <li>
-          <i className="mark" /> reorder at {int(reorderPointQty)}
+          <i className="mark" /> {t.reorderAt(reorderPointQty)}
         </li>
       </ul>
     </div>
@@ -77,23 +77,21 @@ function Answer({ target }: { target: TargetExplanation }) {
 
 /** What is different now from what the calculation subtracted. Nothing when it is all the same. */
 function Changed({ then, now }: { then: Position; now: Position }) {
+  const texts = useMessages()
+  const t = texts.calculation
   const figures = [
-    ['On hand', then.onHandQty, now.onHandQty],
-    ['On open transfers to it', then.inTransitQty, now.inTransitQty],
-    ['On open purchase orders', then.onOrderQty, now.onOrderQty],
+    [texts.fields.onHand, then.onHandQty, now.onHandQty],
+    [t.openTransfers, then.inTransitQty, now.inTransitQty],
+    [t.openOrders, then.onOrderQty, now.onOrderQty],
   ] as const
   const changes = figures.filter(([, before, after]) => before !== after)
   if (changes.length === 0) return null
   return (
     <div className="notice outdated">
-      <p>
-        <strong>This suggestion is old.</strong> After it was calculated:
-      </p>
+      <p>{t.old()}</p>
       <ul>
         {changes.map(([label, before, after]) => (
-          <li key={label}>
-            {label}: {int(before)} then, {int(after)} now
-          </li>
+          <li key={label}>{t.thenAndNow(label, before, after)}</li>
         ))}
       </ul>
     </div>
@@ -134,90 +132,84 @@ function Ledger({ rows }: { rows: LedgerRow[] }) {
   )
 }
 
-const dayLabels: Record<DayKind, string> = {
-  counted: 'Counted',
-  stockout: 'Out of stock',
-  capped: 'Capped',
-  'before-launch': 'Before launch',
-}
+const dayKinds: DayKind[] = ['counted', 'stockout', 'capped', 'before-launch']
 
 function StoreSteps({ target }: { target: TargetExplanation }) {
+  const texts = useMessages()
+  const t = texts.calculation
   const { demand } = target
-  const trend = explainTrend(target)
+  const trend = explainTrend(target, t.trendReasons)
   const days = windowDays(demand)
-  const kinds = (Object.keys(dayLabels) as DayKind[]).filter((kind) => days.some((day) => day.kind === kind))
+  const kinds = dayKinds.filter((kind) => days.some((day) => day.kind === kind))
   const recentDays = demand.trend.recentDays
   return (
     <>
-      <Step title="Average demand" result={`${dec4(demand.avgDailyDemand)} a day`}>
-        <p>
-          Sales from {dayMonth(demand.windowStart)} to {date(demand.windowEnd)}. A day with an empty shelf says nothing about demand, so it is
-          left out.
-        </p>
+      <Step title={t.demandTitle} result={t.aDay(dec4(demand.avgDailyDemand))}>
+        <p>{t.demand(dayMonth(demand.windowStart), date(demand.windowEnd))}</p>
         <div className="day-strip" aria-hidden="true">
           {days.map((day) => (
-            <i key={day.date} className={day.kind} title={`${dayMonth(day.date)}: ${dayLabels[day.kind].toLowerCase()}`} />
+            <i key={day.date} className={day.kind} title={`${dayMonth(day.date)}: ${t.dayKinds[day.kind].toLowerCase()}`} />
           ))}
         </div>
         <ul className="legend">
           {kinds.map((kind) => (
             <li key={kind}>
-              <i className={kind} /> {dayLabels[kind]}
+              <i className={kind} /> {t.dayKinds[kind]}
             </li>
           ))}
         </ul>
         <Ledger
           rows={[
-            { label: 'Days in the window', value: int(demand.windowDays) },
-            ...(demand.preLaunchDays > 0 ? [{ op: '−', label: 'Before the product was created', value: int(demand.preLaunchDays) } as const] : []),
+            { label: t.windowDays, value: int(demand.windowDays) },
+            ...(demand.preLaunchDays > 0 ? [{ op: '−', label: t.beforeLaunch, value: int(demand.preLaunchDays) } as const] : []),
             {
               op: '−',
-              label: demand.stockoutDates.length > 0 ? `Out of stock (${dateRanges(demand.stockoutDates)})` : 'Out of stock',
+              label: t.outOfStock(dateRanges(demand.stockoutDates, texts.common.dayRange)),
               value: int(demand.stockoutDays),
             },
-            { op: '=', label: 'Days counted', value: int(demand.countedDays) },
+            { op: '=', label: t.countedDays, value: int(demand.countedDays) },
           ]}
         />
         {demand.spikeCapQty === null ? (
-          <p>Nothing sold on the counted days.</p>
+          <p>{t.nothingSold}</p>
         ) : (
           <>
             <Ledger
               rows={[
-                { label: 'Units sold on those days', value: int(demand.demandQty + demand.cappedQty) },
-                { op: '−', label: `Above the cap of ${plural(demand.spikeCapQty, 'unit')} a day`, value: int(demand.cappedQty) },
-                { op: '÷', label: 'Days counted', value: int(demand.countedDays) },
-                { op: '=', label: 'Average per day', value: dec4(demand.avgDailyDemand) },
+                { label: t.unitsSold, value: int(demand.demandQty + demand.cappedQty) },
+                { op: '−', label: t.aboveCap(demand.spikeCapQty), value: int(demand.cappedQty) },
+                { op: '÷', label: t.countedDays, value: int(demand.countedDays) },
+                { op: '=', label: t.averagePerDay, value: dec4(demand.avgDailyDemand) },
               ]}
             />
             {demand.cappedSpikes.length > 0 && (
               <p>
-                The cap is{' '}
-                {demand.spikePercentile === null ? 'a high percentile' : `the ${int(demand.spikePercentile * 100)}th percentile`} of the days with
-                sales, so one fleet order does not raise the average:{' '}
-                {demand.cappedSpikes.map((spike) => `${dayMonth(spike.date)} sold ${int(spike.soldQty)}`).join(', ')}.
+                {t.cap(
+                  demand.spikePercentile === null ? null : Math.round(demand.spikePercentile * 100),
+                  demand.cappedSpikes.map((spike) => ({ day: dayMonth(spike.date), units: spike.soldQty })),
+                )}
               </p>
             )}
           </>
         )}
       </Step>
-      <Step title="Trend" result={`${dec4(demand.forecastDailyDemand)} a day`}>
+      <Step title={t.trend} result={t.aDay(dec4(demand.forecastDailyDemand))}>
         <p>{trend.reason}</p>
         <Ledger
           rows={[
-            { label: recentDays === null ? 'Recent days, per day' : `Last ${recentDays} days, per day`, value: dec4(demand.trend.recentDailyDemand) },
+            { label: t.recentDays(recentDays), value: dec4(demand.trend.recentDailyDemand) },
             {
-              label: recentDays === null ? 'Older days, per day' : `The ${demand.windowDays - recentDays} days before, per day`,
+              label: t.olderDays(recentDays === null ? null : demand.windowDays - recentDays),
               value: dec4(demand.trend.olderDailyDemand),
             },
-            ...(trend.applied && trend.ratio !== null ? [{ label: 'Recent over older', value: dec4(trend.ratio) }] : []),
+            ...(trend.applied && trend.ratio !== null ? [{ label: t.recentOverOlder, value: dec4(trend.ratio) }] : []),
           ]}
         />
         <Ledger
           rows={[
-            { label: 'Average per day', value: dec4(demand.avgDailyDemand) },
-            { op: '×', label: 'Trend factor', value: dec4(demand.trend.factor) },
-            { op: '=', label: 'Forecast per day', value: dec4(demand.forecastDailyDemand) },
+            { label: t.averagePerDay, value: dec4(demand.avgDailyDemand) },
+            { op: '×', label: t.trendFactor, value: dec4(demand.trend.factor) },
+            { op: '=', label: t.forecastPerDay, value: dec4(demand.forecastDailyDemand) },
           ]}
         />
       </Step>
@@ -234,27 +226,25 @@ function EchelonSteps({
   echelon: NonNullable<TargetExplanation['echelon']>
   onOpenStore: (branchId: number) => void
 }) {
+  const texts = useMessages()
+  const t = texts.calculation
   const quiet = echelon.stores - echelon.storeDemand.length
   return (
     <>
-      <Step title="Demand of its stores" result={`${dec4(echelon.forecastDailyDemand)} a day`}>
-        <p>
-          The distribution center sells nothing, so its demand is that of the {plural(echelon.stores, 'store')} it supplies, each measured from{' '}
-          {dayMonth(target.demand.windowStart)} to {date(target.demand.windowEnd)} without its stockout days. Open a store to see its own
-          calculation.
-        </p>
+      <Step title={t.storesDemandTitle} result={t.aDay(dec4(echelon.forecastDailyDemand))}>
+        <p>{t.storesDemand(echelon.stores, dayMonth(target.demand.windowStart), date(target.demand.windowEnd))}</p>
         {echelon.storeDemand.length === 0 ? (
-          <p>No store had demand for it.</p>
+          <p>{t.noStoreDemand}</p>
         ) : (
           <table className="store-demand">
             <thead>
               <tr>
-                <th scope="col">Store</th>
-                <th scope="col" className="num">Units</th>
-                <th scope="col" className="num">Days</th>
-                <th scope="col" className="num">Trend</th>
-                <th scope="col" className="num">Per day</th>
-                <th scope="col" className="num">Share</th>
+                <th scope="col">{t.store}</th>
+                <th scope="col" className="num">{texts.fields.units}</th>
+                <th scope="col" className="num">{t.days}</th>
+                <th scope="col" className="num">{t.trend}</th>
+                <th scope="col" className="num">{t.perDay}</th>
+                <th scope="col" className="num">{t.share}</th>
               </tr>
             </thead>
             <tbody>
@@ -262,7 +252,7 @@ function EchelonSteps({
                 <tr key={store.branchId}>
                   <td>
                     <button type="button" className="row-link" title={store.branchName} onClick={() => onOpenStore(store.branchId)}>
-                      <span className="sku">{store.branchCode}</span> {store.branchName.replace(/ Store$/, '')}
+                      <span className="sku">{store.branchCode}</span> <span className="store-name">{store.branchName.replace(/ Store$/, '')}</span>
                     </button>
                   </td>
                   <td className="num">{int(store.demandQty)}</td>
@@ -275,24 +265,21 @@ function EchelonSteps({
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={4}>Forecast per day</th>
+                <th scope="row" colSpan={4}>{t.forecastPerDay}</th>
                 <td className="num">{dec4(echelon.forecastDailyDemand)}</td>
                 <td />
               </tr>
             </tfoot>
           </table>
         )}
-        {quiet > 0 && echelon.storeDemand.length > 0 && <p>{plural(quiet, 'other store')} had no demand for it.</p>}
+        {quiet > 0 && echelon.storeDemand.length > 0 && <p>{t.quietStores(quiet)}</p>}
       </Step>
-      <Step title="Daily swing, pooled" result={dec4(echelon.pooledStdDev)}>
-        <p>
-          Stores rarely peak on the same day, so their swings partly cancel out. The pooled deviation is the square root of the sum of the
-          stores’ variances.
-        </p>
+      <Step title={t.swingTitle} result={dec4(echelon.pooledStdDev)}>
+        <p>{t.swing}</p>
         <Ledger
           rows={[
-            { label: 'If every store peaked together', value: dec4(echelon.sumOfStoreStdDevs) },
-            { label: 'Pooled standard deviation', value: dec4(echelon.pooledStdDev) },
+            { label: t.ifTogether, value: dec4(echelon.sumOfStoreStdDevs) },
+            { label: t.pooledDeviation, value: dec4(echelon.pooledStdDev) },
           ]}
         />
       </Step>
@@ -301,62 +288,60 @@ function EchelonSteps({
 }
 
 function LevelSteps({ target }: { target: TargetExplanation }) {
+  const texts = useMessages()
+  const t = texts.calculation
   const { leadTime, safetyStock, position, echelon } = target
   const forecast = target.demand.forecastDailyDemand
   const z = safetyStock.safetyFactor ?? 0
-  const className = safetyStock.classApplied ?? 'B'
+  const applied = className(safetyStock.classApplied ?? 'B')
   const rawSafety = z * safetyStock.demandStdDev * Math.sqrt(leadTime.coverageDays)
   return (
     <>
-      <Step title="Days to cover" result={plural(leadTime.coverageDays, 'day')}>
+      <Step title={t.coverTitle} result={texts.common.days(leadTime.coverageDays)}>
         <Ledger
           rows={[
-            { label: `${leadTime.supplierName} (${leadTime.origin}) delivers in`, value: int(leadTime.leadTimeDays) },
-            { op: '+', label: 'Until the next review', value: int(leadTime.reviewPeriodDays) },
-            { op: '=', label: 'Days this order has to last', value: int(leadTime.coverageDays) },
+            { label: t.deliversIn(leadTime.supplierName, leadTime.origin), value: int(leadTime.leadTimeDays) },
+            { op: '+', label: t.untilReview, value: int(leadTime.reviewPeriodDays) },
+            { op: '=', label: t.lastDays, value: int(leadTime.coverageDays) },
           ]}
         />
       </Step>
-      <Step title="Safety stock" result={plural(safetyStock.safetyStockQty, 'unit')}>
+      <Step title={t.safetyTitle} result={texts.common.units(safetyStock.safetyStockQty)}>
         <p>
-          {safetyStock.abcClass === null
-            ? `No ABC class yet, so class ${className} applies. `
-            : `Class ${className}${echelon ? ', from the sales of every store ranked as one' : ''}. `}
-          {safetyStock.serviceLevel !== null && `It aims to avoid a stockout ${percent(safetyStock.serviceLevel)} of the time.`}
+          {safetyStock.abcClass === null ? t.noClass(applied) : t.classUsed(applied, echelon !== null)}{' '}
+          {safetyStock.serviceLevel !== null && t.serviceLevel(percent(safetyStock.serviceLevel))}
         </p>
         <Ledger
           rows={[
-            { label: 'Safety factor of the class', value: dec4(z) },
-            { op: '×', label: echelon ? 'Pooled standard deviation' : 'Standard deviation of daily demand', value: dec4(safetyStock.demandStdDev) },
-            { op: '×', label: `Square root of ${leadTime.coverageDays} days`, value: dec4(Math.sqrt(leadTime.coverageDays)) },
-            { op: '=', label: `${dec2(rawSafety)}, rounded up`, value: int(safetyStock.safetyStockQty) },
+            { label: t.safetyFactor, value: dec4(z) },
+            { op: '×', label: echelon ? t.pooledDeviation : t.deviation, value: dec4(safetyStock.demandStdDev) },
+            { op: '×', label: t.rootOfDays(leadTime.coverageDays), value: dec4(Math.sqrt(leadTime.coverageDays)) },
+            { op: '=', label: t.roundedUp(dec2(rawSafety)), value: int(safetyStock.safetyStockQty) },
           ]}
         />
       </Step>
-      <Step title="Target" result={plural(target.targetQty, 'unit')}>
+      <Step title={t.targetTitle(echelon !== null)} result={texts.common.units(target.targetQty)}>
         <Ledger
           rows={[
-            { label: 'Forecast per day', value: dec4(forecast) },
-            { op: '×', label: 'Days to cover', value: int(leadTime.coverageDays) },
-            { op: '+', label: 'Safety stock', value: int(safetyStock.safetyStockQty) },
-            { op: '=', label: `${dec2(forecast * leadTime.coverageDays + safetyStock.safetyStockQty)}, rounded up`, value: int(target.targetQty) },
+            { label: t.forecastPerDay, value: dec4(forecast) },
+            { op: '×', label: t.coverTitle, value: int(leadTime.coverageDays) },
+            { op: '+', label: t.safetyTitle, value: int(safetyStock.safetyStockQty) },
+            { op: '=', label: t.roundedUp(dec2(forecast * leadTime.coverageDays + safetyStock.safetyStockQty)), value: int(target.targetQty) },
           ]}
         />
-        <p>
-          Reorder point: the same sum over the {plural(leadTime.leadTimeDays, 'day')} of delivery only, {int(target.reorderPointQty)} units.
-        </p>
+        <p>{t.reorderPoint(leadTime.leadTimeDays, target.reorderPointQty)}</p>
       </Step>
-      <Step title={echelon ? 'Suggested order' : 'Suggested request'} result={plural(target.suggestedQty, 'unit')}>
+      <Step title={echelon ? t.suggestedOrder : t.suggestedRequest} result={texts.common.units(target.suggestedQty)}>
         <Ledger
           rows={[
-            { label: 'Target', value: int(target.targetQty) },
-            { op: '−', label: 'On hand', value: int(position.onHandQty) },
-            { op: '−', label: 'On open transfers to it', value: int(position.inTransitQty) },
-            { op: '−', label: 'On open purchase orders', value: int(position.onOrderQty) },
-            { op: '=', label: target.targetQty < position.totalQty ? 'Below zero, so nothing' : 'Units to order', value: int(target.suggestedQty) },
+            { label: t.targetTitle(echelon !== null), value: int(target.targetQty) },
+            { op: '−', label: texts.fields.onHand, value: int(position.onHandQty) },
+            { op: '−', label: t.openTransfers, value: int(position.inTransitQty) },
+            { op: '−', label: t.openOrders, value: int(position.onOrderQty) },
+            { op: '=', label: target.targetQty < position.totalQty ? t.belowZero : t.unitsToOrder, value: int(target.suggestedQty) },
           ]}
         />
-        {echelon && <p>The stock at the stores is theirs and is not subtracted here.</p>}
+        {echelon && <p>{t.storesStock}</p>}
       </Step>
     </>
   )

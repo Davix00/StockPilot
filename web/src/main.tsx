@@ -13,9 +13,11 @@ import './styles/screens.css'
 import './styles/inventory.css'
 import './styles/orders.css'
 import './styles/abc.css'
+import { applyLanguage } from './i18n/language.ts'
 import { applyTheme } from './ui/theme.ts'
 
 applyTheme()
+applyLanguage()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element.')

@@ -1,9 +1,11 @@
 import { useEffect } from 'react'
 import { useBlocker } from 'react-router'
 import { Modal } from './Modal.tsx'
+import { useMessages } from '../i18n/index.ts'
 
 /** Asks before leaving a page with unsaved work. Navigate with `state: { saved: true }` to skip the question. */
 export function LeaveGuard({ dirty }: { dirty: boolean }) {
+  const t = useMessages().ui
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     const saved = (nextLocation.state as { saved?: boolean } | null)?.saved === true
     // When the session ends there is nothing to save with, so the way to the login page stays open.
@@ -19,14 +21,14 @@ export function LeaveGuard({ dirty }: { dirty: boolean }) {
 
   if (blocker.state !== 'blocked') return null
   return (
-    <Modal title="Leave without saving?" onClose={() => blocker.reset()}>
-      <p>What you typed on this page has not been saved and will be lost.</p>
+    <Modal title={t.leaveTitle} onClose={() => blocker.reset()}>
+      <p>{t.unsavedPage}</p>
       <div className="modal-actions">
         <button type="button" onClick={() => blocker.reset()}>
-          Stay on the page
+          {t.stay}
         </button>
         <button type="button" className="primary" onClick={() => blocker.proceed()}>
-          Leave without saving
+          {t.leave}
         </button>
       </div>
     </Modal>

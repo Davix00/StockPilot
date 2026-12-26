@@ -3,12 +3,15 @@ import type { DailySales } from '../../api/types.ts'
 import { date, dayMonth, int, money, moneyTick, weekdayDate } from '../../ui/format.ts'
 import { useWidth } from '../../ui/hooks.ts'
 import { ticksUpTo, weeklyAverage } from './chart.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 type Measure = 'value' | 'units'
 
 const margin = { top: 12, right: 4, bottom: 22, left: 48 }
 
 export function SalesChart({ days }: { days: DailySales[] }) {
+  const texts = useMessages()
+  const t = texts.overview
   const [measure, setMeasure] = useState<Measure>('value')
   const [asTable, setAsTable] = useState(false)
   const average = weeklyAverage(days, measure)
@@ -17,41 +20,41 @@ export function SalesChart({ days }: { days: DailySales[] }) {
   const last = days.at(-1)
 
   if (!first || !last || days.every((day) => day.units === 0)) {
-    return <p className="muted">No sales in the last {days.length} days. The distribution center supplies the stores and sells nothing itself.</p>
+    return <p className="muted">{t.noSalesInPeriod(days.length)}</p>
   }
 
   return (
     <>
       <div className="chart-bar">
         <fieldset className="segmented">
-          <legend className="visually-hidden">Measure</legend>
+          <legend className="visually-hidden">{t.measure}</legend>
           {(['value', 'units'] as const).map((option) => (
             <label key={option}>
               <input type="radio" name="measure" checked={measure === option} onChange={() => setMeasure(option)} />
-              <span>{option === 'value' ? 'Value at cost' : 'Units'}</span>
+              <span>{option === 'value' ? t.valueAtCost : texts.fields.units}</span>
             </label>
           ))}
         </fieldset>
         <ul className="legend">
           <li>
-            <i className="key-bar" /> Day
+            <i className="key-bar" /> {t.day}
           </li>
           <li>
-            <i className="key-line" /> 7-day average
+            <i className="key-line" /> {t.weekAverage}
           </li>
         </ul>
         <button type="button" className="quiet" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
-          {asTable ? 'Show chart' : 'Show table'}
+          {asTable ? t.showChart : t.showTable}
         </button>
       </div>
       {asTable ? (
-        <div className="chart-table" tabIndex={0} role="region" aria-label="Daily sales by day">
+        <div className="chart-table" tabIndex={0} role="region" aria-label={t.salesTable}>
           <table>
             <thead>
               <tr>
-                <th scope="col">Day</th>
-                <th scope="col" className="num">Units</th>
-                <th scope="col" className="num">Value at cost</th>
+                <th scope="col">{t.day}</th>
+                <th scope="col" className="num">{texts.fields.units}</th>
+                <th scope="col" className="num">{t.valueAtCost}</th>
               </tr>
             </thead>
             <tbody>
@@ -72,7 +75,7 @@ export function SalesChart({ days }: { days: DailySales[] }) {
           average={average}
           measure={measure}
           format={format}
-          label={`Daily sales from ${date(first.date)} to ${date(last.date)}. Use the left and right arrows to read each day.`}
+          label={t.chartLabel(date(first.date), date(last.date))}
         />
       )}
     </>
@@ -88,6 +91,7 @@ interface PlotProps {
 }
 
 function Plot({ days, average, measure, format, label }: PlotProps) {
+  const t = useMessages().overview
   const [width, ref] = useWidth(720)
   const [active, setActive] = useState<number | null>(null)
 
@@ -169,7 +173,7 @@ function Plot({ days, average, measure, format, label }: PlotProps) {
         <div className="tooltip" role="status" style={x(active) > width / 2 ? { right: width - x(active) + 8 } : { left: x(active) + slot + 8 }}>
           <strong>{format(day[measure])}</strong>
           <span>{weekdayDate(day.date)}</span>
-          {dayAverage != null && <span>7-day average {format(dayAverage)}</span>}
+          {dayAverage != null && <span>{t.weekAverageOf(format(dayAverage))}</span>}
         </div>
       )}
     </div>

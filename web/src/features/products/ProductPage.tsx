@@ -3,13 +3,14 @@ import { useMovements, useProduct, useProductStock, type ProductDetails, type Pr
 import { NotFound } from '../../shell/pages.tsx'
 import { useLinkTo, useScope } from '../../shell/scope.ts'
 import { DataTable } from '../../ui/DataTable.tsx'
-import { date, int, plural, unitPrice } from '../../ui/format.ts'
+import { date, int, unitPrice } from '../../ui/format.ts'
 import { country } from '../../ui/labels.ts'
 import { positive } from '../../ui/params.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { movementColumns } from '../movements/MovementTable.tsx'
 import { OldTag, OutdatedPlan } from '../plan/OutdatedPlan.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 const RECENT = 10
 // The ledger answers with its last 30 days unless it is asked for more; a slow product may not have moved in them.
@@ -21,16 +22,18 @@ export function ProductPage() {
 }
 
 function ProductView({ id }: { id: number }) {
+  const texts = useMessages()
+  const t = texts.catalog
   const linkTo = useLinkTo()
   const { data: product, error, refetch } = useProduct(id)
   return (
     <div className="page">
-      <title>{`${product?.sku ?? 'Product'} - StockPilot`}</title>
+      <title>{pageTitle(product?.sku ?? texts.fields.product)}</title>
       <p className="back">
-        <Link to={linkTo('/products')}>Products</Link>
+        <Link to={linkTo('/products')}>{t.products}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!product && !error && <Loading label="Loading the product" />}
+      {!product && !error && <Loading label={t.loadingProduct} />}
       {product && (
         <>
           <h1 className="visually-hidden">
@@ -48,30 +51,32 @@ function ProductView({ id }: { id: number }) {
 }
 
 function Facts({ product }: { product: ProductDetails }) {
+  const texts = useMessages()
+  const t = texts.catalog
   const linkTo = useLinkTo()
   return (
-    <section className="panel" aria-label="Product data">
+    <section className="panel" aria-label={t.productData}>
       <div className="shelf-label">
         <span className="shelf-code">{product.sku}</span>
         <span>{product.name}</span>
-        <span className="shelf-meta">{product.isActive ? unitPrice(product.unitCost) : 'Discontinued'}</span>
+        <span className="shelf-meta">{product.isActive ? unitPrice(product.unitCost) : t.discontinued}</span>
       </div>
       <dl className="facts">
-        <dt>Line</dt>
+        <dt>{texts.fields.line}</dt>
         <dd>
           <Link to={linkTo('/products', { lineId: product.lineId })}>{product.lineName}</Link>
         </dd>
-        <dt>Supplier</dt>
+        <dt>{texts.fields.supplier}</dt>
         <dd>
           <Link to={linkTo(`/suppliers/${product.supplierId}`)}>{product.supplierName}</Link>
         </dd>
-        <dt>Origin</dt>
+        <dt>{texts.fields.origin}</dt>
         <dd>{country(product.supplierOrigin)}</dd>
-        <dt>Lead time</dt>
-        <dd>{plural(product.supplierLeadTimeDays, 'day')}</dd>
-        <dt>Unit cost</dt>
+        <dt>{texts.fields.leadTime}</dt>
+        <dd>{texts.common.days(product.supplierLeadTimeDays)}</dd>
+        <dt>{texts.fields.unitCost}</dt>
         <dd>{unitPrice(product.unitCost)}</dd>
-        <dt>In the catalog since</dt>
+        <dt>{t.since}</dt>
         <dd>{date(product.createdAt)}</dd>
       </dl>
     </section>
@@ -79,6 +84,8 @@ function Facts({ product }: { product: ProductDetails }) {
 }
 
 function Stock({ productId }: { productId: number }) {
+  const texts = useMessages()
+  const t = texts.catalog
   const { branch, dc } = useScope()
   const { data, error, refetch } = useProductStock(productId)
   const total = (pick: (row: ProductStock) => number) => int((data ?? []).reduce((sum, row) => sum + pick(row), 0))
@@ -89,23 +96,22 @@ function Stock({ productId }: { productId: number }) {
 
   return (
     <section className="panel list" aria-labelledby="stock-title">
-      <h2 id="stock-title">Stock by branch</h2>
+      <h2 id="stock-title">{t.stockByBranch}</h2>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!rows && !error && <Loading label="Loading the stock" />}
+      {!rows && !error && <Loading label={t.loadingStock} />}
       <OutdatedPlan changed={changed > 0}>
-        <strong>The stock, the transfers or the orders of {plural(changed, 'branch', 'branches')} changed after the last calculation.</strong> The
-        suggestions marked “Old” are from before.
+        {t.outdated(changed)}
       </OutdatedPlan>
       {rows && (
         <>
           <DataTable
-            label="Stock by branch"
+            label={t.stockByBranch}
             rows={rows}
             rowKey={(row) => row.branchId}
             isSelected={(row) => row.branchId === branch?.id}
             columns={[
               {
-                head: 'Branch',
+                head: texts.fields.branch,
                 main: true,
                 to: (row) => `/movements?branchId=${row.branchId}&productId=${productId}`,
                 cell: (row) => (
@@ -114,13 +120,13 @@ function Stock({ productId }: { productId: number }) {
                   </>
                 ),
               },
-              { head: 'Class', leaves: 1, cell: (row) => <ClassTag value={row.class} /> },
-              { head: 'On hand', num: true, cell: (row) => (row.onHand === 0 ? <span className="out">0</span> : int(row.onHand)) },
-              { head: 'In transit', num: true, leaves: 1, cell: (row) => int(row.inTransit) },
-              { head: 'On order', num: true, leaves: 1, cell: (row) => int(row.onOrder) },
-              { head: 'Target', num: true, leaves: 1, cell: (row) => row.target !== null && int(row.target) },
+              { head: texts.fields.class, leaves: 1, cell: (row) => <ClassTag value={row.class} /> },
+              { head: texts.fields.onHand, num: true, cell: (row) => (row.onHand === 0 ? <span className="out">0</span> : int(row.onHand)) },
+              { head: texts.fields.inTransit, num: true, leaves: 1, cell: (row) => int(row.inTransit) },
+              { head: texts.fields.onOrder, num: true, leaves: 1, cell: (row) => int(row.onOrder) },
+              { head: texts.fields.target, num: true, leaves: 1, cell: (row) => row.target !== null && int(row.target) },
               {
-                head: 'Suggested',
+                head: texts.fields.suggested,
                 num: true,
                 cell: (row) =>
                   row.suggested !== null && (
@@ -128,7 +134,7 @@ function Stock({ productId }: { productId: number }) {
                       {row.positionChanged && <OldTag />}
                       <Link
                         to={`/what-to-buy?branchId=${row.branchId}&calc=${row.branchId}-${productId}`}
-                        aria-label={`${int(row.suggested)} suggested for ${row.name}: see the calculation`}
+                        aria-label={t.suggestedFor(row.suggested, row.name)}
                       >
                         {int(row.suggested)}
                       </Link>
@@ -139,7 +145,7 @@ function Stock({ productId }: { productId: number }) {
             footer={
               <tfoot>
                 <tr>
-                  <th scope="row">Whole chain</th>
+                  <th scope="row">{texts.common.wholeChain}</th>
                   <td className="p1" />
                   <td className="num">{total((row) => row.onHand)}</td>
                   <td className="num p1">{total((row) => row.inTransit)}</td>
@@ -151,9 +157,7 @@ function Stock({ productId }: { productId: number }) {
             }
           />
           <p className="muted">
-            {planned
-              ? `${dc?.name ?? 'The distribution center'} buys what is suggested for it; a store requests it by transfer. Class, target and suggestion are from the last calculation, which each figure opens; the stock is as it is now.`
-              : 'Class, target and suggestion appear once the plan is calculated.'}
+            {planned ? t.planned(dc?.name ?? null) : t.notPlanned}
           </p>
         </>
       )}
@@ -162,28 +166,30 @@ function Stock({ productId }: { productId: number }) {
 }
 
 function Recent({ productId }: { productId: number }) {
+  const texts = useMessages()
+  const t = texts.catalog
   const { branch, ready } = useScope()
   const linkTo = useLinkTo()
   const branchId = branch?.id ?? null
   const { data, error, refetch } = useMovements({ branchId, productId, type: null, from: LEDGER_START, to: null, page: 1, pageSize: RECENT }, ready)
   return (
     <section className="panel list area-recent" aria-labelledby="recent-title">
-      <h2 id="recent-title">Recent movements{branch && ` at ${branch.name}`}</h2>
+      <h2 id="recent-title">{branch ? t.recentAt(branch.name) : t.recent}</h2>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label="Loading the movements" />}
+      {!data && !error && <Loading label={texts.movements.loading} />}
       {data?.items.length === 0 && (
-        <p className="muted">Nothing has moved yet.</p>
+        <p className="muted">{t.neverMoved}</p>
       )}
       {data && data.items.length > 0 && (
         <DataTable
-          label="Recent movements"
+          label={t.recent}
           rows={data.items}
           rowKey={(row) => row.movementId}
-          columns={movementColumns({ showBranch: branch === null, productTo: null })}
+          columns={movementColumns(texts, { showBranch: branch === null, productTo: null })}
         />
       )}
       <p>
-        <Link to={linkTo('/movements', { productId })}>Open its movements with the balance</Link>
+        <Link to={linkTo('/movements', { productId })}>{t.openMovements}</Link>
       </p>
     </section>
   )

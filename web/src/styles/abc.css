@@ -161,6 +161,12 @@
     display: none;
   }
 
+  .class-table thead th {
+    line-height: 1.2;
+    vertical-align: bottom;
+    white-space: normal;
+  }
+
   .share-labels {
     font-size: 11px;
   }

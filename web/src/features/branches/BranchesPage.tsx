@@ -2,18 +2,20 @@ import { useDashboard } from '../../api/queries.ts'
 import { useScope } from '../../shell/scope.ts'
 import { date } from '../../ui/format.ts'
 import { BranchesByZone } from './BranchesByZone.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function BranchesPage() {
   const { branch, branches, dc } = useScope()
   const { data } = useDashboard(null)
+  const t = useMessages().catalog
   return (
     <div className="page">
-      <title>Branches - StockPilot</title>
+      <title>{pageTitle(t.branches)}</title>
       <header className="page-head">
-        <h1>Branches</h1>
+        <h1>{t.branches}</h1>
         <p className="muted">
-          {dc ? `${dc.name} buys for the ${branches.length - 1} stores and supplies them by transfer.` : ''}
-          {data?.asOf && ` Sales up to ${date(data.asOf)}, stock as it is now.`}
+          {dc ? t.branchesHelp(dc.name, branches.length - 1) : ''}
+          {data?.asOf && ` ${t.figuresAsOf(date(data.asOf))}`}
         </p>
       </header>
       <BranchesByZone

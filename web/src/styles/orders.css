@@ -233,6 +233,10 @@ a.button.primary:hover {
   gap: var(--s1);
 }
 
+.toolbar.fields select {
+  width: 370px;
+}
+
 @media (max-width: 999px) {
   .order-body {
     grid-template-columns: minmax(0, 1fr);
@@ -245,6 +249,7 @@ a.button.primary:hover {
   }
 
   .fields label,
+  .toolbar.fields select,
   .fields input {
     flex: 1 1 100%;
     width: 100%;

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Modal } from './Modal.tsx'
+import { useMessages } from '../i18n/index.ts'
 
 interface DocumentModalProps {
   title: string
@@ -13,6 +14,7 @@ interface DocumentModalProps {
 /** A dialog to write a document in. Closing it asks first when something would be lost. */
 export function DocumentModal({ title, dirty, onClose, children }: DocumentModalProps) {
   const [asking, setAsking] = useState(false)
+  const t = useMessages().ui
   const leave = () => {
     if (!dirty) onClose()
     else setAsking(!asking)
@@ -21,12 +23,12 @@ export function DocumentModal({ title, dirty, onClose, children }: DocumentModal
     <Modal title={title} className="wide" onClose={leave}>
       {asking && dirty && (
         <div className="notice discard" role="alert">
-          <p>What you typed has not been saved and will be lost.</p>
+          <p>{t.unsavedDialog}</p>
           <button type="button" onClick={() => setAsking(false)}>
-            Keep writing
+            {t.keepWriting}
           </button>
           <button type="button" onClick={onClose}>
-            Discard it
+            {t.discard}
           </button>
         </div>
       )}

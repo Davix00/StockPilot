@@ -1,15 +1,8 @@
 import type { PurchaseOrderStatus, Role } from '../../api/types.ts'
 import { can } from '../../auth/roles.ts'
+import type { Messages } from '../../i18n/index.ts'
 
-export const statusLabels: Record<PurchaseOrderStatus, string> = {
-  Draft: 'Draft',
-  Approved: 'Approved',
-  PartiallyReceived: 'Partially received',
-  Received: 'Received',
-  Cancelled: 'Cancelled',
-}
-
-export const statuses = Object.keys(statusLabels) as PurchaseOrderStatus[]
+export const statuses: PurchaseOrderStatus[] = ['Draft', 'Approved', 'PartiallyReceived', 'Received', 'Cancelled']
 
 /** What this role can do with an order in this status, by the rules of the API. */
 export function orderActions(role: Role, status: PurchaseOrderStatus) {
@@ -23,17 +16,17 @@ export function orderActions(role: Role, status: PurchaseOrderStatus) {
 }
 
 /** Where the order stands and who moves it next. */
-export function nextStep(status: PurchaseOrderStatus, hasLines: boolean) {
+export function nextStep(status: PurchaseOrderStatus, hasLines: boolean, t: Messages['orders']['next']) {
   switch (status) {
     case 'Draft':
-      return hasLines ? 'Waiting for a manager to approve it.' : 'It has no lines yet, so it cannot be approved.'
+      return hasLines ? t.draft : t.emptyDraft
     case 'Approved':
-      return 'Waiting for the goods. The warehouse or a manager receives them.'
+      return t.approved
     case 'PartiallyReceived':
-      return 'Part of the goods arrived. The rest is still pending.'
+      return t.partiallyReceived
     case 'Received':
-      return 'Complete: everything ordered has arrived.'
+      return t.received
     case 'Cancelled':
-      return 'Cancelled. Nothing more can be done with it.'
+      return t.cancelled
   }
 }

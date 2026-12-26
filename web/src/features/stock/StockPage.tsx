@@ -4,14 +4,17 @@ import { useDashboard } from '../../api/queries.ts'
 import { useLinkTo, useScope, useUpdateParams } from '../../shell/scope.ts'
 import { PagedTable } from '../../ui/DataTable.tsx'
 import { SearchField } from '../../ui/fields.tsx'
-import { dateTime, int, moneyShort, money, plural, unitPrice } from '../../ui/format.ts'
+import { dateTime, int, moneyShort, money, unitPrice } from '../../ui/format.ts'
 import { positive, readPage } from '../../ui/params.ts'
 import { EmptyState, Loading } from '../../ui/states.tsx'
 import { BranchesByZone } from '../branches/BranchesByZone.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 const PAGE_SIZE = 50
 
 export function StockPage() {
+  const texts = useMessages()
+  const t = texts.stock
   const { branch, branches, ready } = useScope()
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
@@ -29,26 +32,26 @@ export function StockPage() {
 
   return (
     <div className="page">
-      <title>Stock - StockPilot</title>
+      <title>{pageTitle(t.title)}</title>
       <header className="page-head">
-        <h1>Stock</h1>
-        <p className="muted">{branch ? `On hand at ${branch.name}, valued at current cost.` : ready ? 'Stock is kept by branch. Choose the one to look at.' : ''}</p>
+        <h1>{t.title}</h1>
+        <p className="muted">{branch ? t.atBranch(branch.name) : ready ? t.chooseBranch : ''}</p>
       </header>
 
       {!ready ? (
-        <Loading label="Loading the branches" />
+        <Loading label={t.loadingBranches} />
       ) : !branch ? (
         <BranchesByZone branches={branches} to={(b) => `/stock?branchId=${b.id}`} stockoutsTo={(b) => `/stock?branchId=${b.id}&out=1`} />
       ) : (
         <>
           <div className="toolbar">
-            <SearchField label="Search" placeholder="SKU or name" value={search} onChange={(q) => updateParams({ q: q || null, page: null }, { replace: true })} />
+            <SearchField label={texts.fields.search} placeholder={texts.fields.skuOrName} value={search} onChange={(q) => updateParams({ q: q || null, page: null }, { replace: true })} />
             <label className="check">
               <input type="checkbox" checked={out} onChange={(event) => updateParams({ out: event.target.checked ? '1' : null, below: null, page: null })} />
-              Only out of stock
+              {t.onlyOut}
             </label>
             <label>
-              Fewer than
+              {t.fewerThan}
               <input
                 key={below}
                 type="number"
@@ -62,32 +65,27 @@ export function StockPage() {
                 }}
                 onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
               />
-              units
+              {t.unitsSuffix}
             </label>
           </div>
-          <section className="list" aria-label="Stock">
+          <section className="list" aria-label={t.title}>
             <p className="list-summary">
-              {summary.data && (
-                <>
-                  The branch holds <strong>{moneyShort(summary.data.inventoryValue)}</strong> in {plural(summary.data.skusInStock, 'SKU')};{' '}
-                  {int(summary.data.openStockouts)} out of stock.
-                </>
-              )}
+              {summary.data && t.summary(moneyShort(summary.data.inventoryValue), summary.data.skusInStock, summary.data.openStockouts)}
               {out && search === '' && summary.data && stock.data && !stock.isPlaceholderData && stock.data.totalCount > summary.data.openStockouts
-                ? ` ${plural(stock.data.totalCount, 'product')} at zero in all: the rest are discontinued or never had stock here.`
-                : filtered && stock.data && ` ${plural(stock.data.totalCount, 'product')} ${stock.data.totalCount === 1 ? 'matches' : 'match'} the filters.`}
+                ? ` ${t.atZero(stock.data.totalCount)}`
+                : filtered && stock.data && ` ${t.matching(stock.data.totalCount)}`}
             </p>
             <PagedTable
-              label={`Stock of ${branch.name}`}
+              label={t.table(branch.name)}
               query={stock}
               page={page}
-              loading="Loading the stock"
+              loading={t.loading}
               empty={
-                <EmptyState title={filtered ? 'No product matches' : 'No stock at this branch'}>
-                  <p>{filtered ? 'No product of this branch matches these filters.' : 'No product has moved here yet.'}</p>
+                <EmptyState title={filtered ? texts.common.noProductMatches : t.noneTitle}>
+                  <p>{filtered ? t.noneMatch : t.none}</p>
                   {filtered && (
                     <button type="button" onClick={clear}>
-                      Clear the filters
+                      {texts.common.clearFilters}
                     </button>
                   )}
                 </EmptyState>
@@ -95,7 +93,7 @@ export function StockPage() {
               rowKey={(row) => row.productId}
               columns={[
                 {
-                  head: 'Product',
+                  head: texts.fields.product,
                   main: true,
                   to: (row) => linkTo(`/products/${row.productId}`),
                   cell: (row) => (
@@ -103,16 +101,16 @@ export function StockPage() {
                       <span className="sku">{row.sku}</span>{' '}
                       <span className="name">
                         {row.name}
-                        {!row.isActive && ' (discontinued)'}
+                        {!row.isActive && ` (${texts.common.discontinued})`}
                       </span>
                     </>
                   ),
                 },
-                { head: 'Line', leaves: 2, cell: (row) => row.lineName },
-                { head: 'Last change', leaves: 3, cell: (row) => dateTime(row.updatedAt) },
-                { head: 'Unit cost', num: true, leaves: 1, cell: (row) => unitPrice(row.unitCost) },
-                { head: 'On hand', num: true, cell: (row) => (row.onHand === 0 ? <span className="out">0</span> : int(row.onHand)) },
-                { head: 'Value', num: true, cell: (row) => money(row.stockValue) },
+                { head: texts.fields.line, leaves: 2, cell: (row) => row.lineName },
+                { head: t.lastChange, leaves: 3, cell: (row) => dateTime(row.updatedAt) },
+                { head: texts.fields.unitCost, num: true, leaves: 1, cell: (row) => unitPrice(row.unitCost) },
+                { head: texts.fields.onHand, num: true, cell: (row) => (row.onHand === 0 ? <span className="out">0</span> : int(row.onHand)) },
+                { head: texts.fields.value, num: true, cell: (row) => money(row.stockValue) },
               ]}
             />
           </section>

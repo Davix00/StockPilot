@@ -3,13 +3,17 @@ import { useDashboard } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { PlanRunner } from './PlanRunner.tsx'
+import { useMessages } from '../../i18n/index.ts'
 
 /** Beside a suggestion calculated before the stock, the transfers or the orders behind it changed. */
-export const OldTag = () => (
-  <span className="old-tag" title="Calculated before the stock, the transfers or the orders changed">
-    Old
-  </span>
-)
+export function OldTag() {
+  const t = useMessages().plan
+  return (
+    <span className="old-tag" title={t.oldHelp}>
+      {t.old}
+    </span>
+  )
+}
 
 interface OutdatedPlanProps {
   changed: boolean
@@ -21,6 +25,7 @@ interface OutdatedPlanProps {
 /** Warns that some suggestions are from before the last changes, and offers a new calculation to those who may run it. */
 export function OutdatedPlan({ changed, children, hasRunner = false }: OutdatedPlanProps) {
   const { role } = useSession()
+  const t = useMessages().plan
   const { data } = useDashboard(null, changed && !hasRunner)
   // Stays after the recalculation, to show how it went.
   const [shown, setShown] = useState(changed)
@@ -32,10 +37,10 @@ export function OutdatedPlan({ changed, children, hasRunner = false }: OutdatedP
     <div className={changed ? 'notice outdated' : undefined}>
       {changed && (
         <p>
-          {children} {can(role, 'runPlan') ? 'Recalculate the plan to update them.' : 'A buyer or a manager can recalculate the plan.'}
+          {children} {can(role, 'runPlan') ? t.canRecalculate : t.cannotRecalculate}
         </p>
       )}
-      {!hasRunner && data?.asOf && <PlanRunner asOf={data.asOf} label="Recalculate the plan" />}
+      {!hasRunner && data?.asOf && <PlanRunner asOf={data.asOf} label={t.recalculate} />}
     </div>
   )
 }

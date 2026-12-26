@@ -3,10 +3,10 @@ import { useId, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { Paged } from '../api/types.ts'
 import { useUpdateParams } from '../shell/scope.ts'
-import { plural } from './format.ts'
 import { Pager } from './Pager.tsx'
 import { useRowNavigation } from './rowNavigation.ts'
 import { EmptyState, Loading, ProblemView } from './states.tsx'
+import { useMessages } from '../i18n/index.ts'
 
 export interface Column<T> {
   head: string
@@ -96,16 +96,17 @@ interface PagedTableProps<T> extends Omit<DataTableProps<T>, 'rows' | 'stale'> {
 /** A page of a list with every state it can be in. The page lives in the URL. */
 export function PagedTable<T>({ query, page, loading, empty, ...table }: PagedTableProps<T>) {
   const updateParams = useUpdateParams()
+  const t = useMessages().common
   const { data, error, refetch, isPlaceholderData } = query
   if (error) return <ProblemView error={error} onRetry={refetch} />
   if (!data) return <Loading label={loading} />
   if (data.items.length === 0) {
     if (data.totalCount === 0) return empty
     return (
-      <EmptyState title={`There is no page ${page}`}>
-        <p>The list has {plural(data.totalPages, 'page')}.</p>
+      <EmptyState title={t.noPage(page)}>
+        <p>{t.pageCount(data.totalPages)}</p>
         <button type="button" onClick={() => updateParams({ page: null })}>
-          Go to the first page
+          {t.firstPage}
         </button>
       </EmptyState>
     )

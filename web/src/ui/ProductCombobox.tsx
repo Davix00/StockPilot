@@ -2,6 +2,8 @@ import { useId, useState, type KeyboardEvent, type Ref } from 'react'
 import { useProductSearch } from '../api/queries.ts'
 import type { Product } from '../api/types.ts'
 import { useDebounced } from './hooks.ts'
+import { useMessages } from '../i18n/index.ts'
+import { problemText } from '../i18n/problems.ts'
 
 interface ProductComboboxProps {
   label: string
@@ -23,6 +25,7 @@ export function ProductCombobox({ label, placeholder, note, onChoose, inputRef, 
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const listId = useId()
+  const t = useMessages().ui
   const typed = text.trim()
   const search = useDebounced(typed, 200)
   const minimum = supplierId === null ? 2 : 0
@@ -84,7 +87,7 @@ export function ProductCombobox({ label, placeholder, note, onChoose, inputRef, 
         onKeyDown={onKeyDown}
       />
       <div className="search-results" hidden={!expanded}>
-        <ul id={listId} role="listbox" aria-label="Products">
+        <ul id={listId} role="listbox" aria-label={t.products}>
           {items.map((product, index) => {
             const reason = unavailable?.(product)
             return (
@@ -109,12 +112,12 @@ export function ProductCombobox({ label, placeholder, note, onChoose, inputRef, 
         </ul>
         <p className="search-note" role="status">
           {error
-            ? `Search failed: ${error.message}.`
+            ? t.searchFailed(problemText(error).title)
             : !data
-              ? 'Searching…'
+              ? t.searching
               : items.length === 0
-                ? `No product matches “${search}”. Search the start of a SKU or part of a name.`
-                : `${note}${data.totalCount > items.length ? ` ${data.totalCount - items.length} more match.` : ''}`}
+                ? t.noMatch(search)
+                : `${note}${data.totalCount > items.length ? ` ${t.moreMatches(data.totalCount - items.length)}` : ''}`}
         </p>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import { int } from '../../ui/format.ts'
 import { moveInColumn } from '../../ui/inputColumn.ts'
 import type { ReceiptLine } from './lines.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 interface ReceiveLinesProps {
   rows: ReceiptLine[]
@@ -10,16 +11,18 @@ interface ReceiveLinesProps {
 
 /** What arrived, line by line. It starts with everything pending, so a complete delivery needs no typing. */
 export function ReceiveLines({ rows, onType }: ReceiveLinesProps) {
+  const texts = useMessages()
+  const t = texts.orders
   return (
     <div className="table-scroll">
       <table className="lines editing">
         <thead>
           <tr>
-            <th scope="col">Product</th>
-            <th scope="col" className="num p1">Ordered</th>
-            <th scope="col" className="num p1">Received before</th>
-            <th scope="col" className="num">Pending</th>
-            <th scope="col" className="num">Arrived now</th>
+            <th scope="col">{texts.fields.product}</th>
+            <th scope="col" className="num p1">{t.ordered}</th>
+            <th scope="col" className="num p1">{t.receivedBefore}</th>
+            <th scope="col" className="num">{t.pending}</th>
+            <th scope="col" className="num">{t.arrivedNow}</th>
           </tr>
         </thead>
         <tbody onKeyDown={moveInColumn}>
@@ -39,7 +42,7 @@ export function ReceiveLines({ rows, onType }: ReceiveLinesProps) {
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
-                    aria-label={`Units of ${row.sku} that arrived`}
+                    aria-label={t.unitsArrived(row.sku)}
                     aria-invalid={row.error ? true : undefined}
                     aria-describedby={row.error ? `arrived-error-${row.productId}` : undefined}
                     value={row.text}
@@ -61,7 +64,7 @@ export function ReceiveLines({ rows, onType }: ReceiveLinesProps) {
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">Total</th>
+            <th scope="row">{texts.common.total}</th>
             <td className="p1" />
             <td className="p1" />
             <td className="num">{int(rows.reduce((sum, row) => sum + row.outstandingQty, 0))}</td>

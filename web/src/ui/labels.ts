@@ -1,19 +1,14 @@
 import type { MovementType, TransferStatus } from '../api/inventory.ts'
+import { messages } from '../i18n/index.ts'
 
-export const movementLabel: Record<MovementType, string> = {
-  Receipt: 'Receipt',
-  Sale: 'Sale',
-  TransferOut: 'Transfer out',
-  TransferIn: 'Transfer in',
-  Adjustment: 'Adjustment',
-}
+export const movementTypes: readonly MovementType[] = ['Receipt', 'Sale', 'TransferOut', 'TransferIn', 'Adjustment']
+export const transferStatuses: readonly TransferStatus[] = ['Draft', 'InTransit', 'Received', 'Cancelled']
 
-export const transferLabel: Record<TransferStatus, string> = { Draft: 'Draft', InTransit: 'In transit', Received: 'Received', Cancelled: 'Cancelled' }
+export const country = (code: string) => messages().countries[code] ?? code
 
-const countries: Record<string, string> = { CN: 'China', MX: 'Mexico', US: 'United States' }
-export const country = (code: string) => countries[code] ?? code
+/** ABC classes are codes, except the one for products too new to rank. */
+export const className = (abcClass: string) => (abcClass === 'NEW' ? messages().abc.newClass : abcClass)
 
-/** A signed quantity: the ledger adds and removes stock. */
-export const signed = (n: number) => (n > 0 ? `+${n.toLocaleString('en-US')}` : n.toLocaleString('en-US').replace('-', '−'))
-
+/** Document numbers are data: they are the same in every language. */
 export const transferCode = (id: number) => `TRANSFER-${id}`
+export const orderCode = (id: number) => `PO-${id}`

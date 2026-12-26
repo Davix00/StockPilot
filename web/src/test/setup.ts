@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+import { setLanguage } from '../i18n/language.ts'
 
 // What jsdom does not have. Screens are tested at desktop width unless a test says otherwise.
 window.matchMedia = (query) => {
@@ -21,5 +22,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 
 afterEach(() => {
   cleanup()
+  // Tests are written in English unless they say otherwise.
+  setLanguage('en')
   vi.unstubAllGlobals()
 })

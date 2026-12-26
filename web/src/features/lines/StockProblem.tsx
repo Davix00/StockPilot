@@ -1,25 +1,31 @@
 import { ApiError } from '../../api/client.ts'
 import type { Branch } from '../../api/types.ts'
-import { int, plural } from '../../ui/format.ts'
 import { ProblemView } from '../../ui/states.tsx'
+import { useMessages } from '../../i18n/index.ts'
 
-/** An error of a stock change. Stock that would go negative is told line by line; anything else as the API said it. */
-export function StockProblem({ error, branches, action }: { error: Error; branches: Branch[]; action: string }) {
+/** An error of a stock change. Stock that would go negative is told line by line, under `title`; anything else as usual. */
+export function StockProblem({ error, branches, title }: { error: Error; branches: Branch[]; title: string }) {
+  const texts = useMessages()
+  const t = texts.lines
   const shortages = error instanceof ApiError ? error.problem.shortages : undefined
   if (!shortages?.length) return <ProblemView error={error} />
   const total = (error as ApiError).problem.shortageCount ?? shortages.length
   return (
     <div className="state problem" role="alert">
-      <h2>{action}: there is not enough stock</h2>
-      <p>{plural(total, 'line')} would leave the stock below zero, so none of the lines changed anything.</p>
+      <h2>{title}</h2>
+      <p>{t.belowZero(total)}</p>
       <ul className="shortages">
         {shortages.map((line) => (
           <li key={`${line.branchId}-${line.productId}`}>
-            <span className="sku">{line.sku}</span> has {int(line.onHand)} on hand at{' '}
-            {branches.find((b) => b.id === line.branchId)?.name ?? `branch ${line.branchId}`}, and {int(line.requested)} are needed.
+            {t.shortage(
+              <span className="sku">{line.sku}</span>,
+              line.onHand,
+              branches.find((b) => b.id === line.branchId)?.name ?? texts.common.branchNumber(line.branchId),
+              line.requested,
+            )}
           </li>
         ))}
-        {total > shortages.length && <li>And {plural(total - shortages.length, 'more line')}.</li>}
+        {total > shortages.length && <li>{t.moreLines(total - shortages.length)}</li>}
       </ul>
     </div>
   )

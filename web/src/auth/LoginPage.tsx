@@ -4,19 +4,24 @@ import { Navigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client.ts'
 import { sessionQuery, useDemoAccounts, useSignIn } from '../api/queries.ts'
 import { Brand } from '../ui/tags.tsx'
-import { roleSummary } from './roles.ts'
 import { safeReturnTo } from './session.ts'
+import { LanguageSwitch } from '../i18n/LanguageSwitch.tsx'
+import { pageTitle, useMessages, type Messages } from '../i18n/index.ts'
+import { problemText } from '../i18n/problems.ts'
 
-function signInError(error: Error) {
+function signInError(error: Error, t: Messages['login']) {
   if (error instanceof ApiError) {
-    if (error.status === 401) return { title: 'The user name or the password is not correct.', hint: 'Check both and try again.' }
-    if (error.status === 429) return { title: 'Too many attempts.', hint: 'Wait a minute before you try again.' }
-    return { title: `${error.title}.`, hint: error.detail, traceId: error.traceId }
+    if (error.status === 401) return { title: t.wrongTitle, hint: t.wrongHint }
+    if (error.status === 429) return { title: t.limitTitle, hint: t.limitHint }
+    const { title, detail } = problemText(error)
+    return { title: `${title}.`, hint: detail, traceId: error.traceId }
   }
-  return { title: 'Signing in failed.', hint: 'Try again.' }
+  return { title: t.failedTitle, hint: t.failedHint }
 }
 
 export function LoginPage() {
+  const texts = useMessages()
+  const t = texts.login
   const [params] = useSearchParams()
   const { data: session } = useQuery(sessionQuery)
   const { data: accounts = [] } = useDemoAccounts()
@@ -33,23 +38,26 @@ export function LoginPage() {
       { onError: () => password.current?.select() },
     )
   }
-  const problem = signIn.error && signInError(signIn.error)
+  const problem = signIn.error && signInError(signIn.error, t)
 
   return (
     <main className="login">
-      <title>Sign in - StockPilot</title>
+      <title>{pageTitle(t.title)}</title>
       <section className="login-form">
-        <Brand />
-        <h1>Sign in</h1>
-        <p className="muted">Purchasing and inventory for a truck-parts chain.</p>
-        {params.has('returnTo') && !problem && <p role="status">Sign in to go back to the page you were on.</p>}
+        <div className="login-top">
+          <Brand />
+          <LanguageSwitch />
+        </div>
+        <h1>{t.title}</h1>
+        <p className="muted">{t.tagline}</p>
+        {params.has('returnTo') && !problem && <p role="status">{t.returning}</p>}
         <form onSubmit={submit}>
           <label>
-            User name
+            {t.userName}
             <input name="userName" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
           </label>
           <label>
-            Password
+            {t.password}
             <input ref={password} name="password" type="password" autoComplete="current-password" required />
           </label>
           {problem && (
@@ -57,20 +65,20 @@ export function LoginPage() {
               <strong>{problem.title}</strong> {problem.hint}
               {problem.traceId && (
                 <p className="trace">
-                  Trace ID <code>{problem.traceId}</code>
+                  {texts.problems.traceId} <code>{problem.traceId}</code>
                 </p>
               )}
             </div>
           )}
           <button type="submit" className="primary" disabled={signIn.isPending}>
-            {signIn.isPending ? 'Signing in…' : 'Sign in'}
+            {signIn.isPending ? t.submitting : t.submit}
           </button>
         </form>
       </section>
       {accounts.length > 0 && (
         <section className="demo" aria-labelledby="demo-title">
-          <h2 id="demo-title">Demo accounts</h2>
-          <p className="muted">Pick a role to sign in with one click. All the data is fictional.</p>
+          <h2 id="demo-title">{t.demoTitle}</h2>
+          <p className="muted">{t.demoHelp}</p>
           <ul className="rack">
             {accounts.map(({ userName, displayName, role, password: demoPassword }) => (
               <li key={userName}>
@@ -80,8 +88,8 @@ export function LoginPage() {
                   disabled={signIn.isPending}
                   onClick={() => signIn.mutate({ userName, password: demoPassword })}
                 >
-                  <span className="shelf-code">{role}</span>
-                  <span>{roleSummary[role]}</span>
+                  <span className="shelf-code">{texts.roles.names[role]}</span>
+                  <span>{texts.roles.summary[role]}</span>
                   <span className="muted">{displayName}</span>
                 </button>
               </li>

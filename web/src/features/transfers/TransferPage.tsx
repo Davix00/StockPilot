@@ -8,19 +8,14 @@ import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
 import { useLinkTo, useScope } from '../../shell/scope.ts'
 import { DataTable } from '../../ui/DataTable.tsx'
-import { dateTime, int, plural } from '../../ui/format.ts'
-import { transferCode, transferLabel } from '../../ui/labels.ts'
+import { dateTime, int } from '../../ui/format.ts'
+import { transferCode } from '../../ui/labels.ts'
 import { Modal } from '../../ui/Modal.tsx'
 import { positive } from '../../ui/params.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { StockProblem } from '../lines/StockProblem.tsx'
 import { TransferTag } from './TransferTag.tsx'
-
-const verbs: Record<TransferStep, { button: string; confirm: string }> = {
-  ship: { button: 'Ship', confirm: 'Ship it' },
-  receive: { button: 'Receive', confirm: 'Receive it' },
-  cancel: { button: 'Cancel transfer', confirm: 'Cancel the transfer' },
-}
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function TransferPage() {
   const id = positive(useParams().id)
@@ -28,22 +23,25 @@ export function TransferPage() {
 }
 
 function TransferView({ id }: { id: number }) {
+  const t = useMessages().transfers
   const linkTo = useLinkTo()
   const { data, error, refetch } = useTransfer(id)
   return (
     <div className="page">
-      <title>{`${transferCode(id)} - StockPilot`}</title>
+      <title>{pageTitle(transferCode(id))}</title>
       <p className="back">
-        <Link to={linkTo('/transfers')}>Transfers</Link>
+        <Link to={linkTo('/transfers')}>{t.title}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label="Loading the transfer" />}
+      {!data && !error && <Loading label={t.loadingOne} />}
       {data && <TransferDocument transfer={data.data} etag={data.etag} />}
     </div>
   )
 }
 
 function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string }) {
+  const texts = useMessages()
+  const t = texts.transfers
   const { role } = useSession()
   const { branches, dc } = useScope()
   const linkTo = useLinkTo()
@@ -58,19 +56,13 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
   if (transfer.status === 'InTransit' && can(role, 'moveStock')) steps.push('receive')
 
   const units = transfer.lines.reduce((sum, line) => sum + line.qty, 0)
-  const size = `${plural(units, 'unit')} in ${plural(transfer.lines.length, 'line')}`
+  const size = t.size(units, transfer.lines.length)
   const changed = move.error instanceof ApiError && move.error.status === 412
 
   // The button that was pressed is gone after a change: the title takes the focus.
   useEffect(() => {
     if (move.isSuccess) title.current?.focus()
   }, [move.isSuccess, transfer.status])
-
-  const consequence: Record<TransferStep, string> = {
-    ship: `${size} leave the stock of ${transfer.fromBranchName}. A shipped transfer cannot be undone.`,
-    receive: `${size} enter the stock of ${transfer.toBranchName}. A received transfer cannot be undone.`,
-    cancel: `${size} will not be sent. No stock has moved yet. A cancelled transfer cannot be opened again.`,
-  }
 
   return (
     <>
@@ -79,7 +71,7 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
           {transferCode(transfer.id)} <TransferTag status={transfer.status} />
         </h1>
         <p>
-          <strong>{transfer.fromBranchName}</strong> <span className="muted">to</span> <strong>{transfer.toBranchName}</strong>
+          <strong>{transfer.fromBranchName}</strong> <span className="muted">{t.fromTo}</span> <strong>{transfer.toBranchName}</strong>
         </p>
         {steps.length > 0 && (
           <div className="toolbar-actions">
@@ -91,7 +83,7 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
                 disabled={move.isPending}
                 onClick={() => setConfirming({ step, etag })}
               >
-                {move.isPending && move.variables.step === step ? 'Saving…' : verbs[step].button}
+                {move.isPending && move.variables.step === step ? texts.common.saving : t.actions[step]}
               </button>
             ))}
           </div>
@@ -101,36 +93,31 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
       {transfer.status === 'Cancelled' ? (
         <AfterCancel transfer={transfer} fromDc={transfer.fromBranchId === dc?.id} />
       ) : (
-        <ol className="progress" aria-label="Progress">
-          <Stage label="Drafted" at={transfer.createdAt} />
-          <Stage label="Shipped" at={transfer.shippedAt} />
-          <Stage label="Received" at={transfer.receivedAt} />
+        <ol className="progress" aria-label={t.progress}>
+          <Stage label={t.stageDrafted} at={transfer.createdAt} />
+          <Stage label={t.shipped} at={transfer.shippedAt} />
+          <Stage label={t.received} at={transfer.receivedAt} />
         </ol>
       )}
 
       {changed ? (
         <div className="state problem" role="alert">
-          <h2>Someone changed this transfer while you had it open</h2>
-          <p>
-            Your change was not saved. This is the transfer as it is now: {transferLabel[transfer.status].toLowerCase()}. Check it before you go on.
-          </p>
+          <h2>{t.changedTitle}</h2>
+          <p>{t.changed(t.statuses[transfer.status])}</p>
         </div>
       ) : (
-        move.error && <StockProblem error={move.error} branches={branches} action="Nothing was shipped" />
+        move.error && <StockProblem error={move.error} branches={branches} title={t.nothingShipped} />
       )}
 
-      <section className="list" aria-label="Lines">
-        <p className="list-summary">
-          {size}
-          {transfer.status === 'InTransit' && `, on the way to ${transfer.toBranchName}`}.
-        </p>
+      <section className="list" aria-label={texts.fields.lines}>
+        <p className="list-summary">{t.summary(size, transfer.status === 'InTransit' ? transfer.toBranchName : null)}</p>
         <DataTable
-          label="Lines"
+          label={texts.fields.lines}
           rows={transfer.lines}
           rowKey={(line) => line.productId}
           columns={[
             {
-              head: 'Product',
+              head: texts.fields.product,
               main: true,
               to: (line) => linkTo(`/products/${line.productId}`),
               cell: (line) => (
@@ -139,17 +126,17 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
                 </>
               ),
             },
-            { head: 'Units', num: true, cell: (line) => int(line.qty) },
+            { head: texts.fields.units, num: true, cell: (line) => int(line.qty) },
           ]}
         />
       </section>
 
       {confirming && (
-        <Modal title={`${verbs[confirming.step].button.replace(' transfer', '')} ${transferCode(transfer.id)}?`} onClose={() => setConfirming(null)}>
-          <p>{consequence[confirming.step]}</p>
+        <Modal title={t.confirmTitle[confirming.step](transferCode(transfer.id))} onClose={() => setConfirming(null)}>
+          <p>{t.consequence[confirming.step](size, transfer.fromBranchName, transfer.toBranchName)}</p>
           <div className="modal-actions">
             <button type="button" onClick={() => setConfirming(null)}>
-              Go back
+              {texts.common.goBack}
             </button>
             <button
               type="button"
@@ -159,7 +146,7 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
                 setConfirming(null)
               }}
             >
-              {verbs[confirming.step].confirm}
+              {t.confirm[confirming.step]}
             </button>
           </div>
         </Modal>
@@ -170,22 +157,23 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
 
 /** The plan may have counted the draft as stock on the way; then it suggests too little until it is calculated again. */
 function AfterCancel({ transfer, fromDc }: { transfer: Transfer; fromDc: boolean }) {
+  const t = useMessages().transfers
   const { data } = useDashboard(transfer.toBranchId)
   return (
     <div className="notice cancelled" role="status">
-      <p>Cancelled before it shipped. No stock moved.</p>
+      <p>{t.cancelled}</p>
       {fromDc && data?.planAsOf && (
-        <p>
-          If the plan was calculated while this draft was open, it counted these units as on the way. Recalculate it in{' '}
-          <Link to={`/what-to-buy?branchId=${transfer.toBranchId}`}>What to buy</Link> before you request stock for {transfer.toBranchName} again.
-        </p>
+        <p>{t.afterCancel((text) => <Link to={`/what-to-buy?branchId=${transfer.toBranchId}`}>{text}</Link>, transfer.toBranchName)}</p>
       )}
     </div>
   )
 }
 
-const Stage = ({ label, at }: { label: string; at: string | null }) => (
-  <li className={at ? 'done' : undefined}>
-    <strong>{label}</strong> <span>{at ? dateTime(at) : 'Not yet'}</span>
-  </li>
-)
+function Stage({ label, at }: { label: string; at: string | null }) {
+  const t = useMessages().transfers
+  return (
+    <li className={at ? 'done' : undefined}>
+      <strong>{label}</strong> <span>{at ? dateTime(at) : t.notYet}</span>
+    </li>
+  )
+}

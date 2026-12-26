@@ -1,10 +1,12 @@
 import { Link } from 'react-router'
 import { useDashboard, useDraftOrders } from '../../api/queries.ts'
 import type { Branch, SuggestResult } from '../../api/types.ts'
-import { int, money, moneyShort, plural } from '../../ui/format.ts'
+import { int, money, moneyShort } from '../../ui/format.ts'
 import { Modal } from '../../ui/Modal.tsx'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { PlanRunner } from '../plan/PlanRunner.tsx'
+import { useMessages } from '../../i18n/index.ts'
+import { orderCode } from '../../ui/labels.ts'
 
 interface DraftOrdersProps {
   dc: Branch
@@ -15,12 +17,14 @@ interface DraftOrdersProps {
 }
 
 export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
+  const texts = useMessages()
+  const t = texts.drafts
   const plan = useDashboard(dc.id)
   const draft = useDraftOrders()
 
   if (draft.data) {
     return (
-      <Modal title="Purchase orders drafted" onClose={onClose}>
+      <Modal title={t.doneTitle} onClose={onClose}>
         <DraftResult result={draft.data} asOf={asOf} />
       </Modal>
     )
@@ -28,41 +32,31 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
 
   const lines = plan.data?.purchaseLines ?? 0
   return (
-    <Modal title={`Draft purchase orders for ${dc.name}`} onClose={onClose}>
+    <Modal title={t.title(dc.name)} onClose={onClose}>
       {plan.error ? (
         <ProblemView error={plan.error} onRetry={plan.refetch} />
       ) : !plan.data ? (
-        <Loading label="Counting the lines" />
+        <Loading label={t.counting} />
       ) : lines === 0 ? (
-        <p>The plan has nothing to buy for {dc.name}.</p>
+        <p>{t.nothing(dc.name)}</p>
       ) : (
         <>
-          <p>
-            This turns <strong>{plural(lines, 'suggested line')}</strong> worth <strong>{moneyShort(plan.data.purchaseValue)}</strong> into draft
-            orders, one per supplier, at today’s product costs.
-          </p>
+          <p>{t.question(lines, moneyShort(plan.data.purchaseValue))}</p>
           <ul>
-            {plan.data.changedTargets > 0 && (
-              <li>
-                <strong>
-                  The stock, the transfers or the orders of {plural(plan.data.changedTargets, 'target')} changed after the plan was calculated.
-                </strong>{' '}
-                Recalculate it first to draft quantities that count the change.
-              </li>
-            )}
-            {filtered && <li>The supplier filter does not apply: every supplier with a suggestion gets its order.</li>}
-            <li>Products already on an open draft are skipped, so nothing is ordered twice.</li>
-            <li>Nothing is sent to a supplier. A manager approves or cancels each draft.</li>
+            {plan.data.changedTargets > 0 && <li>{t.outdated(plan.data.changedTargets)}</li>}
+            {filtered && <li>{t.filterIgnored}</li>}
+            <li>{t.skipping}</li>
+            <li>{t.notSent}</li>
           </ul>
         </>
       )}
       {draft.error && <ProblemView error={draft.error} />}
       <div className="modal-actions">
         <button type="button" onClick={onClose}>
-          Cancel
+          {texts.common.cancel}
         </button>
         <button type="button" className="primary" disabled={lines === 0 || draft.isPending} onClick={() => draft.mutate(dc.id)}>
-          {draft.isPending ? 'Drafting…' : 'Draft the orders'}
+          {draft.isPending ? texts.common.drafting : t.submit}
         </button>
       </div>
     </Modal>
@@ -70,26 +64,28 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
 }
 
 function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) {
+  const texts = useMessages()
+  const t = texts.drafts
   const units = result.orders.reduce((sum, order) => sum + order.qtyAdded, 0)
   const value = result.orders.reduce((sum, order) => sum + order.valueAdded, 0)
   return (
     <>
       <p role="status">
         {result.linesAdded === 0
-          ? 'No new lines: every suggestion was already on an open draft.'
-          : `${plural(result.ordersCreated, 'order')} created${result.ordersUpdated > 0 ? ` and ${plural(result.ordersUpdated, 'open draft')} extended` : ''} with ${plural(result.linesAdded, 'line')}.`}
-        {result.linesSkipped > 0 && ` ${plural(result.linesSkipped, 'line')} skipped because an open draft already has the product.`}
+          ? t.noNewLines
+          : t.created(result.ordersCreated, result.ordersUpdated, result.linesAdded)}
+        {result.linesSkipped > 0 && ` ${t.skipped(result.linesSkipped)}`}
       </p>
       {result.orders.length > 0 && (
-        <div className="result-table" tabIndex={0} role="region" aria-label="Drafted orders">
+        <div className="result-table" tabIndex={0} role="region" aria-label={t.table}>
           <table>
             <thead>
               <tr>
-                <th scope="col">Order</th>
-                <th scope="col">Supplier</th>
-                <th scope="col" className="num">Lines</th>
-                <th scope="col" className="num">Units</th>
-                <th scope="col" className="num">Value</th>
+                <th scope="col">{texts.fields.order}</th>
+                <th scope="col">{texts.fields.supplier}</th>
+                <th scope="col" className="num">{texts.fields.lines}</th>
+                <th scope="col" className="num">{texts.fields.units}</th>
+                <th scope="col" className="num">{texts.fields.value}</th>
               </tr>
             </thead>
             <tbody>
@@ -97,12 +93,12 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
                 <tr key={order.purchaseOrderId}>
                   <td>
                     <Link className="sku" to={`/purchase-orders/${order.purchaseOrderId}`}>
-                      PO-{order.purchaseOrderId}
+                      {orderCode(order.purchaseOrderId)}
                     </Link>
                   </td>
                   <td>
                     {order.supplierName}
-                    {!order.created && <span className="muted"> (added to an open draft)</span>}
+                    {!order.created && <span className="muted"> ({t.addedToDraft})</span>}
                   </td>
                   <td className="num">{int(order.linesAdded)}</td>
                   <td className="num">{int(order.qtyAdded)}</td>
@@ -112,7 +108,7 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={2}>Total</th>
+                <th scope="row" colSpan={2}>{texts.common.total}</th>
                 <td className="num">{int(result.linesAdded)}</td>
                 <td className="num">{int(units)}</td>
                 <td className="num">{money(value)}</td>
@@ -122,10 +118,10 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
         </div>
       )}
       <p>
-        <Link to={`/purchase-orders?status=Draft&branchId=${result.branchId}`}>Open the drafts in Purchase orders</Link>
+        <Link to={`/purchase-orders?status=Draft&branchId=${result.branchId}`}>{t.open}</Link>
       </p>
-      <p>The list keeps showing these suggestions until the plan is recalculated. A new plan counts the drafts as on order.</p>
-      <PlanRunner asOf={asOf} label="Recalculate the plan" primary />
+      <p>{t.afterwards}</p>
+      <PlanRunner asOf={asOf} label={texts.plan.recalculate} primary />
     </>
   )
 }

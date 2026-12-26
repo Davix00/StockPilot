@@ -3,6 +3,7 @@ import { useProductStock } from '../../api/inventory.ts'
 import { int } from '../../ui/format.ts'
 import { ProductCombobox } from '../../ui/ProductCombobox.tsx'
 import { MAX_LINES, readQty, type DraftLine } from './lines.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 interface LineEditorProps {
   lines: DraftLine[]
@@ -16,19 +17,21 @@ interface LineEditorProps {
 
 /** Products and quantities, with the stock each line leaves behind. */
 export function LineEditor({ lines, onChange, branchId, effect, allowNegative = false }: LineEditorProps) {
+  const texts = useMessages()
+  const t = texts.lines
   const search = useRef<HTMLInputElement>(null)
   const change = (productId: number, qty: string) => onChange(lines.map((line) => (line.product.id === productId ? { ...line, qty } : line)))
 
   return (
     <div className="line-editor">
       {lines.length > 0 && (
-        <table aria-label="Lines">
+        <table aria-label={texts.fields.lines}>
           <thead>
             <tr>
-              <th scope="col">Product</th>
-              <th scope="col" className="num">On hand</th>
-              <th scope="col" className="num">Quantity</th>
-              <th scope="col" className="num">After</th>
+              <th scope="col">{texts.fields.product}</th>
+              <th scope="col" className="num">{texts.fields.onHand}</th>
+              <th scope="col" className="num">{texts.fields.quantity}</th>
+              <th scope="col" className="num">{t.after}</th>
               <td />
             </tr>
           </thead>
@@ -54,14 +57,14 @@ export function LineEditor({ lines, onChange, branchId, effect, allowNegative = 
       {lines.length < MAX_LINES ? (
         <ProductCombobox
           inputRef={search}
-          label="Add a product"
-          placeholder="Add a product by SKU or name"
-          note="Adds a line."
-          unavailable={(product) => (lines.some((line) => line.product.id === product.id) ? 'already on a line' : null)}
+          label={t.addProduct}
+          placeholder={t.addProductHint}
+          note={t.addProductNote}
+          unavailable={(product) => (lines.some((line) => line.product.id === product.id) ? t.alreadyOnLine : null)}
           onChoose={(product) => onChange([...lines, { product, qty: '' }])}
         />
       ) : (
-        <p className="muted">This is the most one document takes: {MAX_LINES} lines.</p>
+        <p className="muted">{t.limit(MAX_LINES)}</p>
       )}
     </div>
   )
@@ -78,13 +81,14 @@ interface LineRowProps {
 }
 
 function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQty, onDone, onRemove }: LineRowProps) {
+  const texts = useMessages()
   const noteId = useId()
   const stock = useProductStock(product.id)
   // A branch that never moved the product has no row, and no stock.
   const onHand = stock.data && branchId !== null ? (stock.data.find((row) => row.branchId === branchId)?.onHand ?? 0) : null
   const read = readQty(qty, allowNegative)
   const after = onHand !== null && read && 'qty' in read ? onHand + effect * read.qty : null
-  const note = read && 'error' in read ? read.error : after !== null && after < 0 ? `Only ${int(onHand ?? 0)} on hand.` : null
+  const note = read && 'error' in read ? read.error : after !== null && after < 0 ? texts.lines.onlyOnHand(onHand ?? 0) : null
 
   return (
     <tr>
@@ -103,7 +107,7 @@ function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQt
           inputMode={allowNegative ? 'text' : 'numeric'}
           autoComplete="off"
           size={7}
-          aria-label={`Quantity of ${product.sku}`}
+          aria-label={texts.common.quantityOf(product.sku)}
           aria-invalid={note !== null}
           aria-describedby={note ? noteId : undefined}
           value={qty}
@@ -118,8 +122,8 @@ function LineRow({ line: { product, qty }, branchId, effect, allowNegative, onQt
       </td>
       <td className="num">{after === null ? '' : int(after)}</td>
       <td className="num">
-        <button type="button" className="quiet" aria-label={`Remove ${product.sku}`} onClick={onRemove}>
-          Remove
+        <button type="button" className="quiet" aria-label={texts.common.removeItem(product.sku)} onClick={onRemove}>
+          {texts.common.remove}
         </button>
       </td>
     </tr>

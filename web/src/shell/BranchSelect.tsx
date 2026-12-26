@@ -1,9 +1,11 @@
 import { useLocation, useNavigate } from 'react-router'
 import { useScope, useUpdateParams } from './scope.ts'
+import { useMessages } from '../i18n/index.ts'
 
 export function BranchSelect() {
   const { branch, dc, branches, ready } = useScope()
   const updateParams = useUpdateParams()
+  const t = useMessages()
   const navigate = useNavigate()
   const [, module, document] = useLocation().pathname.split('/')
   const stores = branches.filter((b) => !b.isDistributionCenter)
@@ -11,7 +13,7 @@ export function BranchSelect() {
 
   return (
     <label className="branch-select">
-      <span className="visually-hidden">Branch</span>
+      <span className="visually-hidden">{t.fields.branch}</span>
       <select
         value={branch?.id ?? 'all'}
         disabled={!ready}
@@ -21,7 +23,7 @@ export function BranchSelect() {
           else updateParams({ branchId: value, page: null, calc: null })
         }}
       >
-        <option value="all">Whole chain</option>
+        <option value="all">{t.common.wholeChain}</option>
         {dc && (
           <option value={dc.id}>
             {dc.code} {dc.name}

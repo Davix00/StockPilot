@@ -2,41 +2,31 @@ import { useState } from 'react'
 import { useRunPlan } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
-import { date, int, plural } from '../../ui/format.ts'
+import { date } from '../../ui/format.ts'
 import { ProblemView } from '../../ui/states.tsx'
+import { useMessages } from '../../i18n/index.ts'
 
 type Step = 'abc' | 'targets'
 
-const steps: { id: Step; label: string }[] = [
-  { id: 'abc', label: 'Rank products (ABC)' },
-  { id: 'targets', label: 'Calculate targets' },
-]
+const steps: Step[] = ['abc', 'targets']
 
 /** Runs ABC and then the targets for the whole chain, as of the last day with a sale. */
 export function PlanRunner({ asOf, label, primary = false }: { asOf: string; label: string; primary?: boolean }) {
   const { role } = useSession()
+  const t = useMessages().plan
   const [step, setStep] = useState<Step>('abc')
   const run = useRunPlan(setStep)
 
   if (!can(role, 'runPlan')) return null
-  const current = steps.findIndex((s) => s.id === step)
 
   return (
     <div className="plan-runner">
       <button type="button" className={primary ? 'primary' : ''} disabled={run.isPending} onClick={() => run.mutate(asOf)}>
-        {run.isPending ? 'Calculating…' : label}
+        {run.isPending ? t.calculating : label}
       </button>
       <div role="status">
-        {run.isPending && (
-          <span>
-            Step {current + 1} of {steps.length}: {steps[current]?.label}
-          </span>
-        )}
-        {run.isSuccess && (
-          <span>
-            {plural(run.data.targetRows, 'target')} calculated as of {date(run.data.asOf)}, {int(run.data.suggestedRows)} with a suggestion.
-          </span>
-        )}
+        {run.isPending && <span>{t.step(steps.indexOf(step) + 1, steps.length, t.steps[step])}</span>}
+        {run.isSuccess && <span>{t.result(run.data.targetRows, date(run.data.asOf), run.data.suggestedRows)}</span>}
       </div>
       {run.error && <ProblemView error={run.error} />}
     </div>
@@ -46,17 +36,16 @@ export function PlanRunner({ asOf, label, primary = false }: { asOf: string; lab
 /** Shown wherever the plan should be when targets were never calculated. */
 export function NoPlan({ asOf }: { asOf: string }) {
   const { role } = useSession()
+  const texts = useMessages()
+  const t = texts.plan
   return (
     <div className="state no-plan">
-      <h2>There is no purchase plan yet</h2>
-      <p>
-        The plan compares what each branch will sell with the stock it has and the orders on the way. It needs two calculations: rank
-        the products by sales (ABC), then work out a target for each product and branch.
-      </p>
+      <h2>{t.noneTitle}</h2>
+      <p>{t.none}</p>
       {can(role, 'runPlan') ? (
-        <PlanRunner asOf={asOf} label={`Calculate the plan as of ${date(asOf)}`} primary />
+        <PlanRunner asOf={asOf} label={t.calculate(date(asOf))} primary />
       ) : (
-        <p>A buyer or a manager can calculate it. Your role ({role}) can read it afterwards.</p>
+        <p>{t.noneForRole(texts.roles.names[role])}</p>
       )}
     </div>
   )

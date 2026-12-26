@@ -5,9 +5,12 @@ import { ClassTag } from '../../ui/tags.tsx'
 import { OldTag } from '../plan/OutdatedPlan.tsx'
 import { calcParam, type CalcRef } from './filters.ts'
 import { LevelBar } from './LevelBar.tsx'
+import { useMessages } from '../../i18n/index.ts'
 
 interface TargetTableProps {
   rows: PurchaseTarget[]
+  /** The list is only of the distribution center, which is the one that buys. */
+  ofDc: boolean
   showBranch: boolean
   selected: CalcRef | null
   /** With the panel open beside the table, moving through the rows moves the panel too. */
@@ -18,7 +21,9 @@ interface TargetTableProps {
 
 const same = (a: CalcRef | null, b: CalcRef) => a !== null && a.branchId === b.branchId && a.productId === b.productId
 
-export function TargetTable({ rows, showBranch, selected, followFocus, stale, onOpen }: TargetTableProps) {
+export function TargetTable({ rows, ofDc, showBranch, selected, followFocus, stale, onOpen }: TargetTableProps) {
+  const texts = useMessages()
+  const { fields, buying: t } = texts
   const refs = new Map(rows.map((row) => [calcParam(row), { branchId: row.branchId, productId: row.productId }]))
   const navigation = useRowNavigation('target', [...refs.keys()], selected && calcParam(selected), (key) => {
     const ref = refs.get(key)
@@ -30,22 +35,22 @@ export function TargetTable({ rows, showBranch, selected, followFocus, stale, on
       <table className="targets">
         <thead>
           <tr>
-            {showBranch && <th scope="col">Branch</th>}
-            <th scope="col">Product</th>
-            <th scope="col" className="p2">Supplier</th>
-            <th scope="col" className="p1">Class</th>
-            <th scope="col" className="num p2">Demand/day</th>
-            <th scope="col" className="num p4">Lead days</th>
-            <th scope="col" className="num p4">Safety</th>
-            <th scope="col" className="num p3">Reorder at</th>
-            <th scope="col" className="num p1">Target</th>
-            <th scope="col" className="num p1">On hand</th>
-            <th scope="col" className="num p2">In transit</th>
-            <th scope="col" className="num p2">On order</th>
-            <th scope="col" className="p3">Stock to target</th>
-            <th scope="col" className="num">Suggested</th>
-            <th scope="col" className="num p4">Unit cost</th>
-            <th scope="col" className="num">Value</th>
+            {showBranch && <th scope="col">{fields.branch}</th>}
+            <th scope="col">{fields.product}</th>
+            <th scope="col" className="p2">{fields.supplier}</th>
+            <th scope="col" className="p1">{fields.class}</th>
+            <th scope="col" className="num p2">{t.demand}</th>
+            <th scope="col" className="num p4">{t.leadDays}</th>
+            <th scope="col" className="num p4">{t.safety}</th>
+            <th scope="col" className="num p3">{t.reorderAt}</th>
+            <th scope="col" className="num p1">{ofDc ? t.targetOfDc : fields.target}</th>
+            <th scope="col" className="num p1">{fields.onHand}</th>
+            <th scope="col" className="num p2">{fields.inTransit}</th>
+            <th scope="col" className="num p2">{fields.onOrder}</th>
+            <th scope="col" className="p3">{t.stockToTarget}</th>
+            <th scope="col" className="num">{fields.suggested}</th>
+            <th scope="col" className="num p4">{fields.unitCost}</th>
+            <th scope="col" className="num">{fields.value}</th>
           </tr>
         </thead>
         <tbody {...navigation.body}>

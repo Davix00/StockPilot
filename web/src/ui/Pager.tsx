@@ -1,19 +1,18 @@
 import type { Paged } from '../api/types.ts'
-import { int } from './format.ts'
+import { useMessages } from '../i18n/index.ts'
 
 /** "1 to 50 of 974" with the way to the pages around. */
 export function Pager({ list, onPage }: { list: Paged<unknown>; onPage: (page: number) => void }) {
+  const t = useMessages().ui
   const first = (list.page - 1) * list.pageSize + 1
   return (
-    <nav className="pager" aria-label="Pages">
-      <span>
-        {int(first)} to {int(first + list.items.length - 1)} of {int(list.totalCount)}
-      </span>
+    <nav className="pager" aria-label={t.pages}>
+      <span>{t.pageRange(first, first + list.items.length - 1, list.totalCount)}</span>
       <button type="button" disabled={list.page <= 1} onClick={() => onPage(list.page - 1)}>
-        Previous
+        {t.previous}
       </button>
       <button type="button" disabled={list.page >= list.totalPages} onClick={() => onPage(list.page + 1)}>
-        Next
+        {t.next}
       </button>
     </nav>
   )

@@ -1,14 +1,7 @@
 import type { AbcClass, AbcClassSummary, AbcSummary } from './types.ts'
 
-/** The rules of the API: where a class starts within its line, and the share of time its safety stock covers. */
-export const classRules: Record<AbcClass, { sales: string; serviceLevel: number }> = {
-  AAA: { sales: 'First 50% of the sales of a line', serviceLevel: 0.99 },
-  AA: { sales: 'Next 20%', serviceLevel: 0.98 },
-  A: { sales: 'Next 10%', serviceLevel: 0.95 },
-  B: { sales: 'Next 15%', serviceLevel: 0.9 },
-  C: { sales: 'Last 5%, and what did not sell', serviceLevel: 0.85 },
-  NEW: { sales: 'Under 90 days old, not ranked', serviceLevel: 0.95 },
-}
+/** A rule of the API: the share of time that the safety stock of each class covers. */
+export const serviceLevels: Record<AbcClass, number> = { AAA: 0.99, AA: 0.98, A: 0.95, B: 0.9, C: 0.85, NEW: 0.95 }
 
 export interface Segment {
   row: AbcClassSummary

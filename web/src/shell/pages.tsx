@@ -1,15 +1,17 @@
 import { Link, useRouteError } from 'react-router'
 import { ProblemView } from '../ui/states.tsx'
+import { pageTitle, useMessages } from '../i18n/index.ts'
 
-export const NotFound = () => (
-  <div className="page">
-    <title>Page not found - StockPilot</title>
-    <h1>Page not found</h1>
-    <p>
-      There is nothing at this address. <Link to="/">Go to the overview</Link>
-    </p>
-  </div>
-)
+export function NotFound() {
+  const t = useMessages().shell
+  return (
+    <div className="page">
+      <title>{pageTitle(t.notFoundTitle)}</title>
+      <h1>{t.notFoundTitle}</h1>
+      <p>{t.notFound((text) => <Link to="/">{text}</Link>)}</p>
+    </div>
+  )
+}
 
 /** A crash while drawing a page. */
 export function PageError() {

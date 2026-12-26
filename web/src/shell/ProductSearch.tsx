@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { ProductCombobox } from '../ui/ProductCombobox.tsx'
+import { useMediaQuery } from '../ui/hooks.ts'
 import { useLinkTo } from './scope.ts'
+import { useMessages } from '../i18n/index.ts'
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
@@ -11,6 +13,9 @@ export function ProductSearch() {
   const input = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const linkTo = useLinkTo()
+  const t = useMessages().shell
+  // A phone has neither the key nor the room to name it.
+  const narrow = useMediaQuery('(max-width: 859px)')
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -27,10 +32,10 @@ export function ProductSearch() {
   return (
     <ProductCombobox
       inputRef={input}
-      label="Search products by SKU or name"
+      label={t.findProduct}
       shortcut="/"
-      placeholder="Find a product ( / )"
-      note="Opens the product."
+      placeholder={narrow ? t.findProductHint : `${t.findProductHint} ( / )`}
+      note={t.findProductNote}
       onChoose={(product) => {
         input.current?.blur()
         void navigate(linkTo(`/products/${product.id}`))

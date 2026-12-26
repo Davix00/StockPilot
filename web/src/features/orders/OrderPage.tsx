@@ -3,7 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { Versioned } from '../../api/client.ts'
 import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
-import { int, money, plural, unitPrice } from '../../ui/format.ts'
+import { int, money, unitPrice } from '../../ui/format.ts'
 import { LeaveGuard } from '../../ui/LeaveGuard.tsx'
 import { Modal } from '../../ui/Modal.tsx'
 import { Loading, ProblemView } from '../../ui/states.tsx'
@@ -12,9 +12,11 @@ import { applyEdits, describeChanges, receiptLines, toRequestLines, type LineEdi
 import { LinesEditor } from './LinesEditor.tsx'
 import { isStale, useChangeOrder, useOrder, type OrderChange } from './queries.ts'
 import { ReceiveLines } from './ReceiveLines.tsx'
-import { orderActions, statusLabels } from './status.ts'
+import { orderActions } from './status.ts'
 import { StatusTag } from './StatusTag.tsx'
 import type { Order } from './types.ts'
+import { pageTitle, useMessages, type Messages } from '../../i18n/index.ts'
+import { orderCode } from '../../ui/labels.ts'
 
 export function OrderPage() {
   const { orderId = '' } = useParams()
@@ -23,6 +25,7 @@ export function OrderPage() {
 }
 
 function OrderScreen({ id }: { id: number }) {
+  const t = useMessages().orders
   const { data, error, refetch } = useOrder(id)
   const [params] = useSearchParams()
   const location = useLocation()
@@ -33,12 +36,12 @@ function OrderScreen({ id }: { id: number }) {
 
   return (
     <div className="page order">
-      <title>{`PO-${id} - StockPilot`}</title>
+      <title>{pageTitle(orderCode(id))}</title>
       <p className="back">
-        <Link to={back}>Purchase orders</Link>
+        <Link to={back}>{t.title}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label={`Loading PO-${id}`} />}
+      {!data && !error && <Loading label={t.loadingOne(id)} />}
       {data && <OrderBody current={data} />}
     </div>
   )
@@ -48,6 +51,8 @@ type Mode = 'lines' | 'receive'
 type Confirmation = 'approve' | 'cancel' | 'receive'
 
 function OrderBody({ current }: { current: Versioned<Order> }) {
+  const texts = useMessages()
+  const t = texts.orders
   const { role } = useSession()
   const order = current.data
   const actions = orderActions(role, order.status)
@@ -60,7 +65,8 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
   const [confirming, setConfirming] = useState<{ action: Confirmation; etag: string } | null>(null)
   /** The order as it was when the person started; a different version now means that somebody else changed it. */
   const [base, setBase] = useState<Versioned<Order> | null>(null)
-  const [done, setDone] = useState('')
+  /** Written again on every render, so that it follows the language. */
+  const [done, setDone] = useState<((t: Messages['orders']) => string) | null>(null)
 
   // Somebody else may have moved the order on, and then there is nothing left to edit or receive.
   const mode = working && (working === 'lines' ? actions.edit : actions.receive) ? working : null
@@ -79,7 +85,7 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
 
   const start = (next: Mode) => {
     change.reset()
-    setDone('')
+    setDone(null)
     setBase(current)
     setEdits(new Map())
     setArrived(new Map())
@@ -92,16 +98,16 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
   }
   const confirm = (action: Confirmation) => {
     change.reset()
-    setDone('')
+    setDone(null)
     setConfirming({ action, etag: current.etag })
   }
-  const run = (request: OrderChange, message: (order: Order) => string) =>
+  const run = (request: OrderChange, message: (order: Order, t: Messages['orders']) => string) =>
     change.mutate(request, {
       onSuccess: ({ data }) => {
         setConfirming(null)
         setWorking(null)
         setBase(null)
-        setDone(message(data))
+        setDone(() => (t: Messages['orders']) => message(data, t))
       },
       onError: (error) => {
         if (!isStale(error)) return
@@ -111,7 +117,7 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
     })
 
   const save = () =>
-    run({ action: 'lines', etag: current.etag, lines: toRequestLines(edited) }, (o) => `Lines saved: ${plural(o.totals.lineCount, 'line')}, ${money(o.totals.orderedValue)}.`)
+    run({ action: 'lines', etag: current.etag, lines: toRequestLines(edited) }, (o, t) => t.linesSaved(o.totals.lineCount, money(o.totals.orderedValue)))
 
   const failed = change.error && !isStale(change.error) ? <ProblemView error={change.error} /> : null
 
@@ -119,31 +125,31 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
     <>
       <header className="page-head order-head">
         <h1 ref={title} tabIndex={-1}>
-          PO-{order.id} <StatusTag status={order.status} />
+          {orderCode(order.id)} <StatusTag status={order.status} />
         </h1>
         <p>
-          <strong>{order.supplierName}</strong> <span className="muted">to</span> <strong>{order.branchName}</strong>
+          <strong>{order.supplierName}</strong> <span className="muted">{t.supplierToBranch}</span> <strong>{order.branchName}</strong>
         </p>
         {!mode && (
           <div className="toolbar-actions">
             {actions.cancel && (
               <button type="button" onClick={() => confirm('cancel')}>
-                Cancel order
+                {t.cancelOrder}
               </button>
             )}
             {actions.edit && (
               <button type="button" onClick={() => start('lines')}>
-                Edit lines
+                {t.editLines}
               </button>
             )}
             {actions.approve && (
               <button type="button" className="primary" disabled={order.lines.length === 0} onClick={() => confirm('approve')}>
-                Approve
+                {t.approve}
               </button>
             )}
             {actions.receive && (
               <button type="button" className="primary" onClick={() => start('receive')}>
-                Receive goods
+                {t.receiveGoods}
               </button>
             )}
           </div>
@@ -151,58 +157,58 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
       </header>
 
       <p role="status" className={done ? 'success' : ''}>
-        {done}
+        {done?.(t)}
       </p>
       {overtaken && <Overtaken before={base.data} after={order} working={working} open={mode !== null} onDismiss={mode ? undefined : stop} />}
 
       <dl className="figures">
         <div>
-          <dt>Order value</dt>
+          <dt>{t.orderValue}</dt>
           <dd>{money(order.totals.orderedValue)}</dd>
         </div>
         <div>
-          <dt>Units ordered</dt>
+          <dt>{t.unitsOrdered}</dt>
           <dd>{int(order.totals.orderedQty)}</dd>
         </div>
         <div>
-          <dt>Units received</dt>
+          <dt>{t.unitsReceived}</dt>
           <dd>{int(order.totals.receivedQty)}</dd>
         </div>
         <div>
-          <dt>Units pending</dt>
+          <dt>{t.unitsPending}</dt>
           <dd>{order.status === 'Cancelled' ? 0 : int(order.totals.outstandingQty)}</dd>
         </div>
       </dl>
 
       <div className="order-body">
         <section className="list" aria-labelledby="lines-title">
-          <h2 id="lines-title">{mode === 'receive' ? 'What arrived' : mode === 'lines' ? 'Edit the lines' : 'Lines'}</h2>
+          <h2 id="lines-title">{mode === 'receive' ? t.whatArrived : mode === 'lines' ? t.editTitle : texts.fields.lines}</h2>
           {mode === 'lines' ? (
             <>
               <LinesEditor supplierId={order.supplierId} lines={order.lines} edits={edits} onChange={setEdits} />
               {failed}
               <div className="form-actions">
                 <button type="button" onClick={stop}>
-                  Discard changes
+                  {t.discardChanges}
                 </button>
                 <button type="button" className="primary" disabled={!editsReady || change.isPending} onClick={save}>
-                  {change.isPending ? 'Saving…' : 'Save lines'}
+                  {change.isPending ? texts.common.saving : t.saveLines}
                 </button>
               </div>
             </>
           ) : mode === 'receive' ? (
             <>
-              <p className="muted">Every line starts with what is pending. Change the ones that arrived short, and type 0 where nothing came.</p>
+              <p className="muted">{t.receiveHelp}</p>
               <ReceiveLines rows={receipt} onType={(productId, text) => setArrived(new Map(arrived).set(productId, text))} />
               <div className="form-actions">
                 <button type="button" onClick={() => setArrived(new Map(receipt.map((line) => [line.productId, '0'])))}>
-                  Set all to 0
+                  {t.allToZero}
                 </button>
                 <button type="button" onClick={stop}>
-                  Discard
+                  {t.discard}
                 </button>
                 <button type="button" className="primary" disabled={arrivedUnits === 0 || receipt.some((line) => line.error)} onClick={() => confirm('receive')}>
-                  Receive {plural(arrivedUnits, 'unit')}
+                  {t.receiveUnits(arrivedUnits)}
                 </button>
               </div>
             </>
@@ -214,32 +220,20 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
       </div>
 
       {confirming && (
-        <Modal title={confirmationTitle(confirming.action, order.id)} onClose={() => !change.isPending && setConfirming(null)}>
+        <Modal title={t.confirmTitle[confirming.action](order.id)} onClose={() => !change.isPending && setConfirming(null)}>
           {confirming.action === 'approve' && (
-            <p>
-              Approves {plural(order.totals.lineCount, 'line')} worth <strong>{money(order.totals.orderedValue)}</strong> from {order.supplierName}. Its lines can no
-              longer be edited afterwards.
-            </p>
+            <p>{t.approveQuestion(order.totals.lineCount, money(order.totals.orderedValue), order.supplierName)}</p>
           )}
           {confirming.action === 'cancel' && (
-            <p>
-              The order stays in the list as cancelled and cannot be reopened. Its {plural(order.totals.orderedQty, 'unit')} stop counting as on order in the next
-              plan.
-            </p>
+            <p>{t.cancelQuestion(order.totals.orderedQty)}</p>
           )}
           {confirming.action === 'receive' && (
-            <p>
-              Adds <strong>{plural(arrivedUnits, 'unit')}</strong> on {plural(arrivedLines.length, 'line')} to the stock of {order.branchName}.{' '}
-              {arrivedUnits < order.totals.outstandingQty
-                ? `${plural(order.totals.outstandingQty - arrivedUnits, 'unit')} stay pending.`
-                : 'That completes the order.'}{' '}
-              A receipt cannot be undone.
-            </p>
+            <p>{t.receiveQuestion(arrivedUnits, arrivedLines.length, order.branchName, order.totals.outstandingQty - arrivedUnits)}</p>
           )}
           {failed}
           <div className="modal-actions">
             <button type="button" disabled={change.isPending} onClick={() => setConfirming(null)}>
-              Go back
+              {texts.common.goBack}
             </button>
             <button
               type="button"
@@ -249,13 +243,13 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
                 const { action, etag } = confirming
                 if (action === 'receive') {
                   const lines = arrivedLines.map(({ productId, qty }) => ({ productId, qty: Number(qty) }))
-                  run({ action, etag, lines }, (o) => `${plural(arrivedUnits, 'unit')} received. The order is now ${statusLabels[o.status].toLowerCase()}.`)
+                  run({ action, etag, lines }, (o, t) => t.receivedNow(arrivedUnits, t.statuses[o.status]))
                 } else {
-                  run({ action, etag }, () => (action === 'approve' ? 'Order approved.' : 'Order cancelled.'))
+                  run({ action, etag }, (_, t) => (action === 'approve' ? t.approved : t.cancelled))
                 }
               }}
             >
-              {change.isPending ? 'Working…' : { approve: 'Approve the order', cancel: 'Cancel the order', receive: 'Receive the goods' }[confirming.action]}
+              {change.isPending ? t.working : t.confirm[confirming.action]}
             </button>
           </div>
         </Modal>
@@ -264,9 +258,6 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
     </>
   )
 }
-
-const confirmationTitle = (action: Confirmation, id: number) =>
-  ({ approve: `Approve PO-${id}?`, cancel: `Cancel PO-${id}?`, receive: `Receive goods of PO-${id}?` })[action]
 
 interface OvertakenProps {
   before: Order
@@ -280,28 +271,29 @@ interface OvertakenProps {
 
 /** Somebody else changed the order meanwhile: says what is different and what happens to the work in progress. */
 function Overtaken({ before, after, working, open, onDismiss }: OvertakenProps) {
+  const t = useMessages().orders
   const changes = describeChanges(before, after)
   return (
     <div className="notice overtaken" role="alert">
-      <h2>Someone else changed this order</h2>
+      <h2>{t.overtakenTitle}</h2>
       <p>
         {open
-          ? 'The order was read again and what you typed is still here. Check it against the change, then save.'
+          ? t.overtakenOpen
           : working
-            ? `The order is now ${statusLabels[after.status].toLowerCase()}, so what you typed can no longer be saved.`
-            : 'Nothing was done. The order was read again: check it before you repeat the action.'}
+            ? t.overtakenClosed(t.statuses[after.status])
+            : t.overtakenIdle}
       </p>
       {changes.length > 0 && (
         <ul>
           {changes.slice(0, 6).map((text) => (
             <li key={text}>{text}</li>
           ))}
-          {changes.length > 6 && <li>And {changes.length - 6} more changes.</li>}
+          {changes.length > 6 && <li>{t.moreChanges(changes.length - 6)}</li>}
         </ul>
       )}
       {onDismiss && (
         <button type="button" onClick={onDismiss}>
-          Dismiss
+          {t.dismiss}
         </button>
       )}
     </div>
@@ -309,19 +301,21 @@ function Overtaken({ before, after, working, open, onDismiss }: OvertakenProps) 
 }
 
 function LinesTable({ order }: { order: Order }) {
-  if (order.lines.length === 0) return <p className="muted">This order has no lines.</p>
+  const texts = useMessages()
+  const { fields, orders: t } = texts
+  if (order.lines.length === 0) return <p className="muted">{t.noLines}</p>
   const { totals } = order
   return (
     <div className="table-scroll">
       <table className="lines">
         <thead>
           <tr>
-            <th scope="col">Product</th>
-            <th scope="col" className="num">Ordered</th>
-            <th scope="col" className="num p1">Received</th>
-            <th scope="col" className="num">Pending</th>
-            <th scope="col" className="num p1">Unit cost</th>
-            <th scope="col" className="num">Value</th>
+            <th scope="col">{fields.product}</th>
+            <th scope="col" className="num">{t.ordered}</th>
+            <th scope="col" className="num p1">{t.received}</th>
+            <th scope="col" className="num">{t.pending}</th>
+            <th scope="col" className="num p1">{fields.unitCost}</th>
+            <th scope="col" className="num">{fields.value}</th>
           </tr>
         </thead>
         <tbody>
@@ -340,7 +334,7 @@ function LinesTable({ order }: { order: Order }) {
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">{plural(totals.lineCount, 'line')}</th>
+            <th scope="row">{texts.common.lines(totals.lineCount)}</th>
             <td className="num">{int(totals.orderedQty)}</td>
             <td className="num p1">{int(totals.receivedQty)}</td>
             <td className="num">{order.status === 'Cancelled' ? 0 : int(totals.outstandingQty)}</td>

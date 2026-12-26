@@ -1,35 +1,40 @@
+import type { Messages } from '../i18n/index.ts'
+
+type Texts = Messages['shell']
+
 export interface Module {
   path: string
-  label: string
+  /** Its name in the texts of the shell. */
+  page: keyof Texts['pages']
 }
 
-export const navigation: { group: string | null; modules: Module[] }[] = [
-  { group: null, modules: [{ path: '/', label: 'Overview' }] },
+export const navigation: { group: keyof Texts['groups'] | null; modules: Module[] }[] = [
+  { group: null, modules: [{ path: '/', page: 'overview' }] },
   {
-    group: 'Purchasing',
+    group: 'purchasing',
     modules: [
-      { path: '/what-to-buy', label: 'What to buy' },
-      { path: '/purchase-orders', label: 'Purchase orders' },
+      { path: '/what-to-buy', page: 'buying' },
+      { path: '/purchase-orders', page: 'orders' },
     ],
   },
   {
-    group: 'Inventory',
+    group: 'inventory',
     modules: [
-      { path: '/stock', label: 'Stock' },
-      { path: '/movements', label: 'Movements' },
-      { path: '/transfers', label: 'Transfers' },
+      { path: '/stock', page: 'stock' },
+      { path: '/movements', page: 'movements' },
+      { path: '/transfers', page: 'transfers' },
     ],
   },
   {
-    group: 'Analysis',
-    modules: [{ path: '/abc', label: 'ABC' }],
+    group: 'analysis',
+    modules: [{ path: '/abc', page: 'abc' }],
   },
   {
-    group: 'Catalog',
+    group: 'catalog',
     modules: [
-      { path: '/products', label: 'Products' },
-      { path: '/suppliers', label: 'Suppliers' },
-      { path: '/branches', label: 'Branches' },
+      { path: '/products', page: 'products' },
+      { path: '/suppliers', page: 'suppliers' },
+      { path: '/branches', page: 'branches' },
     ],
   },
 ]

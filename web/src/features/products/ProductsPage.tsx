@@ -3,14 +3,16 @@ import { useProductLines, useProducts } from '../../api/inventory.ts'
 import { useLinkTo, useUpdateParams } from '../../shell/scope.ts'
 import { PagedTable } from '../../ui/DataTable.tsx'
 import { SearchField } from '../../ui/fields.tsx'
-import { plural } from '../../ui/format.ts'
 import { positive, readPage } from '../../ui/params.ts'
 import { EmptyState } from '../../ui/states.tsx'
 import { productColumns } from './productColumns.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 const PAGE_SIZE = 50
 
 export function ProductsPage() {
+  const texts = useMessages()
+  const t = texts.catalog
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const linkTo = useLinkTo()
@@ -22,17 +24,17 @@ export function ProductsPage() {
 
   return (
     <div className="page">
-      <title>Products - StockPilot</title>
+      <title>{pageTitle(t.products)}</title>
       <header className="page-head">
-        <h1>Products</h1>
-        <p className="muted">{products.data && `${plural(products.data.totalCount, 'product')} by SKU.`}</p>
+        <h1>{t.products}</h1>
+        <p className="muted">{products.data && t.productCount(products.data.totalCount)}</p>
       </header>
       <div className="toolbar">
-        <SearchField label="Search" placeholder="SKU or name" value={search} onChange={(q) => updateParams({ q: q || null, page: null }, { replace: true })} />
+        <SearchField label={texts.fields.search} placeholder={texts.fields.skuOrName} value={search} onChange={(q) => updateParams({ q: q || null, page: null }, { replace: true })} />
         <label>
-          Line
+          {texts.fields.line}
           <select value={lineId ?? ''} onChange={(event) => updateParams({ lineId: event.target.value || null, page: null })}>
-            <option value="">All lines</option>
+            <option value="">{texts.fields.allLines}</option>
             {lines.data?.map((line) => (
               <option key={line.id} value={line.id}>
                 {line.name} ({line.productCount})
@@ -41,22 +43,22 @@ export function ProductsPage() {
           </select>
         </label>
       </div>
-      <section className="list" aria-label="Products">
+      <section className="list" aria-label={t.products}>
         <PagedTable
-          label="Products"
+          label={t.products}
           query={products}
           page={page}
-          loading="Loading the products"
+          loading={t.loadingProducts}
           empty={
-            <EmptyState title="No product matches">
-              <p>Search the start of a SKU or part of a name.</p>
+            <EmptyState title={texts.common.noProductMatches}>
+              <p>{t.searchHelp}</p>
               <button type="button" onClick={() => updateParams({ q: null, lineId: null, page: null })}>
-                Clear the filters
+                {texts.common.clearFilters}
               </button>
             </EmptyState>
           }
           rowKey={(row) => row.id}
-          columns={productColumns((row) => linkTo(`/products/${row.id}`), { supplier: true })}
+          columns={productColumns(texts, (row) => linkTo(`/products/${row.id}`), { supplier: true })}
         />
       </section>
     </div>

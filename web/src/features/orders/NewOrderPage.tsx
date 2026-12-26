@@ -9,35 +9,40 @@ import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
 import { applyEdits, toRequestLines, type LineEdits } from './lines.ts'
 import { LinesEditor } from './LinesEditor.tsx'
 import { useCreateOrder } from './queries.ts'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function NewOrderPage() {
+  const texts = useMessages()
+  const t = texts.orders
   const { role } = useSession()
   const { ready } = useScope()
   const allowed = can(role, 'draftOrders')
   return (
     <div className="page order">
-      <title>New purchase order - StockPilot</title>
+      <title>{pageTitle(t.newTitle)}</title>
       <p className="back">
-        <Link to="/purchase-orders">Purchase orders</Link>
+        <Link to="/purchase-orders">{t.title}</Link>
       </p>
       <header className="page-head">
-        <h1>New purchase order</h1>
-        <p className="muted">It is saved as a draft. Nothing is sent to the supplier.</p>
+        <h1>{t.newTitle}</h1>
+        <p className="muted">{t.newHelp}</p>
       </header>
       {!allowed ? (
-        <EmptyState title="Your role cannot draft orders">
-          <p>A buyer or a manager writes the drafts. Your role ({role}) can read them.</p>
+        <EmptyState title={t.cannotDraftTitle}>
+          <p>{t.cannotDraft(texts.roles.names[role])}</p>
         </EmptyState>
       ) : ready ? (
         <NewOrderForm />
       ) : (
-        <Loading label="Loading the branches" />
+        <Loading label={t.loadingBranches} />
       )}
     </div>
   )
 }
 
 function NewOrderForm() {
+  const texts = useMessages()
+  const t = texts.orders
   const { branch, dc, branches } = useScope()
   const [params] = useSearchParams()
   const navigate = useNavigate()
@@ -66,18 +71,18 @@ function NewOrderForm() {
     >
       <div className="toolbar fields">
         <label>
-          Supplier
+          {texts.fields.supplier}
           <select value={chosen ? supplier : ''} disabled={lines.length > 0} onChange={(event) => setSupplier(event.target.value)}>
-            <option value="">Choose a supplier</option>
+            <option value="">{t.chooseSupplier}</option>
             {suppliers.data?.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} ({s.origin}, {s.leadTimeDays} days)
+                {texts.fields.supplierOption(s.name, s.origin, s.leadTimeDays)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Deliver to
+          {t.deliverTo}
           <select value={branchId} onChange={(event) => setBranchId(event.target.value)}>
             {branches
               .toSorted((a, b) => Number(b.isDistributionCenter) - Number(a.isDistributionCenter))
@@ -89,25 +94,25 @@ function NewOrderForm() {
           </select>
         </label>
         <label>
-          Expected (optional)
+          {t.expectedOptional}
           <input type="date" value={expectedDate} onChange={(event) => setExpectedDate(event.target.value)} />
         </label>
       </div>
       {suppliers.error && <ProblemView error={suppliers.error} onRetry={suppliers.refetch} />}
-      {lines.length > 0 && <p className="muted">An order has one supplier: remove the lines to choose another.</p>}
-      <section className="list" aria-label="Lines">
+      {lines.length > 0 && <p className="muted">{t.oneSupplier}</p>}
+      <section className="list" aria-label={texts.fields.lines}>
         {chosen ? (
           <LinesEditor supplierId={chosen.id} lines={[]} edits={edits} onChange={setEdits} />
         ) : (
-          <EmptyState title="Choose the supplier first">
-            <p>The order can only have products that this supplier sells.</p>
+          <EmptyState title={t.supplierFirstTitle}>
+            <p>{t.supplierFirst}</p>
           </EmptyState>
         )}
         {create.error && <ProblemView error={create.error} />}
         {chosen && (
           <div className="form-actions">
             <button type="submit" className="primary" disabled={!ready || create.isPending}>
-              {create.isPending ? 'Saving…' : 'Save draft'}
+              {create.isPending ? texts.common.saving : t.saveDraft}
             </button>
           </div>
         )}

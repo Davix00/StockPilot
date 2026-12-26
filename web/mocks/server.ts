@@ -122,11 +122,11 @@ export class MockApi {
 
   private login({ userName, password }: { userName: string; password: string }) {
     const failed = this.failedLogins.get(userName) ?? 0
-    if (failed >= MAX_FAILED_LOGINS) return problem(429, 'Too many sign-in attempts', 'Wait a minute and try again.')
+    if (failed >= MAX_FAILED_LOGINS) return problem(429, 'Too many sign-in attempts', 'Try again in 60 seconds.', { code: 'tooManySignIns', params: { seconds: 60 } })
     const account = demoAccounts.find((a) => a.userName === userName && a.password === password)
     if (!account) {
       this.failedLogins.set(userName, failed + 1)
-      return problem(401, 'The user name or the password is not correct')
+      return problem(401, 'Sign-in failed', 'The user name or the password is not correct.', { code: 'signInFailed' })
     }
     this.failedLogins.delete(userName)
     const id = `s${this.nextId++}`
@@ -213,7 +213,7 @@ export class MockApi {
   private explain(state: SessionState, branchId: number, productId: number) {
     const found = state.planAsOf && explanations.find((e) => e.branchId === branchId && e.productId === productId)
     if (!found) {
-      return problem(404, 'Purchase target not found', `There is no purchase target for product ${productId} in branch ${branchId}.`)
+      return problem(404, 'Purchase target not found', `There is no purchase target for product ${productId} in branch ${branchId}.`, { code: 'purchaseTargetNotFound', params: { branchId, productId } })
     }
     const currentPosition = positionsNow(state).get(keyOf(found)) ?? found.position
     const position = state.positions.get(keyOf(found)) ?? found.position

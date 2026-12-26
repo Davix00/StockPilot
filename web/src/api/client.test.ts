@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { problemText } from '../i18n/problems.ts'
 import { api, ApiError, buildUrl } from './client.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -17,25 +18,29 @@ it('puts every call under /api and leaves empty parameters out', () => {
 
 it('reads problem details with their trace id', async () => {
   answer(JSON.stringify({ title: 'Branch not found', detail: 'There is no branch with id 99.', traceId: 'abc' }), { status: 404 })
-  expect(await failure()).toMatchObject({ status: 404, title: 'Branch not found', detail: 'There is no branch with id 99.', traceId: 'abc' })
+  const error = await failure()
+  expect(error).toMatchObject({ status: 404, traceId: 'abc' })
+  expect(problemText(error)).toEqual({ title: 'Branch not found', detail: 'There is no branch with id 99.' })
 })
 
 it('joins validation messages into the detail', async () => {
   answer(JSON.stringify({ title: 'One or more validation errors occurred.', errors: { page: ['Page is too small.'] } }), { status: 400 })
-  expect((await failure()).detail).toBe('Page is too small.')
+  expect(problemText(await failure()).detail).toBe('Page is too small.')
 })
 
 it('survives an error without a JSON body', async () => {
   answer('<html>Bad gateway</html>', { status: 502 })
-  expect(await failure()).toMatchObject({ status: 502, title: 'The server answered with an error (502)' })
+  expect(problemText(await failure()).title).toBe('The server answered with an error (502)')
 })
 
 it('reports a server that does not answer as status 0', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
-  expect(await failure()).toMatchObject({ status: 0, title: 'The server did not answer' })
+  const error = await failure()
+  expect(error.status).toBe(0)
+  expect(problemText(error).title).toBe('The server did not answer')
 })
 
 it('does not take an HTML page for data', async () => {
   answer('<html></html>', { status: 200 })
-  expect((await failure()).title).toMatch(/cannot read/)
+  expect(problemText(await failure()).title).toMatch(/cannot read/)
 })

@@ -1,22 +1,24 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { useTransfers, type TransferStatus } from '../../api/inventory.ts'
+import { useTransfers } from '../../api/inventory.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useLinkTo, useScope, useUpdateParams } from '../../shell/scope.ts'
 import { PagedTable } from '../../ui/DataTable.tsx'
 import { date, int } from '../../ui/format.ts'
-import { transferCode, transferLabel } from '../../ui/labels.ts'
+import { transferCode, transferStatuses } from '../../ui/labels.ts'
 import { oneOf, readPage } from '../../ui/params.ts'
 import { EmptyState } from '../../ui/states.tsx'
 import { NewTransfer } from './NewTransfer.tsx'
 import { RequestStock } from './RequestStock.tsx'
 import { TransferTag } from './TransferTag.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 const PAGE_SIZE = 50
-const statuses = Object.keys(transferLabel) as TransferStatus[]
 
 export function TransfersPage() {
+  const texts = useMessages()
+  const t = texts.transfers
   const { role } = useSession()
   const { branch, dc, ready } = useScope()
   const [params] = useSearchParams()
@@ -25,75 +27,75 @@ export function TransfersPage() {
   const linkTo = useLinkTo()
   const [dialog, setDialog] = useState<'new' | 'request' | null>(null)
 
-  const status = oneOf(params.get('status'), statuses)
+  const status = oneOf(params.get('status'), transferStatuses)
   const page = readPage(params)
   const transfers = useTransfers({ branchId: branch?.id ?? null, status, page, pageSize: PAGE_SIZE }, ready)
   const open = (id: number) => void navigate(linkTo(`/transfers/${id}`))
 
   return (
     <div className="page">
-      <title>Transfers - StockPilot</title>
+      <title>{pageTitle(t.title)}</title>
       <header className="page-head">
-        <h1>Transfers</h1>
-        <p className="muted">{branch ? `To and from ${branch.name}, newest first.` : 'Between every branch, newest first.'}</p>
+        <h1>{t.title}</h1>
+        <p className="muted">{branch ? t.ofBranch(branch.name) : t.ofChain}</p>
       </header>
       <div className="toolbar">
         <fieldset className="segmented">
-          <legend className="visually-hidden">Status</legend>
-          {[null, ...statuses].map((value) => (
+          <legend className="visually-hidden">{texts.fields.status}</legend>
+          {[null, ...transferStatuses].map((value) => (
             <label key={value ?? 'all'}>
               <input type="radio" name="transfer-status" checked={status === value} onChange={() => updateParams({ status: value, page: null })} />
-              <span>{value ? transferLabel[value] : 'All'}</span>
+              <span>{value ? t.statuses[value] : texts.common.all}</span>
             </label>
           ))}
         </fieldset>
         <div className="toolbar-actions">
           {can(role, 'moveStock') && (
             <button type="button" onClick={() => setDialog('new')}>
-              New transfer
+              {t.new}
             </button>
           )}
           {can(role, 'requestStock') && !branch?.isDistributionCenter && (
             <button type="button" className="primary" onClick={() => setDialog('request')}>
-              Request suggested stock
+              {t.request}
             </button>
           )}
         </div>
       </div>
-      <section className="list" aria-label="Transfers">
+      <section className="list" aria-label={t.title}>
         <PagedTable
-          label="Transfers"
+          label={t.title}
           query={transfers}
           page={page}
-          loading="Loading the transfers"
+          loading={t.loading}
           empty={
-            <EmptyState title={status ? `No transfer is ${transferLabel[status].toLowerCase()}` : 'No transfers yet'}>
-              <p>{status ? 'Another status may have some.' : `A store asks ${dc?.name ?? 'the distribution center'} for stock with a transfer.`}</p>
+            <EmptyState title={status ? t.noneWith(t.statuses[status]) : t.noneTitle}>
+              <p>{status ? t.tryAnother : t.none(dc?.name ?? texts.common.distributionCenter)}</p>
               {status && (
                 <button type="button" onClick={() => updateParams({ status: null, page: null })}>
-                  Show every status
+                  {t.showAll}
                 </button>
               )}
             </EmptyState>
           }
           rowKey={(row) => row.id}
           columns={[
-            { head: 'Transfer', to: (row) => linkTo(`/transfers/${row.id}`), cell: (row) => <span className="sku">{transferCode(row.id)}</span> },
+            { head: t.transfer, to: (row) => linkTo(`/transfers/${row.id}`), cell: (row) => <span className="sku">{transferCode(row.id)}</span> },
             {
-              head: 'Route',
+              head: t.route,
               main: true,
               cell: (row) => (
                 <span className="route">
-                  <span>{row.fromBranchName}</span> <span>to {row.toBranchName}</span>
+                  <span>{row.fromBranchName}</span> <span>{t.toBranch(row.toBranchName)}</span>
                 </span>
               ),
             },
-            { head: 'Status', cell: (row) => <TransferTag status={row.status} /> },
-            { head: 'Created', leaves: 1, cell: (row) => date(row.createdAt) },
-            { head: 'Shipped', leaves: 2, cell: (row) => row.shippedAt && date(row.shippedAt) },
-            { head: 'Received', leaves: 2, cell: (row) => row.receivedAt && date(row.receivedAt) },
-            { head: 'Lines', num: true, leaves: 1, cell: (row) => int(row.lineCount) },
-            { head: 'Units', num: true, cell: (row) => int(row.totalQty) },
+            { head: texts.fields.status, cell: (row) => <TransferTag status={row.status} /> },
+            { head: t.created, leaves: 1, cell: (row) => date(row.createdAt) },
+            { head: t.shipped, leaves: 2, cell: (row) => row.shippedAt && date(row.shippedAt) },
+            { head: t.received, leaves: 2, cell: (row) => row.receivedAt && date(row.receivedAt) },
+            { head: texts.fields.lines, num: true, leaves: 1, cell: (row) => int(row.lineCount) },
+            { head: texts.fields.units, num: true, cell: (row) => int(row.totalQty) },
           ]}
         />
       </section>

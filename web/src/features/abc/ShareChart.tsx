@@ -1,5 +1,7 @@
-import { int, moneyShort, percent } from '../../ui/format.ts'
+import { moneyShort, percent } from '../../ui/format.ts'
 import type { Segment } from './classes.ts'
+import { useMessages } from '../../i18n/index.ts'
+import { className } from '../../ui/labels.ts'
 
 interface ShareChartProps {
   segments: Segment[]
@@ -16,6 +18,7 @@ const pct = (n: number) => `${n * 100}%`
  * sales. The table beside it has every number and works from the keyboard, so this is hidden from assistive technology.
  */
 export function ShareChart({ segments, active, onActive, onChoose }: ShareChartProps) {
+  const t = useMessages().abc
   const shown = segments.find(({ row }) => row.abcClass === active)?.row
   const events = (abcClass: string) => ({
     onPointerEnter: () => onActive(abcClass),
@@ -37,7 +40,7 @@ export function ShareChart({ segments, active, onActive, onChoose }: ShareChartP
         .filter((segment) => segment[key].width >= 0.07)
         .map((segment) => (
           <span key={segment.row.abcClass} style={{ left: pct(segment[key].from), width: pct(segment[key].width) }}>
-            <b>{segment.row.abcClass}</b> {percent(segment[key].width)}
+            <b>{className(segment.row.abcClass)}</b> {percent(segment[key].width)}
           </span>
         ))}
     </div>
@@ -45,7 +48,7 @@ export function ShareChart({ segments, active, onActive, onChoose }: ShareChartP
 
   return (
     <div className="share-chart" aria-hidden="true">
-      <p className="share-title">Products</p>
+      <p className="share-title">{t.products}</p>
       {labels('products')}
       {bar('products')}
       <svg viewBox="0 0 100 40" preserveAspectRatio="none">
@@ -56,11 +59,11 @@ export function ShareChart({ segments, active, onActive, onChoose }: ShareChartP
       </svg>
       {bar('sales')}
       {labels('sales')}
-      <p className="share-title">Sales at cost</p>
+      <p className="share-title">{t.salesAtCost}</p>
       <p className="share-readout">
         {shown
-          ? `${shown.abcClass}: ${int(shown.products)} products sold ${int(shown.salesQty)} units worth ${moneyShort(shown.salesValue)}.`
-          : 'Point at a class to read it. Choose it to list its products.'}
+          ? t.readout(className(shown.abcClass), shown.products, shown.salesQty, moneyShort(shown.salesValue))
+          : t.readoutHint}
       </p>
     </div>
   )

@@ -4,6 +4,7 @@ import type { Branch } from '../../api/types.ts'
 import { int, money } from '../../ui/format.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { groupByZone } from './zones.ts'
+import { useMessages } from '../../i18n/index.ts'
 
 interface BranchesByZoneProps {
   branches: Branch[]
@@ -15,22 +16,24 @@ interface BranchesByZoneProps {
 
 /** The branches of each zone with the value of their stock and what is missing from the shelf. */
 export function BranchesByZone({ branches, to, stockoutsTo, selected }: BranchesByZoneProps) {
+  const texts = useMessages()
+  const t = texts.catalog
   const { data, error, refetch } = useDashboard(null)
   if (error) return <ProblemView error={error} onRetry={refetch} />
-  if (!data || branches.length === 0) return <Loading label="Loading the branches" />
+  if (!data || branches.length === 0) return <Loading label={t.loadingBranches} />
 
   const zones = groupByZone(branches, data.branches)
   const max = Math.max(...data.branches.map((b) => b.inventoryValue), 1)
   return (
     <div className="table-scroll">
-      <table className="branch-table zones" aria-label="Branches by zone">
+      <table className="branch-table zones" aria-label={t.branchesByZone}>
         <thead>
           <tr>
-            <th scope="col">Branch</th>
-            <th scope="col" className="wide-only">City</th>
-            <th scope="col" className="num">Inventory value</th>
+            <th scope="col">{texts.fields.branch}</th>
+            <th scope="col" className="wide-only">{t.city}</th>
+            <th scope="col" className="num">{texts.fields.inventoryValue}</th>
             <td className="wide-only" />
-            <th scope="col" className="num">Stockouts</th>
+            <th scope="col" className="num">{texts.fields.stockouts}</th>
           </tr>
         </thead>
         {zones.map((zone) => (
@@ -60,7 +63,7 @@ export function BranchesByZone({ branches, to, stockoutsTo, selected }: Branches
                   {openStockouts === 0 ? (
                     0
                   ) : (
-                    <Link to={stockoutsTo(branch)} aria-label={`${int(openStockouts)} out of stock at ${branch.name}`}>
+                    <Link to={stockoutsTo(branch)} aria-label={t.outAt(openStockouts, branch.name)}>
                       {int(openStockouts)}
                     </Link>
                   )}

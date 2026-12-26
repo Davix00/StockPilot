@@ -5,20 +5,24 @@ import type { Paged } from '../../api/types.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useScope, useUpdateParams } from '../../shell/scope.ts'
-import { date, dayMonth, int, money, moneyShort, percent, percentColumn, plural } from '../../ui/format.ts'
+import { date, dayMonth, int, money, moneyShort, percent, percentColumn } from '../../ui/format.ts'
 import { Pager } from '../../ui/Pager.tsx'
 import { useRowNavigation } from '../../ui/rowNavigation.ts'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
-import { classRules, segments } from './classes.ts'
+import { segments, serviceLevels } from './classes.ts'
 import { useAbcRows, useAbcSummary, useProductLines, useRunAbc, useZones } from './queries.ts'
 import { ShareChart } from './ShareChart.tsx'
-import { abcClasses, type AbcRow, type AbcSummary } from './types.ts'
+import { abcClasses, type AbcClass, type AbcRow, type AbcSummary } from './types.ts'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
+import { className } from '../../ui/labels.ts'
 
 const PAGE_SIZE = 50
 const positive = (text: string | null) => (text !== null && /^[1-9]\d{0,8}$/.test(text) ? Number(text) : null)
 
 export function AbcPage() {
+  const texts = useMessages()
+  const t = texts.abc
   const { branch, ready } = useScope()
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
@@ -41,32 +45,29 @@ export function AbcPage() {
   const rows = useAbcRows({ level, ...scope, class: abcClass, lineId, page, pageSize: PAGE_SIZE }, settled && ranked && !sellsNothing)
 
   const error = summary.error ?? rows.error ?? zones.error
-  const place = level === 'zone' ? (zone?.name ?? '') : (branch?.name ?? 'the whole chain')
+  const place = level === 'zone' ? (zone?.name ?? '') : (branch?.name ?? t.theChain)
 
   return (
     <div className="page">
-      <title>ABC - StockPilot</title>
+      <title>{pageTitle(t.pageTitle)}</title>
       <header className="page-head">
-        <h1>ABC classes</h1>
-        <p className="muted">
-          Products ranked by sales within their line
-          {data?.periodStart && data.periodEnd && `, ${dayMonth(data.periodStart)} to ${date(data.periodEnd)}`}.
-        </p>
+        <h1>{t.title}</h1>
+        <p className="muted">{t.subtitle(data?.periodStart ? dayMonth(data.periodStart) : null, data?.periodEnd ? date(data.periodEnd) : null)}</p>
       </header>
 
       <div className="toolbar">
         <fieldset className="segmented">
-          <legend className="visually-hidden">Ranked by</legend>
+          <legend className="visually-hidden">{t.rankedBy}</legend>
           {(['branch', 'zone'] as const).map((value) => (
             <label key={value}>
               <input type="radio" name="level" checked={level === value} onChange={() => updateParams({ level: value === 'zone' ? 'zone' : null, zoneId: null, page: null })} />
-              <span>{value === 'branch' ? 'By branch' : 'By zone'}</span>
+              <span>{value === 'branch' ? t.byBranch : t.byZone}</span>
             </label>
           ))}
         </fieldset>
         {level === 'zone' && (
           <label>
-            Zone
+            {t.zone}
             <select value={zone?.id ?? ''} onChange={(event) => updateParams({ zoneId: event.target.value, page: null })}>
               {zones.data?.map((z) => (
                 <option key={z.id} value={z.id}>
@@ -76,24 +77,21 @@ export function AbcPage() {
             </select>
           </label>
         )}
-        {level === 'zone' && branch && <span className="muted">The branch above does not apply here.</span>}
-        {ranked && <AbcRunner label="Recalculate the classes" />}
+        {level === 'zone' && branch && <span className="muted">{t.branchIgnored}</span>}
+        {ranked && <AbcRunner label={t.recalculate} />}
       </div>
 
       {error ? (
         <ProblemView error={error} onRetry={() => Promise.all([summary.refetch(), rows.refetch(), zones.refetch()])} />
       ) : !data ? (
-        <Loading label="Loading the classes" />
+        <Loading label={t.loading} />
       ) : !ranked ? (
         <NeverRanked />
       ) : sellsNothing ? (
-        <EmptyState title={`${branch.name} sells nothing, so it has no ranking of its own`}>
-          <p>
-            It supplies the stores. Its targets use the classes of the whole chain, with the sales of every store ranked as one. They are in the Class column of{' '}
-            <Link to={`/what-to-buy?branchId=${branch.id}`}>What to buy</Link>.
-          </p>
+        <EmptyState title={t.sellsNothingTitle(branch.name)}>
+          <p>{t.sellsNothing((text) => <Link to={`/what-to-buy?branchId=${branch.id}`}>{text}</Link>)}</p>
           <button type="button" onClick={() => updateParams({ branchId: null })}>
-            Show the classes of every store
+            {t.showStores}
           </button>
         </EmptyState>
       ) : (
@@ -101,11 +99,11 @@ export function AbcPage() {
           <Classes data={data} place={place} single={scope.branchId !== null} chosen={abcClass} onChoose={(next) => updateParams({ class: next === abcClass ? null : next, page: null })} />
           <section className="list abc-list" aria-labelledby="ranking-title">
             <header className="toolbar">
-              <h2 id="ranking-title">{level === 'zone' ? `Products by the sales of all of ${place}` : `Products at ${branch ? place : 'each store'}`}</h2>
+              <h2 id="ranking-title">{level === 'zone' ? t.productsOfZone(place) : t.productsOf(branch ? place : null)}</h2>
               <label>
-                Line
+                {texts.fields.line}
                 <select value={lineId ?? ''} onChange={(event) => updateParams({ lineId: event.target.value || null, page: null })}>
-                  <option value="">All lines</option>
+                  <option value="">{texts.fields.allLines}</option>
                   {lines.data?.map((line) => (
                     <option key={line.id} value={line.id}>
                       {line.name}
@@ -114,11 +112,13 @@ export function AbcPage() {
                 </select>
               </label>
               <label>
-                Class
+                {texts.fields.class}
                 <select className="short" value={abcClass ?? ''} onChange={(event) => updateParams({ class: event.target.value || null, page: null })}>
-                  <option value="">All</option>
+                  <option value="">{texts.common.all}</option>
                   {abcClasses.map((value) => (
-                    <option key={value}>{value}</option>
+                    <option key={value} value={value}>
+                      {className(value)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -140,6 +140,7 @@ export function AbcPage() {
 
 function AbcRunner({ label, primary = false }: { label: string; primary?: boolean }) {
   const { role } = useSession()
+  const t = useMessages().abc
   const { data } = useDashboard(null)
   const run = useRunAbc()
   const asOf = data?.asOf
@@ -147,13 +148,18 @@ function AbcRunner({ label, primary = false }: { label: string; primary?: boolea
   return (
     <div className="toolbar-actions plan-runner">
       <button type="button" className={primary ? 'primary' : ''} disabled={run.isPending} onClick={() => run.mutate(asOf)}>
-        {run.isPending ? 'Ranking…' : label}
+        {run.isPending ? t.ranking : label}
       </button>
       <div role="status">
         {run.isSuccess && (
           <span>
-            {int(run.data.classes.reduce((total, row) => total + row.products, 0))} classes as of {date(run.data.asOf)}. The plan keeps the old ones until you{' '}
-            <Link to="/what-to-buy">recalculate it</Link>.
+            {t.result(
+              run.data.classes.reduce((total, row) => total + row.products, 0),
+              date(run.data.asOf),
+              (text) => (
+                <Link to="/what-to-buy">{text}</Link>
+              ),
+            )}
           </span>
         )}
       </div>
@@ -164,10 +170,12 @@ function AbcRunner({ label, primary = false }: { label: string; primary?: boolea
 
 function NeverRanked() {
   const { role } = useSession()
+  const texts = useMessages()
+  const t = texts.abc
   return (
-    <EmptyState title="The products have not been ranked yet">
-      <p>The ranking takes the last 180 days of sales and gives every product a class, which sets how much safety stock it gets.</p>
-      {can(role, 'runPlan') ? <AbcRunner label="Rank the products" primary /> : <p>A buyer or a manager can run it. Your role ({role}) can read it afterwards.</p>}
+    <EmptyState title={t.neverTitle}>
+      <p>{t.never}</p>
+      {can(role, 'runPlan') ? <AbcRunner label={t.rank} primary /> : <p>{t.neverForRole(texts.roles.names[role])}</p>}
     </EmptyState>
   )
 }
@@ -182,6 +190,8 @@ interface ClassesProps {
 }
 
 function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
+  const texts = useMessages()
+  const t = texts.abc
   const [active, setActive] = useState<string | null>(null)
   const top = data.classes.find((row) => row.abcClass === 'AAA')
   const parts = segments(data)
@@ -194,13 +204,11 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
     <section className="panel abc-classes" aria-labelledby="classes-title">
       <h2 id="classes-title">
         {top && data.salesValue > 0
-          ? `${percent(top.products / data.products)} of the products make ${percent(top.salesValue / data.salesValue)} of the sales of ${place}`
-          : `Nothing sold at ${place} in the period`}
+          ? t.headline(percent(top.products / data.products), percent(top.salesValue / data.salesValue), place)
+          : t.nothingSold(place)}
       </h2>
       {!single && (
-        <p className="muted">
-          These figures add up the ranking that each store makes of its own products, so a product counts once per store.
-        </p>
+        <p className="muted">{t.addedUp}</p>
       )}
       <div className="abc-top">
         {data.salesValue > 0 && <ShareChart segments={parts} active={active} onActive={setActive} onChoose={onChoose} />}
@@ -208,17 +216,17 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Class</th>
-                <th scope="col" className="c2">What it holds</th>
-                <th scope="col" className="num">Products</th>
-                <th scope="col" className="num c1">Units sold</th>
-                <th scope="col" className="num">Sales at cost</th>
-                <th scope="col" className="num">Service level</th>
+                <th scope="col">{texts.fields.class}</th>
+                <th scope="col" className="c2">{t.holds}</th>
+                <th scope="col" className="num">{t.products}</th>
+                <th scope="col" className="num c1">{t.unitsSold}</th>
+                <th scope="col" className="num">{t.salesAtCost}</th>
+                <th scope="col" className="num">{t.serviceLevel}</th>
               </tr>
             </thead>
             <tbody {...navigation.body} onPointerLeave={() => setActive(null)}>
               {data.classes.map((row) => {
-                const rule = classRules[row.abcClass as keyof typeof classRules]
+                const abcClass = row.abcClass as AbcClass
                 const link = navigation.row(row.abcClass)
                 return (
                   <tr key={row.abcClass} className={chosen === row.abcClass ? 'selected' : ''} onPointerEnter={() => setActive(row.abcClass)}>
@@ -236,21 +244,21 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
                         onClick={() => onChoose(row.abcClass)}
                       >
                         <i className={`swatch abc-${row.abcClass.toLowerCase()}`} />
-                        <span className="sku">{row.abcClass}</span>
+                        <span className="sku">{className(row.abcClass)}</span>
                       </button>
                     </th>
-                    <td className="c2">{rule.sales}</td>
+                    <td className="c2">{t.rules[abcClass]}</td>
                     <td className="num">{int(row.products)}</td>
                     <td className="num c1">{int(row.salesQty)}</td>
                     <td className="num">{moneyShort(row.salesValue)}</td>
-                    <td className="num">{percent(rule.serviceLevel)}</td>
+                    <td className="num">{percent(serviceLevels[abcClass])}</td>
                   </tr>
                 )
               })}
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row">Total</th>
+                <th scope="row">{texts.common.total}</th>
                 <td className="c2" />
                 <td className="num">{int(data.products)}</td>
                 <td className="num c1">{int(data.salesQty)}</td>
@@ -259,9 +267,7 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
               </tr>
             </tfoot>
           </table>
-          <p className="muted">
-            The service level is how often the safety stock of a class should avoid a stockout. The products that sell most get the most protection.
-          </p>
+          <p className="muted">{t.serviceLevelHelp}</p>
         </div>
       </div>
     </section>
@@ -278,7 +284,8 @@ interface RankingProps {
 }
 
 function Ranking({ list, stale, showBranch, page, onPage, onClear }: RankingProps) {
-  if (!list) return <Loading label="Loading the ranking" />
+  const texts = useMessages()
+  if (!list) return <Loading label={texts.abc.loadingRanking} />
   if (list.items.length > 0) {
     return (
       <>
@@ -289,10 +296,10 @@ function Ranking({ list, stale, showBranch, page, onPage, onClear }: RankingProp
   }
   const past = list.totalCount > 0
   return (
-    <EmptyState title={past ? `There is no page ${page}` : 'No products match'}>
-      <p>{past ? `The list has ${plural(list.totalPages, 'page')}.` : 'No product has this class in this line.'}</p>
+    <EmptyState title={past ? texts.common.noPage(page) : texts.abc.noneTitle}>
+      <p>{past ? texts.common.pageCount(list.totalPages) : texts.abc.none}</p>
       <button type="button" onClick={past ? () => onPage(1) : onClear}>
-        {past ? 'Go to the first page' : 'Clear the filters'}
+        {past ? texts.common.firstPage : texts.common.clearFilters}
       </button>
     </EmptyState>
   )
@@ -301,6 +308,8 @@ function Ranking({ list, stale, showBranch, page, onPage, onClear }: RankingProp
 const keyOf = (row: AbcRow) => `${row.branchId ?? 'zone'}-${row.productId}`
 
 function RankingTable({ rows, showBranch, stale }: { rows: AbcRow[]; showBranch: boolean; stale: boolean }) {
+  const texts = useMessages()
+  const t = texts.abc
   const navigate = useNavigate()
   const navigation = useRowNavigation('ranked', rows.map(keyOf))
   const byZone = rows[0]?.branchId === null
@@ -309,15 +318,15 @@ function RankingTable({ rows, showBranch, stale }: { rows: AbcRow[]; showBranch:
       <table className={byZone ? 'targets ranking inert' : 'targets ranking'}>
         <thead>
           <tr>
-            {showBranch && <th scope="col">Branch</th>}
-            <th scope="col">Product</th>
-            <th scope="col" className="p2">Line</th>
-            <th scope="col" className="num p1">Rank in line</th>
-            <th scope="col">Class</th>
-            {!byZone && <th scope="col" className="p2">Class in zone</th>}
-            <th scope="col" className="num p1">Units sold</th>
-            <th scope="col" className="num">Sales at cost</th>
-            <th scope="col" className="num p2">Running share</th>
+            {showBranch && <th scope="col">{texts.fields.branch}</th>}
+            <th scope="col">{texts.fields.product}</th>
+            <th scope="col" className="p2">{texts.fields.line}</th>
+            <th scope="col" className="num p1">{t.lineRank}</th>
+            <th scope="col">{texts.fields.class}</th>
+            {!byZone && <th scope="col" className="p2">{t.classInZone}</th>}
+            <th scope="col" className="num p1">{t.unitsSold}</th>
+            <th scope="col" className="num">{t.salesAtCost}</th>
+            <th scope="col" className="num p2">{t.runningShare}</th>
           </tr>
         </thead>
         <tbody {...navigation.body}>
@@ -335,13 +344,13 @@ function RankingTable({ rows, showBranch, stale }: { rows: AbcRow[]; showBranch:
                   {byZone ? (
                     <span className="row-link">{name}</span>
                   ) : (
-                    <Link className="row-link" to={plan} title="Open its calculation" {...navigation.row(keyOf(row))} onClick={(event) => event.stopPropagation()}>
+                    <Link className="row-link" to={plan} title={t.openCalculation} {...navigation.row(keyOf(row))} onClick={(event) => event.stopPropagation()}>
                       {name}
                     </Link>
                   )}
                 </td>
                 <td className="p2">{row.lineName}</td>
-                <td className="num p1">{row.lineRank ?? <span className="muted">New</span>}</td>
+                <td className="num p1">{row.lineRank ?? <span className="muted">{t.new}</span>}</td>
                 <td>
                   <ClassTag value={row.abcClass} />
                 </td>

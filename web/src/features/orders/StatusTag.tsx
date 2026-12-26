@@ -1,6 +1,7 @@
 import type { PurchaseOrderStatus } from '../../api/types.ts'
-import { statusLabels } from './status.ts'
+import { useMessages } from '../../i18n/index.ts'
 
-export const StatusTag = ({ status }: { status: PurchaseOrderStatus }) => (
-  <span className={`status-tag status-${status.toLowerCase()}`}>{statusLabels[status]}</span>
-)
+export function StatusTag({ status }: { status: PurchaseOrderStatus }) {
+  const t = useMessages().orders
+  return <span className={`status-tag status-${status.toLowerCase()}`}>{t.statuses[status]}</span>
+}

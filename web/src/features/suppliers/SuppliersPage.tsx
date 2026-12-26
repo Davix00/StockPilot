@@ -2,11 +2,14 @@ import { useSearchParams } from 'react-router'
 import { useSuppliers } from '../../api/queries.ts'
 import { useLinkTo, useUpdateParams } from '../../shell/scope.ts'
 import { DataTable } from '../../ui/DataTable.tsx'
-import { int, plural } from '../../ui/format.ts'
+import { int } from '../../ui/format.ts'
 import { country } from '../../ui/labels.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function SuppliersPage() {
+  const texts = useMessages()
+  const t = texts.catalog
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const linkTo = useLinkTo()
@@ -20,34 +23,34 @@ export function SuppliersPage() {
 
   return (
     <div className="page">
-      <title>Suppliers - StockPilot</title>
+      <title>{pageTitle(t.suppliers)}</title>
       <header className="page-head">
-        <h1>Suppliers</h1>
-        <p className="muted">{data && `${plural(rows.length, 'supplier')}. The lead time is what they quote, from the order to the delivery.`}</p>
+        <h1>{t.suppliers}</h1>
+        <p className="muted">{data && t.supplierCount(rows.length)}</p>
       </header>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label="Loading the suppliers" />}
+      {!data && !error && <Loading label={t.loadingSuppliers} />}
       {data && (
         <>
           <div className="toolbar">
             <fieldset className="segmented">
-              <legend className="visually-hidden">Origin</legend>
+              <legend className="visually-hidden">{texts.fields.origin}</legend>
               {[null, ...origins].map((value) => (
                 <label key={value ?? 'all'}>
                   <input type="radio" name="origin" checked={origin === value} onChange={() => updateParams({ origin: value })} />
-                  <span>{value ? country(value) : 'All'}</span>
+                  <span>{value ? country(value) : texts.common.all}</span>
                 </label>
               ))}
             </fieldset>
           </div>
-          <section className="list" aria-label="Suppliers">
+          <section className="list" aria-label={t.suppliers}>
             <DataTable
-              label="Suppliers"
+              label={t.suppliers}
               rows={rows}
               rowKey={(row) => row.id}
               columns={[
                 {
-                  head: 'Supplier',
+                  head: texts.fields.supplier,
                   main: true,
                   to: (row) => linkTo(`/suppliers/${row.id}`),
                   cell: (row) => (
@@ -56,10 +59,10 @@ export function SuppliersPage() {
                     </>
                   ),
                 },
-                { head: 'Origin', leaves: 1, cell: (row) => country(row.origin) },
-                { head: 'Lead days', num: true, cell: (row) => int(row.leadTimeDays) },
-                { head: 'Lead time', leaves: 2, className: 'bar-cell', cell: (row) => <i style={{ width: `${(row.leadTimeDays / longest) * 100}%` }} /> },
-                { head: 'Products', num: true, cell: (row) => int(row.productCount) },
+                { head: texts.fields.origin, leaves: 1, cell: (row) => country(row.origin) },
+                { head: t.leadDays, num: true, cell: (row) => int(row.leadTimeDays) },
+                { head: texts.fields.leadTime, leaves: 2, className: 'bar-cell', cell: (row) => <i style={{ width: `${(row.leadTimeDays / longest) * 100}%` }} /> },
+                { head: t.products, num: true, cell: (row) => int(row.productCount) },
               ]}
             />
           </section>

@@ -74,7 +74,10 @@ export class MockInventory {
       const last = day(this.ledger.at(-1)?.occurredAt ?? new Date(LAST_DAY).toISOString())
       const to = query.get('to') ?? last
       const from = query.get('from') ?? day(new Date(Date.parse(to) - 29 * DAY_MS).toISOString())
-      if (from > to) return problem(400, 'One or more validation errors occurred.', "'to' must be on or after 'from'.")
+      if (from > to) return problem(400, 'One or more validation errors occurred.', undefined, {
+        errors: { to: ["'to' must be on or after 'from'."] },
+        errorCodes: { to: [{ code: 'endBeforeStart' }] },
+      })
       const rows = this.ledger.filter(
         (m) =>
           day(m.occurredAt) >= from &&
@@ -96,11 +99,11 @@ export class MockInventory {
     }
     if (collection === 'transfers') {
       const transfer = this.transfers.find((t) => t.id === Number(id))
-      return transfer ? versioned(transfer) : problem(404, 'Transfer not found', `There is no transfer with id ${id}.`)
+      return transfer ? versioned(transfer) : problem(404, 'Transfer not found', `There is no transfer with id ${id}.`, { code: 'transferNotFound', params: { id } })
     }
     if (collection === 'products' && id) {
       const product = this.catalog.products.find((p) => p.id === Number(id))
-      if (!product) return problem(404, 'Product not found', `There is no product with id ${id}.`)
+      if (!product) return problem(404, 'Product not found', `There is no product with id ${id}.`, { code: 'productNotFound', params: { id } })
       if (!action) return json(this.details(product))
       if (action === 'stock') return json(this.productStock(product.id, plan))
       if (action === 'movements') {
@@ -252,7 +255,7 @@ export class MockInventory {
         requested: -line.qty,
       }))
       const detail = `${short.length} line(s) would take stock below zero, so nothing was posted.`
-      return json({ status: 409, title: 'Insufficient stock', detail, shortageCount: short.length, shortages: shortages.slice(0, 10) }, 409)
+      return problem(409, 'Insufficient stock', detail, { code: 'insufficientStock', shortageCount: short.length, shortages: shortages.slice(0, 10) })
     }
     const occurredAt = now()
     return lines.map((line) => {
@@ -302,7 +305,7 @@ export class MockInventory {
   }
 
   private suggest(branchId: number | null, plan: PurchaseTarget[]) {
-    if (branchId === null || branchId === DC) return problem(400, 'Invalid request', 'The distribution center does not request stock from itself.')
+    if (branchId === null || branchId === DC) return problem(400, 'Invalid request', 'The distribution center does not request stock from itself.', { code: 'invalidInventoryRequest' })
     const result: TransferSuggestion = { transferId: null, lineCount: 0, totalQty: 0, shortLines: 0, shortQty: 0 }
     const lines: Line[] = []
     for (const target of plan.filter((t) => t.branchId === branchId)) {
@@ -328,16 +331,16 @@ export class MockInventory {
   /** The transfer, when the version sent is still the current one. */
   private current(id: number, ifMatch: string | null) {
     const transfer = this.transfers.find((t) => t.id === id)
-    if (!transfer) return problem(404, 'Transfer not found', `There is no transfer with id ${id}.`)
-    if (!ifMatch) return problem(428, 'Precondition required')
-    if (ifMatch !== `"${transfer.version}"`) return problem(412, 'Transfer was modified', `Transfer ${id} was changed after you read it.`)
+    if (!transfer) return problem(404, 'Transfer not found', `There is no transfer with id ${id}.`, { code: 'transferNotFound', params: { id } })
+    if (!ifMatch) return problem(428, 'Precondition required', undefined, { code: 'versionRequired' })
+    if (ifMatch !== `"${transfer.version}"`) return problem(412, 'Transfer was modified', `Transfer ${id} was changed after you read it.`, { code: 'transferChanged' })
     return transfer
   }
 
   private cancel(id: number, ifMatch: string | null) {
     const transfer = this.current(id, ifMatch)
     if (transfer instanceof Response) return transfer
-    if (transfer.status !== 'Draft') return problem(409, 'Invalid transfer status', `Transfer ${id} is ${transfer.status}.`)
+    if (transfer.status !== 'Draft') return problem(409, 'Invalid transfer status', `Transfer ${id} is ${transfer.status}.`, { code: 'transferStatus' })
     this.touch(id, 'Cancelled')
     return versioned(transfer)
   }
@@ -346,7 +349,7 @@ export class MockInventory {
     const transfer = this.current(id, ifMatch)
     if (transfer instanceof Response) return transfer
     const shipping = step === 'ship'
-    if (transfer.status !== (shipping ? 'Draft' : 'InTransit')) return problem(409, 'Invalid transfer status', `Transfer ${id} is ${transfer.status}.`)
+    if (transfer.status !== (shipping ? 'Draft' : 'InTransit')) return problem(409, 'Invalid transfer status', `Transfer ${id} is ${transfer.status}.`, { code: 'transferStatus' })
     const lines = transfer.lines.map(({ productId, qty }) => ({ productId, qty: shipping ? -qty : qty }))
     const rows = this.apply(shipping ? transfer.fromBranchId : transfer.toBranchId, shipping ? 'TransferOut' : 'TransferIn', lines, `TRANSFER-${id}`)
     if (rows instanceof Response) return rows

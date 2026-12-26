@@ -35,7 +35,7 @@ interface LineRequest {
 const NOW = '2026-12-01T15:30:00+00:00'
 const cents = (n: number) => Math.round(n * 100) / 100
 const etagOf = (order: MockOrder) => `"${order.version.toString(16).toUpperCase().padStart(16, '0')}"`
-const unknown = (id: number) => problem(404, 'Purchase order not found', `There is no purchase order with id ${id}.`)
+const unknown = (id: number) => problem(404, 'Purchase order not found', `There is no purchase order with id ${id}.`, { code: 'purchaseOrderNotFound', params: { id } })
 
 /** The purchase orders of one mock session, with the status rules and the version checks of the API. */
 export class MockOrders {
@@ -159,13 +159,21 @@ export class MockOrders {
   }
 
   private change(order: MockOrder, action: string, ifMatch: string | null, body: unknown, user: DemoAccount) {
-    if (!ifMatch) return problem(428, 'If-Match header required')
+    if (!ifMatch) return problem(428, 'If-Match header required', undefined, { code: 'versionRequired' })
     if (ifMatch !== etagOf(order)) {
-      return problem(412, 'Purchase order changed', `Purchase order ${order.id} was changed after you read it. Get it again and retry with its current ETag.`)
+      return problem(412, 'Purchase order changed', `Purchase order ${order.id} was changed after you read it. Get it again and retry with its current ETag.`, {
+        code: 'purchaseOrderChanged',
+        params: { id: order.id },
+      })
     }
     const rule = { lines: ['Draft'], approve: ['Draft'], cancel: ['Draft', 'Approved'], receive: ['Approved', 'PartiallyReceived'] }[action]
     if (!rule) return problem(404, 'Not found')
-    if (!rule.includes(order.status)) return problem(409, 'Invalid status transition', `Purchase order ${order.id} is ${order.status}.`)
+    if (!rule.includes(order.status)) {
+      return problem(409, 'Invalid status transition', `Purchase order ${order.id} is ${order.status}.`, {
+        code: 'purchaseOrderStatus',
+        params: { id: order.id, status: order.status },
+      })
+    }
 
     const record = (type: OrderEvent['type'], lines?: MockEvent['lines']) =>
       order.events.push({ type, occurredAt: NOW, user: user.displayName, ...(lines && { lines }) })
@@ -178,7 +186,7 @@ export class MockOrders {
       if (fingerprint(next) !== fingerprint(order.lines)) record('Edited')
       order.lines = next
     } else if (action === 'approve') {
-      if (order.lines.length === 0) return problem(409, 'Purchase order has no lines', `Purchase order ${order.id} has no lines. Add lines before approving it.`)
+      if (order.lines.length === 0) return problem(409, 'Purchase order has no lines', `Purchase order ${order.id} has no lines. Add lines before approving it.`, { code: 'purchaseOrderWithoutLines', params: { id: order.id } })
       order.status = 'Approved'
       order.approvedAt = NOW
       order.approvedBy = user.displayName
@@ -191,13 +199,21 @@ export class MockOrders {
     } else {
       const { lines } = body as { lines: LineRequest[] }
       const errors: Record<string, string[]> = {}
+      const errorCodes: Record<string, object[]> = {}
       lines.forEach(({ productId, qty }, i) => {
         const line = order.lines.find((l) => l.productId === productId)
         const outstanding = line ? line.orderedQty - line.receivedQty : 0
-        if (qty > outstanding) errors[`Lines[${i}].Qty`] = [`Only ${outstanding} units of product ${productId} are outstanding.`]
+        if (qty <= outstanding) return
+        errors[`Lines[${i}].Qty`] = [`Only ${outstanding} units of product ${productId} are outstanding.`]
+        errorCodes[`Lines[${i}].Qty`] = [{ code: 'exceedsPending', params: { productId, qty: outstanding } }]
       })
       if (Object.keys(errors).length > 0) {
-        return problem(409, 'Receipt exceeds the outstanding quantity', `Some lines receive more than is outstanding on purchase order ${order.id}. Nothing was received.`, errors)
+        return problem(409, 'Receipt exceeds the outstanding quantity', `Some lines receive more than is outstanding on purchase order ${order.id}. Nothing was received.`, {
+          code: 'receiptExceedsPending',
+          params: { id: order.id },
+          errors,
+          errorCodes,
+        })
       }
       for (const { productId, qty } of lines) {
         const line = order.lines.find((l) => l.productId === productId)
@@ -225,8 +241,10 @@ const fingerprint = (lines: MockOrder['lines']) => lines.map((l) => `${l.product
 function checkLines(lines: LineRequest[], supplierId: number) {
   const index = lines.findIndex((line) => productOf(line.productId)?.supplierId !== supplierId)
   if (index < 0) return null
+  const { productId } = lines[index] ?? {}
   return problem(400, 'One or more validation errors occurred.', undefined, {
-    [`Lines[${index}].ProductId`]: [`Product ${lines[index]?.productId} is not sold by the order's supplier.`],
+    errors: { [`Lines[${index}].ProductId`]: [`Product ${productId} is not sold by the order's supplier.`] },
+    errorCodes: { [`Lines[${index}].ProductId`]: [{ code: 'wrongSupplier', params: { productId } }] },
   })
 }
 

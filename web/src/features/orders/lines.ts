@@ -1,5 +1,5 @@
 import { unitPrice } from '../../ui/format.ts'
-import { statusLabels } from './status.ts'
+import { messages } from '../../i18n/index.ts'
 import type { Order, OrderLine } from './types.ts'
 
 const MAX_QTY = 1_000_000
@@ -76,10 +76,11 @@ export function applyEdits(lines: OrderLine[], edits: LineEdits): EditedLine[] {
 function check(line: Omit<EditedLine, 'qtyError' | 'costError' | 'value'>): EditedLine {
   const qty = parseQty(line.qty)
   const cost = parseCost(line.cost)
+  const t = messages().orders
   return {
     ...line,
-    qtyError: line.removed || qty !== null ? null : 'Enter a whole number from 1 to 1,000,000.',
-    costError: line.removed || cost !== null ? null : 'Enter a cost of 0 or more, with up to 4 decimals.',
+    qtyError: line.removed || qty !== null ? null : t.qtyError,
+    costError: line.removed || cost !== null ? null : t.costError,
     value: qty === null || cost === null ? null : qty * cost,
   }
 }
@@ -96,33 +97,35 @@ export interface ReceiptLine extends OrderLine {
 
 /** The lines still pending, each with what is typed or, until then, everything pending. */
 export function receiptLines(lines: OrderLine[], typed: ReadonlyMap<number, string>): ReceiptLine[] {
+  const t = messages().orders
   return lines
     .filter((line) => line.outstandingQty > 0)
     .map((line) => {
       const text = typed.get(line.productId) ?? String(line.outstandingQty)
       const none = /^\s*0*\s*$/.test(text)
       const qty = none ? 0 : parseQty(text)
-      const error = qty === null ? 'Enter a whole number, or 0 for nothing.' : qty > line.outstandingQty ? `Only ${line.outstandingQty} pending.` : null
+      const error = qty === null ? t.arrivedError : qty > line.outstandingQty ? t.onlyPending(line.outstandingQty) : null
       return { ...line, text, qty: error ? null : qty, error }
     })
 }
 
 /** What somebody else did between two readings of an order, one sentence per change. */
 export function describeChanges(before: Order, after: Order): string[] {
+  const { statuses, changes: t } = messages().orders
   const changes: string[] = []
-  if (before.status !== after.status) changes.push(`Its status went from ${statusLabels[before.status].toLowerCase()} to ${statusLabels[after.status].toLowerCase()}.`)
+  if (before.status !== after.status) changes.push(t.status(statuses[before.status], statuses[after.status]))
   const old = new Map(before.lines.map((line) => [line.productId, line]))
   for (const line of after.lines) {
     const previous = old.get(line.productId)
     old.delete(line.productId)
     if (!previous) {
-      changes.push(`${line.sku} was added with ${line.orderedQty} units.`)
+      changes.push(t.added(line.sku, line.orderedQty))
       continue
     }
-    if (previous.orderedQty !== line.orderedQty) changes.push(`${line.sku} went from ${previous.orderedQty} to ${line.orderedQty} units.`)
-    if (previous.unitCost !== line.unitCost) changes.push(`${line.sku} went from ${unitPrice(previous.unitCost)} to ${unitPrice(line.unitCost)} each.`)
-    if (previous.receivedQty !== line.receivedQty) changes.push(`${line.receivedQty - previous.receivedQty} units of ${line.sku} were received.`)
+    if (previous.orderedQty !== line.orderedQty) changes.push(t.quantity(line.sku, previous.orderedQty, line.orderedQty))
+    if (previous.unitCost !== line.unitCost) changes.push(t.cost(line.sku, unitPrice(previous.unitCost), unitPrice(line.unitCost)))
+    if (previous.receivedQty !== line.receivedQty) changes.push(t.received(line.sku, line.receivedQty - previous.receivedQty))
   }
-  for (const line of old.values()) changes.push(`${line.sku} was removed.`)
+  for (const line of old.values()) changes.push(t.removed(line.sku))
   return changes
 }

@@ -4,7 +4,7 @@ import { useDashboard, useSuppliers, useTargets } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useScope, useUpdateParams } from '../../shell/scope.ts'
-import { date, moneyShort, plural } from '../../ui/format.ts'
+import { date, moneyShort } from '../../ui/format.ts'
 import { useMediaQuery } from '../../ui/hooks.ts'
 import { Modal } from '../../ui/Modal.tsx'
 import { Pager } from '../../ui/Pager.tsx'
@@ -15,8 +15,11 @@ import { Calculation } from './Calculation.tsx'
 import { DraftOrders } from './DraftOrders.tsx'
 import { calcParam, PAGE_SIZE, readFilters, type CalcRef } from './filters.ts'
 import { TargetTable } from './TargetTable.tsx'
+import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function BuyingPage() {
+  const texts = useMessages()
+  const t = texts.buying
   const { role } = useSession()
   const { branch, dc, ready } = useScope()
   const [params] = useSearchParams()
@@ -44,7 +47,7 @@ export function BuyingPage() {
   const retry = () => Promise.all([summary.refetch(), targets.refetch()])
 
   const calculation = calc && <Calculation {...calc} onOpenStore={(branchId) => openCalc({ ...calc, branchId })} />
-  const calcTitle = calc?.branchId === dc?.id ? 'Why this order' : 'Why this request'
+  const calcTitle = calc?.branchId === dc?.id ? t.whyOrder : t.whyRequest
 
   return (
     <div
@@ -53,25 +56,25 @@ export function BuyingPage() {
         if (event.key === 'Escape' && calc && !narrow && !drafting) closeCalc()
       }}
     >
-      <title>What to buy - StockPilot</title>
+      <title>{pageTitle(t.title)}</title>
       <header className="page-head">
-        <h1>What to buy</h1>
+        <h1>{t.title}</h1>
         <p className="muted">
           {isStore
-            ? `${branch.name} does not buy: these are the quantities to request from ${dc?.name ?? 'the distribution center'}.`
+            ? t.forStore(branch.name, dc?.name ?? texts.common.distributionCenter)
             : branch
-              ? `${branch.name} buys for every store. Its suggestions become purchase orders.`
-              : 'Every branch. The distribution center’s lines are purchases; the stores’ lines are transfer requests to it.'}
+              ? t.forDc(branch.name)
+              : t.forChain}
         </p>
       </header>
 
       {error ? (
         <ProblemView error={error} onRetry={retry} />
       ) : !summary.data ? (
-        <Loading label="Loading the plan" />
+        <Loading label={t.loading} />
       ) : asOf === null ? (
-        <EmptyState title="No sales yet">
-          <p>The plan is calculated from the sales in the ledger, and there are none.</p>
+        <EmptyState title={t.noSalesTitle}>
+          <p>{t.noSales}</p>
         </EmptyState>
       ) : planAsOf === null ? (
         <NoPlan asOf={asOf} />
@@ -79,15 +82,15 @@ export function BuyingPage() {
         <>
           <div className="toolbar">
             <label>
-              Supplier
+              {texts.fields.supplier}
               <select
                 value={supplierId ?? ''}
                 onChange={(event) => updateParams({ supplierId: event.target.value || null, page: null, calc: null })}
               >
-                <option value="">All suppliers</option>
+                <option value="">{texts.fields.allSuppliers}</option>
                 {suppliers.data?.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.origin}, {s.leadTimeDays} days)
+                    {texts.fields.supplierOption(s.name, s.origin, s.leadTimeDays)}
                   </option>
                 ))}
               </select>
@@ -98,61 +101,51 @@ export function BuyingPage() {
                 checked={onlySuggested}
                 onChange={(event) => updateParams({ suggested: event.target.checked ? null : 'all', page: null, calc: null })}
               />
-              Only suggested
+              {t.onlySuggested}
             </label>
             <div className="toolbar-actions">
-              <PlanRunner asOf={asOf} label="Recalculate the plan" />
+              <PlanRunner asOf={asOf} label={texts.plan.recalculate} />
               {can(role, 'draftOrders') && !isStore && (
                 <button type="button" className="primary" onClick={() => setDrafting(true)}>
-                  Draft purchase orders
+                  {t.draftOrders}
                 </button>
               )}
             </div>
           </div>
 
           <OutdatedPlan changed={changedTargets > 0} hasRunner>
-            <strong>The stock, the transfers or the orders of {plural(changedTargets, 'target')} changed after this plan was calculated.</strong> The figures below
-            are from before; the lines affected say “Old”.
+            {t.outdated(changedTargets)}
           </OutdatedPlan>
 
           <div className={calc && !narrow ? 'work with-panel' : 'work'}>
-            <section className="list" aria-label="Purchase targets">
+            <section className="list" aria-label={t.list}>
               <p className="list-summary">
-                {!isStore && (
-                  <>
-                    <strong>{moneyShort(summary.data.purchaseValue)}</strong> to buy in {plural(summary.data.purchaseLines, 'line')}.{' '}
-                  </>
-                )}
-                {!branch?.isDistributionCenter && (
-                  <>
-                    <strong>{moneyShort(summary.data.transferValue)}</strong> to request in {plural(summary.data.transferLines, 'line')}.{' '}
-                  </>
-                )}
-                Plan of {date(planAsOf)}
-                {branch === null && ', listed by branch'}.
+                {!isStore && <>{t.toBuy(moneyShort(summary.data.purchaseValue), summary.data.purchaseLines)} </>}
+                {!branch?.isDistributionCenter && <>{t.toRequest(moneyShort(summary.data.transferValue), summary.data.transferLines)} </>}
+                {t.planOf(date(planAsOf), branch === null)}
               </p>
               {!list ? (
-                <Loading label="Loading targets" />
+                <Loading label={t.loadingTargets} />
               ) : list.items.length === 0 ? (
-                <EmptyState title={list.totalCount > 0 ? `There is no page ${page}` : 'No targets match'}>
+                <EmptyState title={list.totalCount > 0 ? texts.common.noPage(page) : t.noneTitle}>
                   <p>
                     {list.totalCount > 0
-                      ? `The list has ${plural(list.totalPages, 'page')}.`
+                      ? texts.common.pageCount(list.totalPages)
                       : onlySuggested && supplierId === null
-                        ? 'The stock and the orders on the way cover every target, so there is nothing to order.'
-                        : 'No line matches these filters.'}
+                        ? t.nothingToOrder
+                        : t.noneMatch}
                   </p>
                   {list.totalCount > 0 ? (
                     <button type="button" onClick={() => updateParams({ page: null })}>
-                      Go to the first page
+                      {texts.common.firstPage}
                     </button>
                   ) : onlySuggested ? (
                     <button type="button" onClick={() => updateParams({ supplierId: null, suggested: 'all', page: null })}>
-                      Show every target
+                      {t.showAll}
                     </button>
                   ) : (
                     <button type="button" onClick={clearFilters}>
-                      Clear the filters
+                      {texts.common.clearFilters}
                     </button>
                   )}
                 </EmptyState>
@@ -160,6 +153,7 @@ export function BuyingPage() {
                 <>
                   <TargetTable
                     rows={list.items}
+                    ofDc={branch?.isDistributionCenter ?? false}
                     showBranch={branch === null}
                     selected={calc}
                     followFocus={!narrow}
@@ -176,7 +170,7 @@ export function BuyingPage() {
                 <header className="modal-head">
                   <h2>{calcTitle}</h2>
                   <button type="button" className="quiet" onClick={closeCalc}>
-                    Close
+                    {texts.common.close}
                   </button>
                 </header>
                 {calculation}

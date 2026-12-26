@@ -1,18 +1,17 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { roleSummary } from '../auth/roles.ts'
 import { useSession, useSignOut } from '../auth/session.ts'
 import { setTheme, useTheme, type Theme } from '../ui/theme.ts'
+import { useMessages } from '../i18n/index.ts'
+import { problemText } from '../i18n/problems.ts'
 
-const themes: { value: Theme; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
+const themes: Theme[] = ['system', 'light', 'dark']
 
 export function UserMenu() {
   const session = useSession()
   const theme = useTheme()
+  const t = useMessages()
+  const role = t.roles.names[session.role]
   const signOut = useMutation({ mutationFn: useSignOut() })
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -30,7 +29,7 @@ export function UserMenu() {
     >
       <button ref={button} type="button" className="user-button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="user-name">{session.displayName}</span>
-        <span className="role-tag">{session.role}</span>
+        <span className="role-tag">{role}</span>
       </button>
       {open && (
         <>
@@ -40,21 +39,21 @@ export function UserMenu() {
               <strong>{session.displayName}</strong> ({session.userName})
             </p>
             <p className="muted">
-              {session.role}. {roleSummary[session.role]}
+              {role}. {t.roles.summary[session.role]}
             </p>
             <fieldset className="segmented">
-              <legend>Theme</legend>
-              {themes.map(({ value, label }) => (
+              <legend>{t.shell.theme}</legend>
+              {themes.map((value) => (
                 <label key={value}>
                   <input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} />
-                  <span>{label}</span>
+                  <span>{t.shell.themes[value]}</span>
                 </label>
               ))}
             </fieldset>
             <button type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
-              Sign out
+              {t.shell.signOut}
             </button>
-            {signOut.error && <p role="alert">Could not sign out: {signOut.error.message}.</p>}
+            {signOut.error && <p role="alert">{t.shell.signOutFailed(problemText(signOut.error).title)}</p>}
           </div>
         </>
       )}
