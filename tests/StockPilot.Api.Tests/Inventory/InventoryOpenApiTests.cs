@@ -16,7 +16,7 @@ public sealed class InventoryOpenApiTests(InventoryFixture fixture)
         foreach (var path in new[]
         {
             "/api/branches/{id}/stock", "/api/products/{id}/movements", "/api/movements", "/api/stock/stockout-days",
-            "/api/transfers", "/api/transfers/{id}", "/api/transfers/{id}/ship", "/api/transfers/{id}/receive",
+            "/api/transfers", "/api/transfers/{id}", "/api/transfers/{id}/ship", "/api/transfers/{id}/receive", "/api/transfers/{id}/cancel",
         })
         {
             Assert.True(paths.TryGetProperty(path, out _), $"OpenAPI document is missing {path}.");

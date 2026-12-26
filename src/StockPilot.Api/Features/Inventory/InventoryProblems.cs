@@ -9,8 +9,8 @@ namespace StockPilot.Api.Features.Inventory;
 public sealed record StockShortage(int BranchId, int ProductId, string Sku, int OnHand, int Requested);
 
 /// <summary>
-/// Maps the business-rule errors raised by the Inventory stored procedures (THROW 51xxx, see the 1001, 1002 and
-/// 1004 scripts) to RFC 9457 problem details. Anything else is unexpected and stays a 500.
+/// Maps the business-rule errors raised by the Inventory stored procedures (THROW 51xxx, see the 1001, 1002,
+/// 1004 and 1005 scripts) to RFC 9457 problem details. Anything else is unexpected and stays a 500.
 /// </summary>
 internal static class InventoryProblems
 {

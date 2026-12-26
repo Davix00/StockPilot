@@ -65,7 +65,7 @@ public static class GetTransfers
            .WithName("GetTransfers")
            .WithSummary("List transfers")
            .WithDescription(
-               "Paginated transfers, newest first, with line count and units. Filter by `status` (Draft, InTransit, Received) " +
+               "Paginated transfers, newest first, with line count and units. Filter by `status` (Draft, InTransit, Received, Cancelled) " +
                $"and by `branchId`, which matches the origin or the destination. `page` is 1-based, `pageSize` is 1..{MaxPageSize}.")
            .ProducesValidationProblem();
 

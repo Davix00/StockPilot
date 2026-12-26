@@ -23,6 +23,7 @@ public static class InventoryEndpoints
         GetTransferById.Map(group);
         ShipTransfer.Map(group);
         ReceiveTransfer.Map(group);
+        CancelTransfer.Map(group);
 
         return app;
     }
