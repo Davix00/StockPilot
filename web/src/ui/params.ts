@@ -1,7 +1,7 @@
 /** Reads values from the URL. Anything malformed counts as absent. */
 export const positive = (value: string | null | undefined) => (value && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : null)
 
-export const readPage = (params: URLSearchParams) => positive(params.get('page')) ?? 1
+export const readPage = (params: URLSearchParams, name = 'page') => positive(params.get(name)) ?? 1
 
 export const oneOf = <T extends string>(value: string | null, options: readonly T[]) => options.find((option) => option === value) ?? null
 

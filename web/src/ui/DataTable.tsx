@@ -152,6 +152,8 @@ interface PagedTableProps<T> extends Omit<TableProps<T>, 'rows' | 'stale' | 'ref
   /** What to say when the filters leave nothing. */
   noMatches?: ReactNode
   summary?: ReactNode
+  /** The parameter of the page, for a second list on the same screen. */
+  pageParam?: string
   /** Other parameters that belong to the page being left. */
   onPage?: Record<string, null>
   /** Only the first rows, without the way to the next pages. */
@@ -165,7 +167,7 @@ function refusedFilter<T>(error: Error | null, columns: readonly Column<T>[]) {
 }
 
 /** A page of a list with every state it can be in. The API sorts and filters it, and the page lives in the URL. */
-export function PagedTable<T>({ query, page, loading, empty, noMatches, summary, onPage, firstOnly = false, ...table }: PagedTableProps<T>) {
+export function PagedTable<T>({ query, page, loading, empty, noMatches, summary, pageParam = 'page', onPage, firstOnly = false, ...table }: PagedTableProps<T>) {
   const updateParams = useUpdateParams()
   const texts = useMessages()
   const t = texts.common
@@ -178,7 +180,7 @@ export function PagedTable<T>({ query, page, loading, empty, noMatches, summary,
   const { data, error } = refused ? { data: last, error: null } : query
   const filtered = view.count > 0
   if (!filtered && !error && data?.totalCount === 0) return empty
-  const goTo = (next: number) => updateParams({ ...onPage, page: next === 1 ? null : String(next) })
+  const goTo = (next: number) => updateParams({ ...onPage, [pageParam]: next === 1 ? null : String(next) })
   // The head stays through every state: whoever is typing a filter must not lose the field.
   return (
     <div className="table-box">

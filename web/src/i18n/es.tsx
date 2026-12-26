@@ -877,7 +877,6 @@ export const es: Messages = {
     ),
     openOrders: 'Órdenes de compra abiertas',
     nothingOnOrder: 'No hay nada por recibir. Los borradores se generan desde Qué comprar.',
-    someOf: (shown, total) => `${int(shown)} de ${int(total)} órdenes abiertas.`,
     noProducts: 'Este proveedor no tiene productos',
 
     branches: 'Sucursales',

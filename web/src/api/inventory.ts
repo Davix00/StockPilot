@@ -152,6 +152,8 @@ export interface PurchaseOrderSummary {
   lineCount: number
   orderedQty: number
   receivedQty: number
+  /** Ordered and not received yet. */
+  outstandingQty: number
   orderedValue: number
 }
 
@@ -265,16 +267,14 @@ export const useProductLines = () =>
     staleTime: Infinity,
   })
 
-const openStatuses: PurchaseOrderStatus[] = ['PartiallyReceived', 'Approved', 'Draft']
+const OPEN: PurchaseOrderStatus[] = ['Draft', 'Approved', 'PartiallyReceived']
 
-/** The open orders of a supplier. The API filters by one status, so this asks once for each. */
-export const useOpenOrders = (supplierId: number) =>
-  useQuery({
-    queryKey: ['purchase-orders', 'open', supplierId],
-    queryFn: async ({ signal }) => {
-      const found = await Promise.all(
-        openStatuses.map((status) => api.get<Paged<PurchaseOrderSummary>>('/purchase-orders', { supplierId, status, pageSize: 100 }, signal)),
-      )
-      return { items: found.flatMap((page) => page.items), totalCount: found.reduce((total, page) => total + page.totalCount, 0) }
-    },
+/** A page of the open orders of a supplier, first those that began to arrive. */
+export const useOpenOrders = (supplierId: number, filters: ListParams) => {
+  const asked = { 'f.status': OPEN.join(','), ...filters, sort: filters.sort ?? '-status', supplierId }
+  return useQuery({
+    queryKey: ['purchase-orders', 'open', asked],
+    queryFn: ({ signal }) => api.get<Paged<PurchaseOrderSummary>>('/purchase-orders', asked, signal),
+    placeholderData: keepPreviousData,
   })
+}

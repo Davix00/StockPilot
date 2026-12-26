@@ -62,7 +62,7 @@ it('filters the suppliers by origin and opens one with its products', async () =
   expect(await screen.findByText('Nothing is on order. Drafts come from What to buy.')).toBeVisible()
   expect(await screen.findByRole('link', { name: /ASP-61606/ })).toBeVisible()
   expect(api.calls).toContain('GET /products?supplierId=6&page=1&pageSize=50')
-  expect(api.calls).toContain('GET /purchase-orders?supplierId=6&status=Approved&pageSize=100')
+  expect(api.calls).toContain('GET /purchase-orders?f.status=Draft%2CApproved%2CPartiallyReceived&sort=-status&page=1&pageSize=10&supplierId=6')
 })
 
 it('groups the branches by zone with their figures', async () => {
@@ -72,4 +72,27 @@ it('groups the branches by zone with their figures', async () => {
   expect(table.getAllByRole('row')).toHaveLength(17)
   await user.click(table.getByRole('link', { name: 'HOU Houston Store' }))
   expect(location()).toBe('/?branchId=9')
+})
+
+it('pages, sorts and filters the open orders of a supplier apart from its products', async () => {
+  const { api, location, screen, user } = await renderApp({
+    path: '/suppliers/6',
+    orders: (all) => {
+      for (let n = 0; n < 12; n++) all.add(6, 1, null, { displayName: 'Ben Castillo' })
+      Object.assign(all.orders[0] ?? {}, { status: 'PartiallyReceived' })
+      Object.assign(all.orders[1] ?? {}, { status: 'Received' })
+    },
+  })
+  const region = within(await screen.findByRole('region', { name: 'Open purchase orders' }))
+  expect((await region.findAllByRole('link'))[0]).toHaveTextContent('PO-1')
+  expect(region.getByText('11 rows')).toBeVisible()
+  await user.click(region.getByRole('button', { name: 'Next' }))
+  expect(location()).toBe('/suppliers/6?orders.page=2')
+  expect(await region.findByText('11 to 11 of 11')).toBeVisible()
+  // A filter asks the API again, from the first page, and leaves the products alone.
+  await user.type(region.getByRole('searchbox', { name: 'Filter Order' }), '12{Enter}')
+  expect(location()).toBe('/suppliers/6?orders.f.id=12')
+  expect(await region.findByText('1 row with these filters')).toBeVisible()
+  expect(region.getByRole('link', { name: 'PO-12' })).toBeVisible()
+  expect(api.calls.filter((call) => call.includes('GET /products?'))).toHaveLength(1)
 })
