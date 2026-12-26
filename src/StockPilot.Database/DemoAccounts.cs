@@ -4,7 +4,8 @@ namespace StockPilot.Database;
 public sealed record DemoAccount(string UserName, string DisplayName, byte RoleId);
 
 /// <summary>
-/// The demo users, one per role. The seeder creates them, and the API lists them when <c>Demo:Enabled</c> is true.
+/// The demo users, one per role. The seeder creates them, and the API lists them and lets them sign in
+/// only when <c>Demo:Enabled</c> is true.
 /// Migrations do not, so a database that was never seeded has no users at all.
 /// </summary>
 public static class DemoAccounts
