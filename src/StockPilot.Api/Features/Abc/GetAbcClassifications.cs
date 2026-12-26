@@ -35,8 +35,10 @@ public static class GetAbcClassifications
     public const int DefaultPageSize = 25;
     public const int MaxPageSize = 100;
 
+    // As in the summary, the distribution center only counts when it is asked for by its own id: it sells to no customer.
     private const string BranchFilter = """
-        WHERE (@BranchId IS NULL OR a.BranchId = @BranchId)
+        WHERE (@BranchId IS NOT NULL OR b.IsDistributionCenter = 0)
+          AND (@BranchId IS NULL OR a.BranchId = @BranchId)
           AND (@ZoneId IS NULL OR b.ZoneId = @ZoneId)
           AND (@AbcClass IS NULL OR a.AbcClass = @AbcClass)
           AND (@LineId IS NULL OR p.LineId = @LineId)
@@ -100,8 +102,8 @@ public static class GetAbcClassifications
            .WithSummary("List ABC classes")
            .WithDescription(
                "Stored ABC classification, paginated, in Pareto order inside each product line. " +
-               "`level=branch` (default) lists branch rows, optionally of one `branchId` or of the branches of `zoneId`, " +
-               "each with the product's class in its zone. `level=zone` lists the zone-level classification " +
+               "`level=branch` (default) lists the rows of every store, of the stores of `zoneId` or of one `branchId`, " +
+               "each with the product's class in its zone. The distribution center is listed only by its own `branchId`. `level=zone` lists the zone-level classification " +
                "(each zone's stores as one store), optionally of one `zoneId`. " +
                $"Filter by `class` ({AbcClasses.Description}) and `lineId`.")
            .ProducesValidationProblem();

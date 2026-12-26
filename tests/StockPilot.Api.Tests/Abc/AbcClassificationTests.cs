@@ -227,6 +227,41 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
     }
 
     [Fact]
+    public async Task The_list_and_the_run_count_the_same_products_as_the_summary()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var dc = await s.DistributionCenterIdAsync();
+        var dcZone = await s.ScalarAsync<int>("SELECT ZoneId FROM dbo.Branch WHERE BranchId = @dc;", new { dc });
+        var product = await s.AddProductAsync(await s.AddLineAsync(), await s.AddSupplierAsync("MX", 5), unitCost: 3m);
+        await s.ShipAsync(dc, product, SaleDay, 100);
+        var run = await s.ClassifyChainAsync();
+
+        foreach (var scope in new[] { "", $"zoneId={dcZone}&", $"branchId={dc}&" })
+        {
+            var summary = await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?{scope}");
+            var list = await s.GetAsync<PagedResponse<AbcClassificationItem>>($"/api/abc?{scope}pageSize=1");
+            Assert.Equal(summary.Products, list.TotalCount);
+            foreach (var abcClass in summary.Classes)
+            {
+                var ofClass = await s.GetAsync<PagedResponse<AbcClassificationItem>>($"/api/abc?{scope}class={abcClass.AbcClass}&pageSize=1");
+                Assert.Equal(abcClass.Products, ofClass.TotalCount);
+            }
+
+            if (scope.Length == 0)
+            {
+                Assert.Equal(
+                    summary.Classes.Select(c => (c.AbcClass, c.Products, c.SalesValue)),
+                    run.Classes.Select(c => (c.AbcClass, c.Products, c.SalesValue)));
+            }
+        }
+
+        // The distribution center is listed by its own id only.
+        var line = await s.ScalarAsync<int>("SELECT LineId FROM dbo.Product WHERE ProductId = @product;", new { product });
+        Assert.DoesNotContain(await ListAsync(s, $"/api/abc?lineId={line}&pageSize=100"), row => row.BranchId == dc);
+        Assert.Equal(100, Assert.Single(await ListAsync(s, $"/api/abc?branchId={dc}&lineId={line}")).SalesQty);
+    }
+
+    [Fact]
     public async Task Summary_takes_a_branch_or_a_zone_that_exists()
     {
         using var client = fixture.CreateClient();

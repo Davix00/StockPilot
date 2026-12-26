@@ -28,7 +28,8 @@ public sealed class AbcEndpointsTests(AnalyticsFixture fixture)
         Assert.Equal(zones * activeProducts, run.ZoneRows);
         // The chain level: every store ranked as one, a row per active product.
         Assert.Equal(activeProducts, run.ChainRows);
-        Assert.Equal(run.BranchRows, run.Classes.Sum(c => c.Products));
+        // The counts are those of the stores; the distribution center's rows are written too.
+        Assert.Equal(run.BranchRows - activeProducts, run.Classes.Sum(c => c.Products));
         Assert.All(run.Classes.Where(c => c.AbcClass is "AAA" or "AA" or "A" or "B" or "C"), c => Assert.True(c.Products > 0, c.AbcClass));
         // The small profile launches products during its four months of history.
         Assert.True(run.Classes.Single(c => c.AbcClass == "NEW").Products > 0);

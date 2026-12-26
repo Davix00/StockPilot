@@ -13,12 +13,12 @@ public sealed record AbcThresholds(decimal Aaa, decimal Aa, decimal A, decimal B
 public sealed record AbcRunClassCount(string AbcClass, int Products, decimal SalesValue);
 
 /// <param name="ZoneId">The zone recalculated; null for the whole chain.</param>
-/// <param name="BranchRows">Branch-level classes written (active products x branches of the scope).</param>
+/// <param name="BranchRows">Branch-level classes written (active products x branches of the scope, the distribution center included).</param>
 /// <param name="ZoneRows">Zone-level classes written: each zone's stores ranked as one store.</param>
 /// <param name="ChainRows">Chain-level classes written: every store ranked as one, the class the distribution center's
 /// purchase targets use. Only whole-chain runs write them; 0 when <paramref name="ZoneId"/> is set.</param>
-/// <param name="Classes">Class counts of the <paramref name="BranchRows"/> written, the distribution center's included. GET /api/abc/summary
-/// has the figures of the stores.</param>
+/// <param name="Classes">Class counts of the stores' rows, as GET /api/abc/summary counts them: without the distribution center, which
+/// sells to no customer.</param>
 public sealed record AbcRunResponse(
     int RunId,
     DateOnly AsOf,
