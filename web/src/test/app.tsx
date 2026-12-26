@@ -21,7 +21,7 @@ export async function renderApp({ path = '/', role = 'Buyer', planned = true }: 
   const api = new MockApi()
   let cookie = ''
   const send = async (url: string, init: RequestInit = {}) => {
-    const response = await api.handle(new Request(new URL(url, 'http://localhost'), { ...init, signal: null, headers: { cookie } }))
+    const response = await api.handle(new Request(new URL(url, 'http://localhost'), { ...init, signal: null, headers: { ...init.headers, cookie } }))
     cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
     return response
   }

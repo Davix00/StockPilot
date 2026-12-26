@@ -60,11 +60,11 @@ export const useBranches = () =>
 export const useSuppliers = () =>
   useQuery({ queryKey: ['suppliers'], queryFn: ({ signal }) => api.get<Supplier[]>('/suppliers', undefined, signal), staleTime: Infinity })
 
-export const useProductSearch = (search: string) =>
+export const useProductSearch = (search: string, supplierId: number | null = null, enabled = search.length >= 2) =>
   useQuery({
-    queryKey: ['products', search],
-    queryFn: ({ signal }) => api.get<Paged<Product>>('/products', { search, pageSize: 8 }, signal),
-    enabled: search.length >= 2,
+    queryKey: ['products', search, supplierId],
+    queryFn: ({ signal }) => api.get<Paged<Product>>('/products', { search, supplierId, pageSize: 8 }, signal),
+    enabled,
     placeholderData: keepPreviousData,
   })
 
@@ -99,8 +99,10 @@ export const useExplanation = (branchId: number, productId: number) =>
     placeholderData: keepPreviousData,
   })
 
-const invalidatePlan = (client: QueryClient) =>
-  Promise.all(['dashboard', 'targets', 'explanation'].map((key) => client.invalidateQueries({ queryKey: [key] })))
+const reference = new Set<unknown>([sessionKey[0], 'demo-accounts', 'branches', 'suppliers', 'zones', 'product-lines'])
+
+/** After a change to a document: refreshes what is on screen and marks the rest as out of date. */
+export const refreshBusinessData = (client: QueryClient) => client.invalidateQueries({ predicate: ({ queryKey }) => !reference.has(queryKey[0]) })
 
 export const runAbc = (asOf: string) => api.post<AbcRun>('/abc/recalculate', { asOf })
 export const runTargets = (asOf: string) => api.post<TargetRun>('/purchase-targets/recalculate', { asOf })
@@ -115,7 +117,7 @@ export function useRunPlan(onStep: (step: 'abc' | 'targets') => void) {
       onStep('targets')
       return runTargets(asOf)
     },
-    onSettled: () => invalidatePlan(client),
+    onSettled: () => refreshBusinessData(client),
   })
 }
 
@@ -123,6 +125,6 @@ export function useDraftOrders() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (branchId: number) => api.post<SuggestResult>('/purchase-orders/suggest', { branchId }),
-    onSettled: () => invalidatePlan(client),
+    onSettled: () => refreshBusinessData(client),
   })
 }
