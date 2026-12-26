@@ -10,6 +10,7 @@ import productRows from './data/products.json' with { type: 'json' }
 import supplierRows from './data/suppliers.json' with { type: 'json' }
 import targetRun from './data/target-run.json' with { type: 'json' }
 import targetRows from './data/targets.json' with { type: 'json' }
+import { json, problem, sum } from './http.ts'
 
 const branches: Branch[] = branchRows
 const suppliers: Supplier[] = supplierRows
@@ -42,17 +43,6 @@ interface Failure {
   title: string
   detail?: string
 }
-
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
-
-const problem = (status: number, title: string, detail?: string) =>
-  new Response(JSON.stringify({ title, status, detail, traceId: '00-5f0c2a8e6b1d4c39a7e2f4d1c0b98a76-3b1f6e2d9c84a705-00' }), {
-    status,
-    headers: { 'Content-Type': 'application/problem+json' },
-  })
-
-const sum = <T>(rows: T[], pick: (row: T) => number) => Math.round(rows.reduce((total, row) => total + pick(row), 0) * 100) / 100
 
 export class MockApi {
   private readonly sessions = new Map<string, SessionState>()

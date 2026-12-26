@@ -34,6 +34,18 @@ export function useScope(): Scope {
   }
 }
 
+/** Addresses of other screens that keep the branch in use. */
+export function useLinkTo() {
+  const [params] = useSearchParams()
+  const branchId = params.get('branchId')
+  return (pathname: string, extra: Record<string, string | number> = {}) => {
+    const query = new URLSearchParams(branchId ? { branchId } : {})
+    for (const [key, value] of Object.entries(extra)) query.set(key, String(value))
+    const search = query.toString()
+    return search ? `${pathname}?${search}` : pathname
+  }
+}
+
 /** Updates some query parameters and leaves the rest; null removes one. */
 export function useUpdateParams() {
   const [, setParams] = useSearchParams()

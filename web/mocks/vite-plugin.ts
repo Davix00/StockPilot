@@ -15,7 +15,7 @@ export function mockApi(): Plugin {
           const response = await mock.handle(
             new Request(`http://localhost${req.originalUrl ?? ''}`, {
               method: req.method,
-              headers: { cookie: req.headers.cookie ?? '' },
+              headers: { cookie: req.headers.cookie ?? '', 'if-match': req.headers['if-match'] ?? '' },
               body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
             }),
           )

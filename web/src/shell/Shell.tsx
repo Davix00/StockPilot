@@ -21,7 +21,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
           <ul>
             {modules.map((module) => (
               <li key={module.path}>
-                <NavLink to={{ pathname: module.path, search }} end onClick={onNavigate}>
+                <NavLink to={{ pathname: module.path, search }} end={module.path === '/'} onClick={onNavigate}>
                   {module.label}
                 </NavLink>
               </li>

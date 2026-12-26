@@ -5,6 +5,9 @@ interface Problem {
   detail?: string
   traceId?: string
   errors?: Record<string, string[]>
+  /** The lines behind a 409 on negative stock (at most 10; `shortageCount` has them all). */
+  shortages?: { branchId: number; productId: number; sku: string; onHand: number; requested: number }[]
+  shortageCount?: number
 }
 
 /** A failed call. `status` is 0 when no answer arrived at all. */
@@ -13,14 +16,16 @@ export class ApiError extends Error {
   readonly title: string
   readonly detail: string | undefined
   readonly traceId: string | undefined
+  readonly problem: Problem
 
   constructor(status: number, problem: Problem = {}) {
     const title = problem.title ?? defaultTitle(status)
     super(title)
     this.name = 'ApiError'
     this.status = status
+    this.problem = problem
     this.title = title
-    this.detail = problem.detail ?? (problem.errors ? Object.values(problem.errors).flat().join(' ') : undefined)
+    this.detail = [problem.detail, ...Object.values(problem.errors ?? {}).flat()].filter(Boolean).join(' ') || undefined
     this.traceId = problem.traceId
   }
 }
@@ -50,14 +55,33 @@ async function readProblem(response: Response): Promise<Problem> {
   }
 }
 
-async function request<T>(method: 'GET' | 'POST', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/** A document and the version it was read at. Sending the version back stops a change from overwriting someone else's. */
+export interface Versioned<T> {
+  data: T
+  etag: string
+}
+
+type Method = 'GET' | 'POST' | 'PUT'
+
+interface RequestOptions {
+  body?: unknown
+  signal?: AbortSignal
+  /** Sent as If-Match: the API answers 412 when the document has changed since. */
+  etag?: string | null
+}
+
+async function request<T>(method: Method, url: string, { body, signal, etag }: RequestOptions = {}): Promise<Versioned<T>> {
   let response: Response
   try {
     response = await fetch(url, {
       method,
       signal,
       credentials: 'same-origin',
-      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(etag ? { 'If-Match': etag } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (error) {
@@ -65,9 +89,10 @@ async function request<T>(method: 'GET' | 'POST', url: string, body?: unknown, s
     throw new ApiError(0, { detail: 'Check your connection and try again.' })
   }
   if (!response.ok) throw new ApiError(response.status, await readProblem(response))
-  if (response.status === 204) return undefined as T
+  const version = response.headers.get('ETag') ?? ''
+  if (response.status === 204) return { data: undefined as T, etag: version }
   try {
-    return (await response.json()) as T
+    return { data: (await response.json()) as T, etag: version }
   } catch {
     // For example an HTML page from a proxy in front of the API.
     throw new ApiError(response.status, { title: 'The server sent an answer this page cannot read' })
@@ -75,6 +100,10 @@ async function request<T>(method: 'GET' | 'POST', url: string, body?: unknown, s
 }
 
 export const api = {
-  get: <T>(path: string, params?: Params, signal?: AbortSignal) => request<T>('GET', buildUrl(path, params), undefined, signal),
-  post: <T>(path: string, params?: Params, body?: unknown) => request<T>('POST', buildUrl(path, params), body),
+  get: async <T>(path: string, params?: Params, signal?: AbortSignal) => (await request<T>('GET', buildUrl(path, params), { signal })).data,
+  post: async <T>(path: string, params?: Params, body?: unknown) => (await request<T>('POST', buildUrl(path, params), { body })).data,
+  /** Reads a document together with its version. */
+  getVersioned: <T>(path: string, signal?: AbortSignal) => request<T>('GET', buildUrl(path), { signal }),
+  /** Creates (without a version) or changes a document, and returns it with its new version. */
+  change: <T>(method: 'POST' | 'PUT', path: string, etag: string | null, body?: unknown) => request<T>(method, buildUrl(path), { body, etag }),
 }
