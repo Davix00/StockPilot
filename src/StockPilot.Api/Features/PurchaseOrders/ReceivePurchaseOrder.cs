@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
+using System.Security.Claims;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -40,6 +41,7 @@ public static class ReceivePurchaseOrder
         int id,
         ReceivePurchaseOrderRequest request,
         [FromHeader(Name = "If-Match"), Description(PurchaseOrderETag.IfMatchDescription)] string? ifMatch,
+        ClaimsPrincipal user,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken)
@@ -55,6 +57,7 @@ public static class ReceivePurchaseOrder
         var change = new PurchaseOrderChange(
             "dbo.PurchaseOrders_Receive",
             "Only Approved or PartiallyReceived orders can receive goods.",
+            user.GetUserId(),
             ToReceiptList(lines),
             productIds);
 

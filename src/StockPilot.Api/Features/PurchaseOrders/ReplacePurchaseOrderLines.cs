@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using StockPilot.Api.Features.Auth;
@@ -32,6 +33,7 @@ public static class ReplacePurchaseOrderLines
         int id,
         ReplacePurchaseOrderLinesRequest request,
         [FromHeader(Name = "If-Match"), Description(PurchaseOrderETag.IfMatchDescription)] string? ifMatch,
+        ClaimsPrincipal user,
         SqlConnectionFactory db,
         HttpResponse response,
         CancellationToken cancellationToken)
@@ -47,6 +49,7 @@ public static class ReplacePurchaseOrderLines
         var change = new PurchaseOrderChange(
             "dbo.PurchaseOrders_ReplaceLines",
             "Only Draft orders can be edited.",
+            user.GetUserId(),
             PurchaseOrderCommands.ToLineList(lines),
             productIds);
 

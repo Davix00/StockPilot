@@ -54,7 +54,7 @@ public static class CreatePurchaseOrder
             request.BranchId,
             ExpectedDate = request.ExpectedDate?.ToDateTime(TimeOnly.MinValue),
             Lines = PurchaseOrderCommands.ToLineList(lines),
-            CreatedByUserId = user.GetUserId(),
+            UserId = user.GetUserId(),
         };
 
         await using var connection = await db.OpenAsync(cancellationToken);

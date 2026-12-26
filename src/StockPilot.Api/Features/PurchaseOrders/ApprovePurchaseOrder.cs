@@ -32,6 +32,6 @@ public static class ApprovePurchaseOrder
         CancellationToken cancellationToken) =>
         PurchaseOrderCommands.ChangeAsync(
             db, response, id, ifMatch,
-            new PurchaseOrderChange("dbo.PurchaseOrders_Approve", "Only Draft orders can be approved.", ApprovedByUserId: user.GetUserId()),
+            new PurchaseOrderChange("dbo.PurchaseOrders_Approve", "Only Draft orders can be approved.", user.GetUserId()),
             cancellationToken);
 }
