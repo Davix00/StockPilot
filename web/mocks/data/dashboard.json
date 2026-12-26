@@ -1,0 +1,78 @@
+{
+ "asOf": "2026-11-30",
+ "chainSkusInStock": 2000,
+ "branches": [
+  {
+   "branchId": 1,
+   "inventoryValue": 6969708.87,
+   "skusInStock": 2000,
+   "openStockouts": 0
+  },
+  {
+   "branchId": 2,
+   "inventoryValue": 1052669.34,
+   "skusInStock": 1951,
+   "openStockouts": 17
+  },
+  {
+   "branchId": 3,
+   "inventoryValue": 929195.9,
+   "skusInStock": 1953,
+   "openStockouts": 16
+  },
+  {
+   "branchId": 4,
+   "inventoryValue": 920882.27,
+   "skusInStock": 1967,
+   "openStockouts": 11
+  },
+  {
+   "branchId": 5,
+   "inventoryValue": 1021004.43,
+   "skusInStock": 1952,
+   "openStockouts": 17
+  },
+  {
+   "branchId": 6,
+   "inventoryValue": 948016.46,
+   "skusInStock": 1956,
+   "openStockouts": 17
+  },
+  {
+   "branchId": 7,
+   "inventoryValue": 1075041.93,
+   "skusInStock": 1941,
+   "openStockouts": 25
+  },
+  {
+   "branchId": 8,
+   "inventoryValue": 920072.8,
+   "skusInStock": 1966,
+   "openStockouts": 10
+  },
+  {
+   "branchId": 9,
+   "inventoryValue": 1098635.07,
+   "skusInStock": 1946,
+   "openStockouts": 20
+  },
+  {
+   "branchId": 10,
+   "inventoryValue": 946555.44,
+   "skusInStock": 1958,
+   "openStockouts": 11
+  },
+  {
+   "branchId": 11,
+   "inventoryValue": 1032231.86,
+   "skusInStock": 1950,
+   "openStockouts": 16
+  },
+  {
+   "branchId": 12,
+   "inventoryValue": 963692.91,
+   "skusInStock": 1942,
+   "openStockouts": 27
+  }
+ ]
+}

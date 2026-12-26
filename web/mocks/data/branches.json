@@ -1,0 +1,14 @@
+[
+{"id":8,"code":"ABI","name":"Abilene Store","zoneId":2,"zoneName":"Central Texas","city":"Abilene","stateCode":"TX","isDistributionCenter":false},
+{"id":5,"code":"AUS","name":"Austin Store","zoneId":2,"zoneName":"Central Texas","city":"Austin","stateCode":"TX","isDistributionCenter":false},
+{"id":10,"code":"CRP","name":"Corpus Christi Store","zoneId":3,"zoneName":"South Texas","city":"Corpus Christi","stateCode":"TX","isDistributionCenter":false},
+{"id":1,"code":"DAL","name":"Dallas Distribution Center","zoneId":1,"zoneName":"North Texas","city":"Dallas","stateCode":"TX","isDistributionCenter":true},
+{"id":3,"code":"DEN","name":"Denton Store","zoneId":1,"zoneName":"North Texas","city":"Denton","stateCode":"TX","isDistributionCenter":false},
+{"id":2,"code":"FTW","name":"Fort Worth Store","zoneId":1,"zoneName":"North Texas","city":"Fort Worth","stateCode":"TX","isDistributionCenter":false},
+{"id":9,"code":"HOU","name":"Houston Store","zoneId":3,"zoneName":"South Texas","city":"Houston","stateCode":"TX","isDistributionCenter":false},
+{"id":11,"code":"LRD","name":"Laredo Store","zoneId":3,"zoneName":"South Texas","city":"Laredo","stateCode":"TX","isDistributionCenter":false},
+{"id":12,"code":"MFE","name":"McAllen Store","zoneId":3,"zoneName":"South Texas","city":"McAllen","stateCode":"TX","isDistributionCenter":false},
+{"id":7,"code":"SAT","name":"San Antonio Store","zoneId":2,"zoneName":"Central Texas","city":"San Antonio","stateCode":"TX","isDistributionCenter":false},
+{"id":6,"code":"WAC","name":"Waco Store","zoneId":2,"zoneName":"Central Texas","city":"Waco","stateCode":"TX","isDistributionCenter":false},
+{"id":4,"code":"WFS","name":"Wichita Falls Store","zoneId":1,"zoneName":"North Texas","city":"Wichita Falls","stateCode":"TX","isDistributionCenter":false}
+]

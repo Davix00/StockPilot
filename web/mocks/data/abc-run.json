@@ -1,0 +1,51 @@
+{
+ "runId": 1,
+ "asOf": "2026-11-30",
+ "periodStart": "2026-06-04",
+ "periodDays": 180,
+ "newProductDays": 90,
+ "thresholds": {
+  "aaa": 0.5,
+  "aa": 0.7,
+  "a": 0.8,
+  "b": 0.95
+ },
+ "zoneId": null,
+ "branchRows": 23436,
+ "zoneRows": 5859,
+ "chainRows": 1953,
+ "startedAt": "2026-12-26T15:05:00+00:00",
+ "durationMs": 552,
+ "classes": [
+  {
+   "abcClass": "AAA",
+   "products": 2016,
+   "salesValue": 14890270.94
+  },
+  {
+   "abcClass": "AA",
+   "products": 1943,
+   "salesValue": 4867280.24
+  },
+  {
+   "abcClass": "A",
+   "products": 1691,
+   "salesValue": 2574185.92
+  },
+  {
+   "abcClass": "B",
+   "products": 5490,
+   "salesValue": 3930372.72
+  },
+  {
+   "abcClass": "C",
+   "products": 12296,
+   "salesValue": 1296467.41
+  },
+  {
+   "abcClass": "NEW",
+   "products": 0,
+   "salesValue": 0
+  }
+ ]
+}

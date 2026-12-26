@@ -1,0 +1,22 @@
+{
+ "runId": 1,
+ "asOf": "2026-11-30",
+ "branchId": null,
+ "parameters": {
+  "demandDays": 90,
+  "trendDays": 30,
+  "minTrendDays": 14,
+  "minTrendQty": 60,
+  "trendFloor": 0.8,
+  "trendCeiling": 1.25,
+  "reviewPeriodDays": 7,
+  "spikePercentile": 0.95,
+  "defaultAbcClass": "B"
+ },
+ "targetRows": 23436,
+ "suggestedRows": 9885,
+ "suggestedQty": 146413,
+ "suggestedValue": 8427580.5,
+ "startedAt": "2026-12-26T15:05:01+00:00",
+ "durationMs": 1252
+}
