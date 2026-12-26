@@ -61,7 +61,7 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 - **Bounded trend.** The last 30 days are compared with the older 60, and the factor is bounded to 0.8–1.25. It is applied only with at least 14 counted days in each part and 60 units, because a ratio of small counts is noise.
 - **Lead time by supplier origin.** Coverage is the supplier's quoted lead time plus a 7-day review period. Mexico quotes 3–9 days, the US 12–25 and China 51–85.
 - **Safety stock by class.** Safety stock is ⌈z × σ × √coverage⌉, with z from the class's service level: AAA 99%, AA 98%, A 95%, B 90%, C 85%, NEW 95%.
-- **Netting.** Target (order-up-to) = ⌈forecast × coverage + safety stock⌉. Suggested = max(0, target − on hand − in transit − on order). In transit means open transfers to the branch. On order means open purchase order lines (ordered − received), drafts included, so a second run does not suggest the same goods again.
+- **Netting.** Target (order-up-to) = ⌈forecast × coverage + safety stock⌉. Suggested = max(0, target − on hand − in transit − on order). In transit means open transfers to the branch. On order means open purchase order lines (ordered − received), drafts included, so a second run does not suggest the same goods again. A suggestion is stored and does not follow the stock: when any of the three quantities changes, the API marks it (`positionChanged`) until the next calculation.
 - **The distribution center plans from its stores (echelon demand).** The DC sells nothing; it supplies the 11 stores. Its demand is theirs, measured in the same run, stores first, then the DC:
   - Forecast daily demand = the sum of the stores' forecasts, each after its own stockout exclusion, spike cap and bounded trend. The DC's own transfers out are not demand: shipping stock to a store moves it, it does not sell it.
   - Safety stock = ⌈z × σ<sub>pooled</sub> × √coverage⌉, with σ<sub>pooled</sub> = √(Σ σ<sub>store</sub>²). Independent swings at different stores partly cancel out (risk pooling): on the seeded data, the pooled deviations add up to 34% of the plain sum.
@@ -80,11 +80,11 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | Health | `GET /health` | API and database health |
 | Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Open and close a session; who is signed in |
 | | `GET /api/auth/demo-accounts` | The demo users with their password when `Demo:Enabled` is true; otherwise an empty list, and they cannot sign in |
-| Dashboard | `GET /api/dashboard?branchId=` | Stock value, open stockouts, suggested purchases (the DC's, from suppliers) and transfers (the stores', from the DC), orders by status and the 90 days of sales ending on the last sale (`asOf`), for a branch or the whole chain |
+| Dashboard | `GET /api/dashboard?branchId=` | Stock value, open stockouts, suggested purchases (the DC's, from suppliers) and transfers (the stores', from the DC), how many targets had their stock, transfers or orders changed since they were calculated (`changedTargets`), orders by status and the 90 days of sales ending on the last sale (`asOf`), for a branch or the whole chain |
 | Catalog | `GET /api/zones`, `GET /api/branches?zoneId=`, `GET /api/suppliers`, `GET /api/product-lines` | The chain and its suppliers |
 | | `GET /api/products?search=&lineId=&supplierId=`, `GET /api/products/{id}` | Product search (SKU prefix or name) and details |
 | Inventory | `GET /api/branches/{id}/stock?search=&belowQty=` | On hand and stock value per product at a branch |
-| | `GET /api/products/{id}/stock` | A product at every branch: on hand, in transit, on order, class, target and suggestion |
+| | `GET /api/products/{id}/stock` | A product at every branch: on hand, in transit, on order, class, target and suggestion. `positionChanged` marks a suggestion from before the current quantities |
 | | `GET /api/movements?branchId=&productId=&type=&from=&to=` | The ledger across products, newest first; without dates, the 30 days ending on the last movement |
 | | `GET /api/products/{id}/movements?branchId=&from=&to=` | The ledger of a product with its running balance |
 | | `POST /api/movements` | Post receipts, sales or adjustments (all or nothing; 409 on negative stock) |
@@ -94,10 +94,10 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | | `POST /api/transfers`, `GET /api/transfers/{id}`, `POST /api/transfers/{id}/ship`, `POST /api/transfers/{id}/receive` | Move stock between branches: Draft, InTransit, Received |
 | | `POST /api/transfers/{id}/cancel` | Cancel a draft: its units stop counting as in transit and are available to suggestions again (409 once shipped) |
 | ABC | `POST /api/abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch, per zone and (without `zoneId`) for the whole chain |
-| | `GET /api/abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /api/abc/summary?branchId=&zoneId=` | Classes ranked within each line; products, units and value per class over the stores (the DC is left out of the chain and of its zone; its own `branchId` answers with what it shipped to the stores) |
+| | `GET /api/abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /api/abc/summary?branchId=&zoneId=` | Classes ranked within each line; products, units and value per class. Both cover the stores: the DC is left out of the chain and of its zone, and its own `branchId` answers with what it shipped to the stores |
 | Replenishment | `POST /api/purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch (stores, then the DC), or of one |
-| | `GET /api/purchase-targets?branchId=&onlySuggested=&supplierId=` | Targets, largest suggested value first, across every branch |
-| | `GET /api/purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step**; for the DC, each store's demand, the pooled deviation and the safety stock. `trendReason` says why a trend was not applied |
+| | `GET /api/purchase-targets?branchId=&onlySuggested=&supplierId=` | Targets, largest suggested value first, across every branch, with `positionChanged` |
+| | `GET /api/purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step**; for the DC, each store's demand, the pooled deviation and the safety stock. `trendReason` says why a trend was not applied; `currentPosition` is the stock now, next to the `position` of the calculation |
 | Purchase orders | `POST /api/purchase-orders/suggest?branchId=` | Draft one order per supplier from the suggestions (default: the DC; safe to repeat) |
 | | `GET /api/purchase-orders?status=&supplierId=&branchId=`, `GET /api/purchase-orders/{id}` | Orders with lines, totals, who created and approved them, and ETag; one order also returns its `history`, oldest first |
 | | `POST /api/purchase-orders`, `PUT /api/purchase-orders/{id}/lines` | Manual drafts and line edits |
@@ -127,7 +127,7 @@ In Development, the OpenAPI document is at `/openapi/v1.json` and the Scalar UI 
 
 Seed the database and start the API (see [Run it locally](#run-it-locally)), then open http://localhost:5080/scalar. Every operation has a **Test Request** button. Start with `POST /api/auth/login` and `{"userName": "manager", "password": "StockPilot-Demo-2026"}`: the browser keeps the session cookie for the requests that follow.
 
-1. **Classify.** `POST /api/abc/recalculate` with `asOf=2026-11-30`, the last day of the seeded history. This produces 23,436 branch classes, 5,859 zone classes and 1,953 chain classes; at branch level, AAA products hold 54% of the sales value. `GET /api/abc/summary?branchId=2` shows the Fort Worth store.
+1. **Classify.** `POST /api/abc/recalculate` with `asOf=2026-11-30`, the last day of the seeded history. This writes 23,436 branch classes, 5,859 zone classes and 1,953 chain classes. The counts by class in the answer are those of the 11 stores, 21,483; AAA products hold 54% of the sales value. `GET /api/abc/summary?branchId=2` shows the Fort Worth store.
 2. **Calculate.** `POST /api/purchase-targets/recalculate` with `asOf=2026-11-30` returns 23,436 targets, 9,885 of them with a suggested quantity: 8,911 at the stores and 974 at the distribution center (branch 1, Dallas). `GET /api/purchase-targets?branchId=1&onlySuggested=true` lists the DC's 974, biggest order value first. The first is an air spring from China: 620 units, $107,700.
 3. **Ask why.** `GET /api/purchase-targets/1/1735` shows how the DC's demand is built from its stores (7 of the 11 store lines are left out here):
 
@@ -162,7 +162,7 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 
 | Operation | Volume | Time |
 | --- | --- | --- |
-| Seeder: create the database, run the 28 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
+| Seeder: create the database, run the 29 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
 | `POST /api/abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
 | `POST /api/purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
 | `POST /api/purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
@@ -203,7 +203,6 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /api/abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
 - **A draft transfer does not reserve stock.** `POST /api/transfers/suggest` leaves out the units on the DC's open drafts, but `POST /api/transfers` accepts any quantity. Shipping checks the stock again and answers 409 instead of going below zero. Stores are served in the order they ask. Cancelling a draft frees its units, but if the store's targets were recalculated while the draft was open, recalculate them before suggesting again: the stored suggestion had already left those units out.
 - **A sale posted today moves the dashboard to today.** `asOf` is the last sale of the chain. Receipts, adjustments and transfers do not move it, but a sale posted weeks after the seeded history does: the 90 days of the chart and the demand window then include the days in between, without sales.
-- **The class list includes the DC.** `GET /api/abc` lists the branch rows of the DC too, and the class counts in the answer of `POST /api/abc/recalculate` cover every row the run wrote. `GET /api/abc/summary` counts only the stores, so its product counts are lower by the DC's rows.
 - **Older orders have a partial history.** Orders from before script 4009 show what was recorded then: creation, approval and receipts with their times, without the user who received. A cancelled one shows the cancellation without date or user, and edits are unknown. Receipts of different products posted within the same second show as one.
 - **Signing out only removes the browser's cookie.** Sessions are not stored on the server, so a copied cookie works until it expires or the user is deactivated.
 - **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.

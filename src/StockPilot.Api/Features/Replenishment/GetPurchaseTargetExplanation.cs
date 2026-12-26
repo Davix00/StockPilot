@@ -117,6 +117,8 @@ public sealed record EchelonExplanation(
     decimal SumOfStoreStdDevs);
 
 /// <param name="UnitCost">The product's current unit cost.</param>
+/// <param name="Position">What the calculation subtracted from the target.</param>
+/// <param name="CurrentPosition">The same quantities now. When they differ, the suggestion is from before the change.</param>
 /// <param name="TrendReason">Why the trend was not applied; null when it was. TooFewDays when both reasons hold. Always null for
 /// the distribution center: its factor comes from the stores' trends.</param>
 public sealed record PurchaseTargetExplanation(
@@ -138,6 +140,7 @@ public sealed record PurchaseTargetExplanation(
     int ReorderPointQty,
     int TargetQty,
     InventoryPositionExplanation Position,
+    InventoryPositionExplanation CurrentPosition,
     int SuggestedQty,
     TrendReason? TrendReason,
     IReadOnlyList<string> Steps);
@@ -146,7 +149,7 @@ public static class GetPurchaseTargetExplanation
 {
     // The stored target, then the evidence behind it: the excluded stockout days and the capped days of a branch's own
     // demand, or the stores' demand behind a distribution center target.
-    private const string Sql = """
+    private const string Sql = $"""
         SELECT pt.BranchId, b.Code AS BranchCode, b.Name AS BranchName,
                pt.ProductId, p.Sku, p.Name AS ProductName, l.Name AS LineName, p.UnitCost,
                CAST(p.CreatedAt AS date) AS CreatedOn,
@@ -159,13 +162,15 @@ public static class GetPurchaseTargetExplanation
                pt.AbcClass, ISNULL(pt.AbcClass, r.DefaultAbcClass) AS ClassApplied, pt.ServiceLevel, pt.SafetyFactor,
                pt.SafetyStockQty, pt.ReorderPointQty, pt.TargetQty,
                pt.OnHandQty, pt.InTransitQty, pt.OnOrderQty, pt.SuggestedQty,
-               r.TrendDays, r.MinTrendDays, r.MinTrendQty, r.TrendFloor, r.TrendCeiling, r.SpikePercentile, pt.EchelonStores
+               r.TrendDays, r.MinTrendDays, r.MinTrendQty, r.TrendFloor, r.TrendCeiling, r.SpikePercentile, pt.EchelonStores,
+               ISNULL(st.OnHand, 0) AS CurrentOnHandQty, ISNULL(tr.Qty, 0) AS CurrentInTransitQty, ISNULL(o.Qty, 0) AS CurrentOnOrderQty
         FROM dbo.PurchaseTarget AS pt
         JOIN dbo.Branch AS b ON b.BranchId = pt.BranchId
         JOIN dbo.Product AS p ON p.ProductId = pt.ProductId
         JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
         JOIN dbo.Supplier AS s ON s.SupplierId = p.SupplierId
         LEFT JOIN dbo.ReplenishmentRun AS r ON r.ReplenishmentRunId = pt.ReplenishmentRunId
+        {CurrentPosition.Joins}
         WHERE pt.BranchId = @BranchId AND pt.ProductId = @ProductId;
 
         DECLARE @AsOf date, @WindowStart date, @FirstDay date, @Cap int, @Echelon bit;
@@ -211,7 +216,8 @@ public static class GetPurchaseTargetExplanation
                "the safety stock from the ABC class, the target and the suggested quantity. For the distribution center " +
                "(echelon demand) it lists the stores whose demand it adds up, the pooled standard deviation and the " +
                "chain-level class behind its safety stock. `trendReason` says why the trend was not applied: `TooFewDays` or " +
-               "`TooFewUnits`; null when it was, and for the distribution center, whose factor comes from the stores.")
+               "`TooFewUnits`; null when it was, and for the distribution center, whose factor comes from the stores. " +
+               "`position` is what the calculation subtracted and `currentPosition` the same quantities now.")
            .ProducesProblem(StatusCodes.Status404NotFound);
 
     public static async Task<Results<Ok<PurchaseTargetExplanation>, ProblemHttpResult>> HandleAsync(
@@ -304,6 +310,9 @@ public static class GetPurchaseTargetExplanation
             row.ReorderPointQty,
             row.TargetQty,
             new InventoryPositionExplanation(row.OnHandQty, row.InTransitQty, row.OnOrderQty, onTheWay),
+            new InventoryPositionExplanation(
+                row.CurrentOnHandQty, row.CurrentInTransitQty, row.CurrentOnOrderQty,
+                row.CurrentOnHandQty + row.CurrentInTransitQty + row.CurrentOnOrderQty),
             row.SuggestedQty,
             trendReason,
             echelon is null
@@ -537,5 +546,8 @@ public static class GetPurchaseTargetExplanation
         decimal? TrendFloor,
         decimal? TrendCeiling,
         decimal? SpikePercentile,
-        int? EchelonStores);
+        int? EchelonStores,
+        int CurrentOnHandQty,
+        int CurrentInTransitQty,
+        int CurrentOnOrderQty);
 }

@@ -10,6 +10,8 @@ namespace StockPilot.Api.Features.Inventory;
 /// <param name="Class">ABC class at the branch; at the distribution center, the chain-level class. Null before a classification.</param>
 /// <param name="Target">Order-up-to level of the last target calculation; null before one.</param>
 /// <param name="Suggested">Suggested quantity of the last target calculation; null before one.</param>
+/// <param name="PositionChanged">True when on hand, in transit or on order are no longer the quantities of that calculation, so
+/// <paramref name="Suggested"/> is from before the change.</param>
 public sealed record ProductStockItem(
     int BranchId,
     string Code,
@@ -19,7 +21,8 @@ public sealed record ProductStockItem(
     int OnOrder,
     string? Class,
     int? Target,
-    int? Suggested);
+    int? Suggested,
+    bool PositionChanged);
 
 public static class GetProductStock
 {
@@ -33,7 +36,9 @@ public static class GetProductStock
                ISNULL(o.Qty, 0) AS OnOrder,
                CASE WHEN b.IsDistributionCenter = 1 THEN chain.AbcClass ELSE a.AbcClass END AS Class,
                pt.TargetQty AS Target,
-               pt.SuggestedQty AS Suggested
+               pt.SuggestedQty AS Suggested,
+               CAST(CASE WHEN ISNULL(s.OnHand, 0) <> pt.OnHandQty OR ISNULL(tr.Qty, 0) <> pt.InTransitQty OR ISNULL(o.Qty, 0) <> pt.OnOrderQty
+                         THEN 1 ELSE 0 END AS bit) AS PositionChanged
         FROM dbo.Branch AS b
         LEFT JOIN dbo.Stock AS s ON s.BranchId = b.BranchId AND s.ProductId = @ProductId
         LEFT JOIN (
@@ -63,7 +68,8 @@ public static class GetProductStock
            .WithDescription(
                "One row per branch, ordered by code: on hand, units on open transfers to the branch and on open purchase orders " +
                "for it (all current), with the ABC class, the target and the suggested quantity of the last calculations. " +
-               "`class`, `target` and `suggested` are null before the first one. The distribution center shows its chain-level class.")
+               "`class`, `target` and `suggested` are null before the first one. `positionChanged` is true when the current quantities are " +
+               "no longer those the suggestion was calculated with. The distribution center shows its chain-level class.")
            .ProducesProblem(StatusCodes.Status404NotFound);
 
     public static async Task<Results<Ok<IReadOnlyList<ProductStockItem>>, ProblemHttpResult>> HandleAsync(

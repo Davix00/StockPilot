@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using StockPilot.Api.Features.PurchaseOrders;
+using StockPilot.Api.Features.Replenishment;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Dashboard;
@@ -13,6 +14,7 @@ namespace StockPilot.Api.Features.Dashboard;
 /// <param name="SkusInStock">Products with stock at one branch of the scope or more.</param>
 /// <param name="OpenStockouts">Active items (branch and product) at zero stock now, counted as POST /api/stock/stockout-days does.</param>
 /// <param name="PlanAsOf">As-of date of the latest purchase targets; null when they were never calculated.</param>
+/// <param name="ChangedTargets">Targets whose stock, open transfers or open orders changed after they were calculated.</param>
 /// <param name="PurchaseLines">Suggestions of the distribution center, bought from suppliers; 0 for a store.</param>
 /// <param name="PurchaseValue">Their quantities at current unit costs.</param>
 /// <param name="TransferLines">Suggestions of the stores, requested from the distribution center; 0 for the distribution center.</param>
@@ -28,6 +30,7 @@ public sealed record DashboardResponse(
     int SkusInStock,
     int OpenStockouts,
     DateOnly? PlanAsOf,
+    int ChangedTargets,
     int PurchaseLines,
     decimal PurchaseValue,
     int TransferLines,
@@ -49,7 +52,7 @@ public static class GetDashboard
 
     // OPTION (RECOMPILE) lets SQL Server drop the branch filter when it does not apply (see GetProducts).
     // MovementTypeId 2 is Sale; its quantities are negative in the ledger.
-    private const string Sql = """
+    private const string Sql = $"""
         DECLARE @AsOf date = (SELECT TOP (1) OccurredAt FROM dbo.InventoryMovement WHERE MovementTypeId = 2 ORDER BY OccurredAt DESC);
         DECLARE @From datetime2(0) = DATEADD(day, 1 - @SalesDays, @AsOf);
 
@@ -81,7 +84,12 @@ public static class GetDashboard
                (SELECT COUNT(DISTINCT st.ProductId)
                 FROM dbo.Stock AS st
                 WHERE st.OnHand > 0 AND (@BranchId IS NULL OR st.BranchId = @BranchId)) AS SkusInStock,
-               pt.PlanAsOf, pt.PurchaseLines, pt.PurchaseValue, pt.TransferLines, pt.TransferValue
+               pt.PlanAsOf,
+               (SELECT COUNT(*)
+                FROM dbo.PurchaseTarget AS pt
+                {CurrentPosition.Joins}
+                WHERE {CurrentPosition.Changed} AND (@BranchId IS NULL OR pt.BranchId = @BranchId)) AS ChangedTargets,
+               pt.PurchaseLines, pt.PurchaseValue, pt.TransferLines, pt.TransferValue
         FROM (
             SELECT MAX(t.AsOfDate) AS PlanAsOf,
                    COUNT(CASE WHEN b.IsDistributionCenter = 1 AND t.SuggestedQty > 0 THEN 1 END) AS PurchaseLines,
@@ -125,7 +133,8 @@ public static class GetDashboard
            .WithDescription(
                "Stock value, open stockouts, suggested purchases and transfers, orders by status and daily sales, for one branch or, without " +
                $"`branchId`, for the whole chain. `asOf` is the date of the last sale of the chain and ends the {SalesDays} days of " +
-               "`dailySales`; stock figures are current. Values are at unit cost.")
+               "`dailySales`; stock figures are current. `changedTargets` counts the targets whose " +
+               "stock, transfers or orders changed after the plan was calculated. Values are at unit cost.")
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -160,6 +169,7 @@ public static class GetDashboard
             summary.SkusInStock,
             branches.Sum(branch => branch.OpenStockouts),
             summary.PlanAsOf is { } plan ? DateOnly.FromDateTime(plan) : null,
+            summary.ChangedTargets,
             summary.PurchaseLines,
             summary.PurchaseValue,
             summary.TransferLines,
@@ -184,6 +194,7 @@ public static class GetDashboard
         DateTime? AsOf,
         int SkusInStock,
         DateTime? PlanAsOf,
+        int ChangedTargets,
         int PurchaseLines,
         decimal PurchaseValue,
         int TransferLines,

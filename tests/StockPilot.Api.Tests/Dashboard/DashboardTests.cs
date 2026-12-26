@@ -74,7 +74,7 @@ public sealed class DashboardTests(ApiFixture seeded, DashboardFixture fixture) 
 
         Assert.Equal(JsonValueKind.Null, json.GetProperty("planAsOf").ValueKind);
         Assert.Equal(JsonValueKind.Null, json.GetProperty("branchId").ValueKind);
-        foreach (var name in new[] { "purchaseLines", "purchaseValue", "transferLines", "transferValue" })
+        foreach (var name in new[] { "changedTargets", "purchaseLines", "purchaseValue", "transferLines", "transferValue" })
         {
             Assert.Equal(0m, json.GetProperty(name).GetDecimal());
         }

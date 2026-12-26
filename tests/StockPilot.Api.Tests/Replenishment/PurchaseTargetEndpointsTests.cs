@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Dapper;
+using StockPilot.Api.Features.Dashboard;
+using StockPilot.Api.Features.Inventory;
 using StockPilot.Api.Features.Replenishment;
 using StockPilot.Api.Infrastructure;
 using StockPilot.Api.Tests.Analytics;
@@ -95,6 +97,82 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
         Assert.Equal(
             [(second, dear, 700m), (first, dear, 200m), (second, cheap, 24m), (first, cheap, 20m)],
             page.Items.Select(i => (i.BranchId, i.ProductId, i.SuggestedValue)));
+    }
+
+    [Theory]
+    [InlineData("stock")]
+    [InlineData("transfer")]
+    [InlineData("order")]
+    [InlineData("receipt")]
+    public async Task A_target_says_when_its_position_changed_until_it_is_calculated_again(string change)
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var (store, origin) = (await s.AddBranchAsync(), await s.AddBranchAsync());
+        var supplier = await s.AddSupplierAsync("MX", 5);
+        var line = await s.AddLineAsync();
+        var (product, untouched) = (await s.AddProductAsync(line, supplier), await s.AddProductAsync(line, supplier));
+        foreach (var id in new[] { product, untouched })
+        {
+            // 2 a day: target 24.
+            await s.SellDailyAsync(store, id, Scenario.WindowStart, Scenario.AsOf, 2);
+            await s.SetOnHandAsync(store, id, 4);
+        }
+
+        await s.AddPurchaseOrderAsync(store, supplier, product, orderedQty: 6, receivedQty: 0, statusId: 2);
+        await s.RecalculateTargetsAsync(store);
+        var calculated = new InventoryPositionExplanation(4, 0, 6, 10);
+        await AssertChangedAsync(expected: false, calculated);
+
+        InventoryPositionExplanation current;
+        switch (change)
+        {
+            case "stock":
+                await s.SetOnHandAsync(store, product, 24);
+                current = new(24, 0, 6, 30);
+                break;
+            case "transfer":
+                await s.AddTransferAsync(origin, store, product, 5, statusId: 1);
+                current = new(4, 5, 6, 15);
+                break;
+            case "order":
+                await s.AddPurchaseOrderAsync(store, supplier, product, orderedQty: 3, receivedQty: 0, statusId: 1);
+                current = new(4, 0, 9, 13);
+                break;
+            default:
+                // The goods ordered arrive: the total stays, but no longer as the calculation shows it.
+                await s.ExecuteAsync(
+                    "UPDATE l SET ReceivedQty = 6 FROM dbo.PurchaseOrderLine AS l JOIN dbo.PurchaseOrder AS o ON o.PurchaseOrderId = l.PurchaseOrderId WHERE o.BranchId = @store;",
+                    new { store });
+                await s.SetOnHandAsync(store, product, 10);
+                current = new(10, 0, 0, 10);
+                break;
+        }
+
+        // The suggestion stays as it was calculated, and every place that shows it says that it is from before.
+        await AssertChangedAsync(expected: true, current);
+        Assert.Equal(14, (await s.ExplainAsync(store, product)).SuggestedQty);
+
+        await s.RecalculateTargetsAsync(store);
+        calculated = current;
+        await AssertChangedAsync(expected: false, current);
+        Assert.Equal(Math.Max(0, 24 - current.TotalQty), (await s.ExplainAsync(store, product)).SuggestedQty);
+
+        async Task AssertChangedAsync(bool expected, InventoryPositionExplanation now)
+        {
+            var list = await s.GetAsync<PagedResponse<PurchaseTargetListItem>>($"/api/purchase-targets?branchId={store}&supplierId={supplier}");
+            Assert.Equal([(product, expected), (untouched, false)], list.Items.OrderBy(i => i.ProductId).Select(i => (i.ProductId, i.PositionChanged)));
+
+            var explanation = await s.ExplainAsync(store, product);
+            Assert.Equal((calculated, now), (explanation.Position, explanation.CurrentPosition));
+
+            var stock = await s.GetAsync<List<ProductStockItem>>($"/api/products/{product}/stock");
+            Assert.Equal(expected, stock.Single(row => row.BranchId == store).PositionChanged);
+            // The other branch has no target, so there is no suggestion that could be old.
+            Assert.False(stock.Single(row => row.BranchId == origin).PositionChanged);
+
+            var dashboard = await s.GetAsync<DashboardResponse>($"/api/dashboard?branchId={store}");
+            Assert.Equal(expected ? 1 : 0, dashboard.ChangedTargets);
+        }
     }
 
     [Fact]

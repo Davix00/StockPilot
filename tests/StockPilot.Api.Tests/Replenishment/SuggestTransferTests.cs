@@ -179,7 +179,7 @@ public sealed class SuggestTransferTests(AnalyticsFixture fixture)
 
         var after = await StockAsync(s, product);
         var code = await s.ScalarAsync<string>("SELECT Code FROM dbo.Branch WHERE BranchId = @store;", new { store });
-        Assert.Equal(new ProductStockItem(store, code, $"Test store {code}", 3, 9, 6, "AAA", Target, Target - 3 - 9 - 6), after[store]);
+        Assert.Equal(new ProductStockItem(store, code, $"Test store {code}", 3, 9, 6, "AAA", Target, Target - 3 - 9 - 6, PositionChanged: false), after[store]);
         // The distribution center has its chain-level class, and no target because only the store was calculated.
         Assert.Equal((40, 0, 11, "AAA", null), (after[dc].OnHand, after[dc].InTransit, after[dc].OnOrder, after[dc].Class, after[dc].Target));
 
