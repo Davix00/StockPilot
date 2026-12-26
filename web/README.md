@@ -75,6 +75,7 @@ e2e/            Playwright tests
 - **A store asks, the distribution center buys.** What to buy starts at the distribution center. For a store it shows transfer requests and does not offer to draft purchase orders.
 - **A suggestion is as old as its calculation.** When the stock, the transfers or the orders behind it changed since, the API says so. What to buy and the page of the product mark it “Old” and offer to recalculate; the calculation lists each figure then and now.
 - **What was not recorded is said, not guessed.** Orders older than the history lack some users and dates, and the history says so.
+- **A sleeping demo is waited for, not reported as an error.** When the API answers that the database is waking up, the page says so, asks every few seconds and then sends again what was pending. A change that was cut halfway is not sent again: the page asks to check whether it was saved.
 - **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
 
 ## Sorting and filters

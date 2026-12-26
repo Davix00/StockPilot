@@ -17,6 +17,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 | `2000-2999` | ABC classification |
 | `3000-3999` | Replenishment |
 | `4000-4999` | Purchase orders |
+| `9000-9999` | Public demo: the daily reset and the session keys |
 
 - Name scripts `NNNN-short-description.sql`, for example `2001-abc-calculation-procedure.sql`.
 - Use the next free number in your range. Never reuse or renumber a script.
@@ -27,7 +28,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 
 ### SQL conventions
 
-- Schema `dbo`. Singular PascalCase table names. Keys named `<Table>Id`.
+- Schema `dbo` (`demo` holds only the daily reset). Singular PascalCase table names. Keys named `<Table>Id`.
 - Name every constraint and index: `PK_`, `FK_`, `UQ_`, `CK_`, `DF_`, `IX_`, `UX_` (unique index).
 - `datetime2(0)` in **UTC** for timestamps, `date` for business days, `decimal(19, 4)` for money, `int` for quantities (`Qty` columns).
 - `InventoryMovement.Qty` is signed. `Stock.OnHand` must always equal `SUM(InventoryMovement.Qty)` for the branch and product: any code that writes a movement updates `Stock` in the same transaction. `Stock.OnHand` cannot go negative.
@@ -35,6 +36,9 @@ Every feature owns a range, so parallel work never collides on a file name:
 - Use the `rowversion` columns (`Stock`, `Transfer`, `PurchaseOrder`, `PurchaseOrderLine`) for optimistic concurrency on updates.
 - A procedure that changes a document's lines and then its header locks the header with `XLOCK` before it touches the lines. Readers hold the header while they read the lines, so taking an `UPDLOCK` and converting it at the end deadlocks them (see `4007-purchase-orders-lock-header-first.sql`).
 - Stored procedures start with `SET NOCOUNT ON; SET XACT_ABORT ON;` and stay set-based. Name them `<Feature>_<Action>`, for example `Abc_Classify`.
+- Scripts must also run on Azure SQL Database: no `USE`, no `CREATE` or `ALTER DATABASE`, no names with three parts, nothing at server level.
+- A new table goes into `demo.ResetTable`, through a new script that alters the view, if a request can change it; if not, into the list of `DemoResetTests`. A test fails until it is in one of them.
+- The public demo migrates before its app is updated, so a migration must work with the version that is still running.
 - Don't rely on a specific collation. Development machines and the CI container can differ, so declare string columns of `#temp` tables with `COLLATE DATABASE_DEFAULT`.
 
 ## API
@@ -81,6 +85,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 
 - The seeder must stay deterministic: no `DateTime.Now`, no unseeded `Random`, no iteration over unordered collections. The one exception is the salt of the demo users' password hashes.
 - To add generated data for a feature, add a step after the existing ones in `DataSeeder` with its own `Random` seeded from the profile seed, so the existing data doesn't change.
+- What only the demo needs (documents, a calculated plan) goes in `DemoData`, before it takes the baseline. After changing it, the published demo needs a reload (see [docs/deploy.md](docs/deploy.md)).
 - Keep the full profile under two minutes; use `SqlBulkCopy` for anything large.
 
 ## Commits

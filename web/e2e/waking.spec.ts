@@ -39,8 +39,13 @@ for (const [locale, title, note] of [
 
 test('a page that was open when the database paused waits for it and shows its data', async ({ page }) => {
   await signInAs(page, 'Manager')
-  let answers = 0
-  await page.route('**/api/products?**', (route) => (answers++ === 0 ? route.fulfill(asleep) : route.fallback()))
+  // Asleep until the page asks for the database, not for one answer: in development React cancels the first request.
+  let sleeping = true
+  await page.route(/\/api\/products(\?|$)/, (route) => (sleeping ? route.fulfill(asleep) : route.fallback()))
+  await page.route('**/api/demo/database', (route) => {
+    sleeping = false
+    return route.fallback()
+  })
   await page.getByRole('link', { name: 'Products' }).click()
   await expect(page.getByRole('dialog', { name: 'Waking up the demo' })).toBeVisible()
   await expect(page.getByRole('table')).toBeVisible({ timeout: 8_000 })

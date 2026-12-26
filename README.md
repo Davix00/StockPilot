@@ -196,7 +196,7 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 
 | Operation | Volume | Time |
 | --- | --- | --- |
-| Seeder: create the database, run the 29 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
+| Seeder: create the database, run the migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
 | `POST /api/abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
 | `POST /api/purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
 | `POST /api/purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
@@ -281,7 +281,8 @@ dotnet run --project tools/StockPilot.Seeder -c Release
 dotnet run --project src/StockPilot.Api
 ```
 
-- The seeder takes `--profile full|small` and `--connection "<connection string>"`.
+- The seeder takes `--profile full|small` and `--connection "<connection string>"`. With `--demo` it also leaves a calculated plan, purchase orders and transfers in every status, and the copy that the daily reset goes back to.
+- With `--existing` it loads a database that is there and empty instead of dropping and creating one. If it has data it stops with exit code 3, unless it gets `--keep-data` (only apply the pending migrations) or `--replace-data` (delete everything and load again).
 - If `src/StockPilot.Api/wwwroot` holds a built web app (an `index.html`), the API serves it: files as they are, and `index.html` for page addresses. `/api`, `/health`, `/openapi` and `/scalar` keep answering for themselves. Without it, only the API runs.
 - For another server or SQL authentication, set `ConnectionStrings:StockPilot` with user-secrets or the `ConnectionStrings__StockPilot` environment variable. Never commit credentials.
 - In Development, pending migrations run at startup. A database seeded before the users existed gets the tables but no users: seed it again to sign in. Elsewhere, run `dotnet run --project src/StockPilot.Api -- --migrate`.
@@ -297,13 +298,26 @@ The seeded history runs from 2024-12-01 to 2026-11-30, so pass `asOf=2026-11-30`
 
 The simulated demand has a long tail (about 24% of SKUs make 80% of the value), weekday and yearly seasonality, holidays, fleet-order spikes and late deliveries. The late deliveries cause stockouts.
 
+### The public demo
+
+[docs/deploy.md](docs/deploy.md) explains how to put the demo online on the free amounts of Azure, what it costs and what it stands. `ASPNETCORE_ENVIRONMENT=Demo` turns on what only a public demo needs, with the values of [`appsettings.Demo.json`](src/StockPilot.Api/appsettings.Demo.json). All of it is off anywhere else:
+
+| Setting | Effect |
+| --- | --- |
+| `Database:Sleeps` | The database pauses when nobody uses it. Requests answer 503 `databaseWaking` while it resumes, and `/health` does not touch it |
+| `DataProtection:InDatabase` | The keys of the session cookies are kept in the database, so a restart signs nobody out |
+| `Demo:Enabled`, `Demo:ResetDaily` | The demo users can sign in; the first request of each day (06:00 UTC) puts the data back |
+| `Demo:ReadsPerMinute`, `WritesPerMinute`, `WritesPerDay` | Requests per address |
+| `Demo:MaxDocuments`, `MaxLinesPerDocument`, `MaxMovements` | What visitors can create until the data goes back |
+| `Hosting:BehindProxy` | Take the visitor's address and HTTPS from the proxy's headers. Only for an app that nobody can reach without going through the proxy |
+
 ## Tests
 
 ```bash
 dotnet test
 ```
 
-The suite has 459 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 487 integration tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
@@ -313,6 +327,7 @@ The suite has 459 integration tests and runs in about 20 seconds (longer on the 
 - The access tests take the list of endpoints from the running app, call each one without a session and with every role, and fail when a new endpoint that changes data has no row in the role matrix.
 - The purchase order history tests check the events of a whole order, that a rejected or repeated request leaves none, that a change whose event cannot be written is undone, and what an upgraded database knows about its older orders.
 - The list tests read each list whole, sort and filter it in the test, and compare: every column in both directions, page by page, and every column with every kind of filter. Others cover accents, wildcards, rounding, time zones, totals, errors and SQL injection in the sort, the field and the value. A property of an item that is not a column of its list fails a test.
+- The demo tests change everything a visitor can, put the data back and compare every table; they also cover two resets at once, databases that are not a demo, a database that sleeps, the limits and forged addresses. A table that is neither reset nor listed as left alone fails a test.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
@@ -321,7 +336,7 @@ The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TE
 export STOCKPILOT_TEST_CONNECTION="Server=localhost,1433;User ID=sa;Password=...;TrustServerCertificate=True"
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds with zero warnings, runs the tests on Ubuntu against a SQL Server 2025 container and seeds the full dataset as a smoke test. Nothing depends on the collation. The suite passes with the test database on `SQL_Latin1_General_CP1_CI_AS` (the container's default), on `Modern_Spanish_CI_AS` and on the case-sensitive `Latin1_General_100_CS_AS`.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) builds with zero warnings, runs the tests on Ubuntu against a SQL Server 2025 container and seeds the full dataset as a smoke test. Nothing depends on the collation. The suite passes with the test database on `SQL_Latin1_General_CP1_CI_AS` (the container's default), on `Modern_Spanish_CI_AS` and on the case-sensitive `Latin1_General_100_CS_AS`. It also builds the images of the public demo and tests them with an existing database and restricted users; only `main` publishes them.
 
 ## Project layout
 
@@ -330,7 +345,8 @@ src/StockPilot.Api/            Program.cs, Features/<Feature>/ (one file per end
 src/StockPilot.Database/       Scripts/ (versioned SQL: tables, procedures) + DbUp migrator
 tools/StockPilot.Seeder/       deterministic dataset generator
 tests/StockPilot.Api.Tests/    integration tests against SQL Server, one folder per feature
-.github/workflows/ci.yml       build and test on every push and pull request
+infra/, Dockerfile             the public demo on Azure (docs/deploy.md)
+.github/workflows/ci.yml       build and test on every push and pull request; publish and deploy from main
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions, the migration numbering scheme and how to add a feature.
