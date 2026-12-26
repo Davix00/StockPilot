@@ -18,7 +18,7 @@ npm run dev:mock
 npm run dev
 ```
 
-Both serve http://localhost:5183. In development Vite forwards `/api` to the API. In production the API serves the web app from the same origin: copy the contents of `web/dist` after `npm run build` to `src/StockPilot.Api/wwwroot` before starting it.
+Both serve http://localhost:5183 (or `STOCKPILOT_WEB_PORT`). In development Vite forwards `/api` to the API. In production the API serves the web app from the same origin: copy the contents of `web/dist` after `npm run build` to `src/StockPilot.Api/wwwroot` before starting it.
 
 The API allows 10 sign-ins a minute. Raise `Auth__LoginAttemptsPerMinute` for a script that signs in more often.
 
@@ -64,6 +64,14 @@ e2e/            Playwright tests
 - **A store asks, the distribution center buys.** What to buy starts at the distribution center. For a store it shows transfer requests and does not offer to draft purchase orders.
 - **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
 
+## Inventory and catalog
+
+- **Stock** belongs to a branch. With the whole chain selected the page offers the branches instead of a total.
+- **Movements** lists the ledger newest first. With one product and every type it adds the running balance. The API gives balances oldest first, so `balance.ts` works out which of its pages hold the rows on screen. Without dates the list ends on the last movement; a button goes back to the 30 days to the last sale.
+- **Posting and creating by hand** share `features/lines`. The editor shows the stock each line leaves and warns before it goes negative. The API decides: when it refuses, the message names each short line and what was typed stays.
+- **Transfers** send the version the person saw when they decided. If someone changed the transfer meanwhile, the page says so and shows it as it is now. Shipping, receiving and cancelling ask first.
+- **Any change refreshes everything on screen** except the lists that no action changes (branches, suppliers, lines), because stock, documents and plan feed each other.
+
 ## Design
 
 The palette comes from a parts warehouse. Pallet racking has blue uprights and orange beams: blue marks what can be acted on and orange what is missing from the shelf. The greys are galvanized steel and the white is label stock. Barlow is drawn after road signs and licence plates, reads well at 14 px and has tabular figures. Its condensed cut sets the codes, as on a shelf label. The tokens are in `src/styles/tokens.css`, and a test checks their contrast against WCAG AA in both themes.
@@ -71,7 +79,7 @@ The palette comes from a parts warehouse. Pallet racking has blue uprights and o
 | Key | Action |
 | --- | --- |
 | `/` | Go to the product search |
-| Up, Down, Home, End | Move through the rows of What to buy; an open calculation follows |
-| Enter | Open the calculation of the row |
+| Up, Down, Home, End | Move through the rows of a list; in What to buy an open calculation follows |
+| Enter | Open the row; in a quantity, go on to the next product |
 | Escape | Close the calculation, a dialog or a menu |
 | Left, Right | Read the sales chart day by day |
