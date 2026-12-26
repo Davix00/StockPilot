@@ -72,6 +72,21 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task GetProducts_filters_by_supplier_alone_and_with_the_line()
+    {
+        var all = (await GetPageAsync("/api/products?pageSize=100")).Items;
+        Assert.Equal(SeededProductCount, all.Count);
+        var product = all[0];
+        var page = await GetPageAsync($"/api/products?supplierId={product.SupplierId}&pageSize=100");
+        var both = await GetPageAsync($"/api/products?supplierId={product.SupplierId}&lineId={product.LineId}&pageSize=100");
+
+        Assert.Equal(all.Where(p => p.SupplierId == product.SupplierId), page.Items);
+        Assert.True(page.TotalCount < all.Count, "The filter should leave products out.");
+        Assert.Equal(all.Where(p => p.SupplierId == product.SupplierId && p.LineId == product.LineId), both.Items);
+        Assert.Equal(0, (await GetPageAsync("/api/products?supplierId=999999")).TotalCount);
+    }
+
+    [Fact]
     public async Task GetProducts_search_matches_a_sku_prefix()
     {
         var product = (await GetPageAsync("/api/products?pageSize=1")).Items.Single();
@@ -110,6 +125,7 @@ public sealed class ProductEndpointsTests(ApiFixture fixture)
     [InlineData("pageSize=0", "pageSize")]
     [InlineData("pageSize=101", "pageSize")]
     [InlineData("lineId=0", "lineId")]
+    [InlineData("supplierId=0", "supplierId")]
     public async Task GetProducts_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
         var response = await _client.GetAsync($"/api/products?{query}", Ct);
