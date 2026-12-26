@@ -11,6 +11,7 @@ import supplierRows from './data/suppliers.json' with { type: 'json' }
 import targetRun from './data/target-run.json' with { type: 'json' }
 import targetRows from './data/targets.json' with { type: 'json' }
 import { json, problem, sum } from './http.ts'
+import { MockInventory } from './inventory.ts'
 
 const branches: Branch[] = branchRows
 const suppliers: Supplier[] = supplierRows
@@ -35,6 +36,7 @@ interface SessionState {
   drafted: Map<number, number>
   /** The drafts the last recalculation has already subtracted. */
   netted: Map<number, number>
+  inventory: MockInventory
 }
 
 interface Failure {
@@ -76,8 +78,18 @@ export class MockApi {
     if (!state) return problem(401, 'Sign in to continue')
     if (path === '/auth/me') return json(publicAccount(state.account))
 
+    const inventory = await state.inventory.handle(request, path, query, state.account.role, planOf(state))
+    if (inventory) return inventory
+
     if (request.method === 'POST') return this.write(state, path, query)
     return this.read(state, path, query)
+  }
+
+  /** The stock and the transfers of the only session, for tests that need someone else to change them. */
+  get inventory() {
+    const [state] = this.sessions.values()
+    if (!state) throw new Error('Nobody is signed in to the mock.')
+    return state.inventory
   }
 
   /** Ends every session, as an expiry or a restart would. */
@@ -95,7 +107,13 @@ export class MockApi {
     }
     this.failedLogins.delete(userName)
     const id = `s${this.nextId++}`
-    this.sessions.set(id, { account, planAsOf: this.startPlanned ? dashboardBase.asOf : null, drafted: new Map(), netted: new Map() })
+    this.sessions.set(id, {
+      account,
+      planAsOf: this.startPlanned ? dashboardBase.asOf : null,
+      drafted: new Map(),
+      netted: new Map(),
+      inventory: new MockInventory({ branches, suppliers, products, targets }),
+    })
     return json(publicAccount(account), 200, { 'Set-Cookie': `mock_session=${id}; Path=/; HttpOnly; SameSite=Strict` })
   }
 
@@ -150,7 +168,14 @@ export class MockApi {
         return json(suppliers)
       case '/products': {
         const search = (query.get('search') ?? '').toLowerCase()
-        return paged(products.filter((p) => p.sku.toLowerCase().startsWith(search) || p.name.toLowerCase().includes(search)))
+        return paged(
+          products.filter(
+            (p) =>
+              (p.sku.toLowerCase().startsWith(search) || p.name.toLowerCase().includes(search)) &&
+              (number('lineId') === null || p.lineId === number('lineId')) &&
+              (number('supplierId') === null || p.supplierId === number('supplierId')),
+          ),
+        )
       }
       case '/purchase-targets':
         return paged(
@@ -161,6 +186,8 @@ export class MockApi {
               (query.get('onlySuggested') !== 'true' || t.suggestedQty > 0),
           ),
         )
+      case '/purchase-orders':
+        return paged([])
       case '/dashboard':
         return json(dashboard(state, number('branchId')))
       default:
