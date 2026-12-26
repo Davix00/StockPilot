@@ -1,0 +1,20 @@
+# Only what the image needs to build: anything not listed here stays out, local settings and .env files included.
+*
+!Directory.Build.props
+!Directory.Packages.props
+!global.json
+!src/
+!tools/
+!web/
+**/bin/
+**/obj/
+**/node_modules/
+**/.env*
+**/*.user
+src/StockPilot.Api/wwwroot/
+src/StockPilot.Api/appsettings.Development.json
+src/StockPilot.Api/Properties/
+web/dist/
+web/e2e/
+web/test-results/
+web/captures/
