@@ -14,7 +14,7 @@ flowchart TB
 
     subgraph api["StockPilot.Api: minimal APIs, one folder per feature, one file per endpoint"]
         direction LR
-        catalog["Catalog"] ~~~ inventory["Inventory"] ~~~ abc["Abc"] ~~~ replenishment["Replenishment"] ~~~ purchasing["PurchaseOrders"]
+        auth["Auth"] ~~~ dashboard["Dashboard"] ~~~ catalog["Catalog"] ~~~ inventory["Inventory"] ~~~ abc["Abc"] ~~~ replenishment["Replenishment"] ~~~ purchasing["PurchaseOrders"]
     end
 
     subgraph sql["SQL Server: tables and set-based stored procedures from versioned DbUp scripts"]
@@ -35,7 +35,7 @@ flowchart TB
         engine -- "ledger row and stock in one transaction" --> ledger
     end
 
-    client -- "HTTP + JSON" --> api
+    client -- "HTTP + JSON,<br/>session cookie" --> api
     api -- "Dapper" --> sql
 ```
 
@@ -49,7 +49,8 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 | `Transfer`, `TransferLine` | Stock moving between branches: `Draft`, `InTransit`, `Received` |
 | `AbcClassification`, `AbcZoneClassification`, `AbcChainClassification`, `AbcRun` | The latest class per branch, per zone and for the whole chain, and a log of runs |
 | `PurchaseTarget`, `PurchaseTargetStoreDemand`, `ReplenishmentServiceLevel`, `ReplenishmentRun` | The latest target per branch and product, with every input of its calculation; for the DC, each store's share of its demand |
-| `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled` |
+| `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled`; who created and approved them |
+| `AppUser`, `UserRole` | Who can sign in, with a password hash and one role |
 
 ## How it decides what to buy
 
@@ -67,41 +68,63 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
   - Coverage is the supplier's lead time plus the review period, as for any branch.
   - Inventory position = DC on hand + open transfers to the DC + open purchase order lines for the DC. The stores' stock is their own position and is not subtracted.
   - A whole-chain run plans the stores and then the DC. `branchId=<DC>` measures every store but writes only the DC's targets; `branchId=<store>` leaves the DC as it was.
-- **A store's suggestion is a transfer from the DC.** Store targets follow the rules above unchanged. Their suggested quantity is what to request from the distribution center, not a purchase from the supplier. `POST /purchase-orders/suggest?branchId=<store>` still drafts supplier orders, for a store that buys direct.
+- **A store's suggestion is a transfer from the DC.** Store targets follow the rules above unchanged. Their suggested quantity is what to request from the distribution center, not a purchase from the supplier. `POST /api/purchase-orders/suggest?branchId=<store>` still drafts supplier orders, for a store that buys direct.
 
 ## API
 
-Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a `traceId`. Lists that can grow are paginated (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). Transfers and purchase orders return an `ETag`. Changing an existing one (ship, receive, approve, cancel, edit lines) requires `If-Match`: 428 without it, 412 when it is stale.
+Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details with a `traceId`. Lists that can grow are paginated (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). Transfers and purchase orders return an `ETag`. Changing an existing one (ship, receive, approve, cancel, edit lines) requires `If-Match`: 428 without it, 412 when it is stale. Everything under `/api` needs a session (see [Sign-in and roles](#sign-in-and-roles)).
 
 | Feature | Endpoint | Purpose |
 | --- | --- | --- |
 | Health | `GET /health` | API and database health |
-| Catalog | `GET /zones`, `GET /branches?zoneId=`, `GET /suppliers`, `GET /product-lines` | The chain and its suppliers |
-| | `GET /products?search=&lineId=`, `GET /products/{id}` | Product search (SKU prefix or name) and details |
-| Inventory | `GET /branches/{id}/stock?search=&belowQty=` | On hand and stock value per product at a branch |
-| | `GET /products/{id}/movements?branchId=&from=&to=` | The ledger of a product with its running balance |
-| | `POST /movements` | Post receipts, sales or adjustments (all or nothing; 409 on negative stock) |
-| | `POST /stock/stockout-days?asOf=` | Record the days of stockouts that are still open (idempotent) |
-| | `POST /transfers`, `GET /transfers/{id}`, `POST /transfers/{id}/ship`, `POST /transfers/{id}/receive` | Move stock between branches: Draft, InTransit, Received |
-| ABC | `POST /abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch, per zone and (without `zoneId`) for the whole chain |
-| | `GET /abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /abc/summary?branchId=` | Classes ranked within each line; value and units per class |
-| Replenishment | `POST /purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch (stores, then the DC), or of one |
-| | `GET /purchase-targets?branchId=&onlySuggested=&supplierId=` | Targets, largest suggested order value first |
-| | `GET /purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step**; for the DC, each store's demand, the pooled deviation and the safety stock |
-| Purchase orders | `POST /purchase-orders/suggest?branchId=` | Draft one order per supplier from the suggestions (default: the DC; safe to repeat) |
-| | `GET /purchase-orders?status=&supplierId=&branchId=`, `GET /purchase-orders/{id}` | Orders with lines, totals and ETag |
-| | `POST /purchase-orders`, `PUT /purchase-orders/{id}/lines` | Manual drafts and line edits |
-| | `POST /purchase-orders/{id}/approve`, `/cancel`, `/receive` | Approve, cancel, receive goods (partial receipts allowed) |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Open and close a session; who is signed in |
+| | `GET /api/auth/demo-accounts` | The demo users with their password when `Demo:Enabled` is true, otherwise an empty list |
+| Dashboard | `GET /api/dashboard?branchId=` | Stock value, open stockouts, suggestions, orders by status and 90 days of sales, for a branch or the whole chain |
+| Catalog | `GET /api/zones`, `GET /api/branches?zoneId=`, `GET /api/suppliers`, `GET /api/product-lines` | The chain and its suppliers |
+| | `GET /api/products?search=&lineId=`, `GET /api/products/{id}` | Product search (SKU prefix or name) and details |
+| Inventory | `GET /api/branches/{id}/stock?search=&belowQty=` | On hand and stock value per product at a branch |
+| | `GET /api/products/{id}/movements?branchId=&from=&to=` | The ledger of a product with its running balance |
+| | `POST /api/movements` | Post receipts, sales or adjustments (all or nothing; 409 on negative stock) |
+| | `POST /api/stock/stockout-days?asOf=` | Record the days of stockouts that are still open (idempotent) |
+| | `GET /api/transfers?status=&branchId=` | Transfers, newest first; the branch matches as origin or destination |
+| | `POST /api/transfers`, `GET /api/transfers/{id}`, `POST /api/transfers/{id}/ship`, `POST /api/transfers/{id}/receive` | Move stock between branches: Draft, InTransit, Received |
+| ABC | `POST /api/abc/recalculate?asOf=&periodDays=&zoneId=` | Classify every active product per branch, per zone and (without `zoneId`) for the whole chain |
+| | `GET /api/abc?level=&branchId=&zoneId=&class=&lineId=`, `GET /api/abc/summary?branchId=` | Classes ranked within each line; value and units per class |
+| Replenishment | `POST /api/purchase-targets/recalculate?asOf=&branchId=&demandDays=&reviewPeriodDays=` | Recalculate the purchase targets of every branch (stores, then the DC), or of one |
+| | `GET /api/purchase-targets?branchId=&onlySuggested=&supplierId=` | Targets, largest suggested order value first |
+| | `GET /api/purchase-targets/{branchId}/{productId}` | **The calculation of one target, step by step**; for the DC, each store's demand, the pooled deviation and the safety stock |
+| Purchase orders | `POST /api/purchase-orders/suggest?branchId=` | Draft one order per supplier from the suggestions (default: the DC; safe to repeat) |
+| | `GET /api/purchase-orders?status=&supplierId=&branchId=`, `GET /api/purchase-orders/{id}` | Orders with lines, totals, who created and approved them, and ETag |
+| | `POST /api/purchase-orders`, `PUT /api/purchase-orders/{id}/lines` | Manual drafts and line edits |
+| | `POST /api/purchase-orders/{id}/approve`, `/cancel`, `/receive` | Approve, cancel, receive goods (partial receipts allowed) |
 
-The OpenAPI document is at `/openapi/v1.json` and the Scalar UI at `/scalar`.
+In Development, the OpenAPI document is at `/openapi/v1.json` and the Scalar UI at `/scalar`.
+
+### Sign-in and roles
+
+`POST /api/auth/login` checks the password and sets a session cookie: HttpOnly, SameSite=Strict, and Secure outside Development. A session lasts 8 hours and renews itself while it is used. Without one the API answers 401, and 403 when the role is not enough; it never redirects.
+
+| Role | May |
+| --- | --- |
+| `Viewer` | Read everything |
+| `Buyer` | Also recalculate ABC and targets, run the suggestion, create and edit purchase orders |
+| `Warehouse` | Also post movements and stockout days, create, ship and receive transfers, and receive purchase orders |
+| `Manager` | Everything; the only one who approves or cancels purchase orders |
+
+- Passwords are stored as ASP.NET Core Identity hashes (`PasswordHasher`). An unknown user, a wrong password and a deactivated user get the same answer after the same hash calculation.
+- Login takes 10 attempts per minute and client address (`Auth:LoginAttemptsPerMinute`), then answers 429 with `Retry-After`.
+- The user is read again on every API request, so deactivating one or changing the role takes effect at once.
+- Requests that change data are rejected with 403 when `Sec-Fetch-Site` or `Origin` says they come from another origin.
+
+**Demo accounts.** The seeder creates one fictional user per role: `viewer`, `buyer`, `warehouse` and `manager`, all with the password `StockPilot-Demo-2026`. They exist only in seeded databases: migrations create no users, so a database that was only migrated has none. `Demo:Enabled` (true in Development, false by default) only decides whether `GET /api/auth/demo-accounts` lists them. Turning it off does not deactivate them, so do not seed a database that holds real data.
 
 ## Try it in Scalar
 
-Seed the database and start the API (see [Run it locally](#run-it-locally)), then open http://localhost:5080/scalar. Every operation has a **Test Request** button.
+Seed the database and start the API (see [Run it locally](#run-it-locally)), then open http://localhost:5080/scalar. Every operation has a **Test Request** button. Start with `POST /api/auth/login` and `{"userName": "manager", "password": "StockPilot-Demo-2026"}`: the browser keeps the session cookie for the requests that follow.
 
-1. **Classify.** `POST /abc/recalculate` with `asOf=2026-11-30`, the last day of the seeded history. This produces 23,436 branch classes, 5,859 zone classes and 1,953 chain classes; at branch level, AAA products hold 54% of the sales value. `GET /abc/summary?branchId=2` shows the Fort Worth store.
-2. **Calculate.** `POST /purchase-targets/recalculate` with `asOf=2026-11-30` returns 23,436 targets, 9,885 of them with a suggested quantity: 8,911 at the stores and 974 at the distribution center (branch 1, Dallas). `GET /purchase-targets?branchId=1&onlySuggested=true` lists the DC's 974, biggest order value first. The first is an air spring from China: 620 units, $107,700.
-3. **Ask why.** `GET /purchase-targets/1/1735` shows how the DC's demand is built from its stores (7 of the 11 store lines are left out here):
+1. **Classify.** `POST /api/abc/recalculate` with `asOf=2026-11-30`, the last day of the seeded history. This produces 23,436 branch classes, 5,859 zone classes and 1,953 chain classes; at branch level, AAA products hold 54% of the sales value. `GET /api/abc/summary?branchId=2` shows the Fort Worth store.
+2. **Calculate.** `POST /api/purchase-targets/recalculate` with `asOf=2026-11-30` returns 23,436 targets, 9,885 of them with a suggested quantity: 8,911 at the stores and 974 at the distribution center (branch 1, Dallas). `GET /api/purchase-targets?branchId=1&onlySuggested=true` lists the DC's 974, biggest order value first. The first is an air spring from China: 620 units, $107,700.
+3. **Ask why.** `GET /api/purchase-targets/1/1735` shows how the DC's demand is built from its stores (7 of the 11 store lines are left out here):
 
    ```text
    Echelon demand: Dallas Distribution Center sells nothing; it supplies 11 stores, so its demand is theirs, each measured at the store over 2026-09-02 to 2026-11-30 (90 days) with its own stockout days left out, spikes capped and trend bounded. Its own transfers out are not counted.
@@ -121,11 +144,11 @@ Seed the database and start the API (see [Run it locally](#run-it-locally)), the
    Suggested order: max(0, 1248 - 628) = 620.
    ```
 
-   Without pooling, the same 99% would take 436 units of safety stock instead of 135. Each store line is the store's own calculation: `GET /purchase-targets/9/1735` shows Houston's 5 stockout days, its spike cap and its trend step by step.
-4. **Buy.** `POST /purchase-orders/suggest` (no `branchId`: the DC) drafts 25 orders, one per supplier, with the DC's 974 lines: 35,754 units, $2.13M. Take the `purchaseOrderId` of the Taizhou Kaiyuan order: it has 75 lines, including 620 units of product 1735. `GET /purchase-orders/{id}` returns the order and its `ETag`. Send that ETag as `If-Match` to `POST /purchase-orders/{id}/approve`.
-5. **Receive.** `POST /purchase-orders/{id}/receive` with the ETag returned by the approval and `{"lines": [{"productId": 1735, "qty": 310}]}`. The order becomes `PartiallyReceived`. Then check three things:
-   - `GET /branches/1/stock?search=ASP-61606` shows 938 on hand.
-   - `GET /products/1735/movements?branchId=1&from=2026-12-01` shows a `Receipt` of 310 referencing `PO-{id}`, with a running balance of 938.
+   Without pooling, the same 99% would take 436 units of safety stock instead of 135. Each store line is the store's own calculation: `GET /api/purchase-targets/9/1735` shows Houston's 5 stockout days, its spike cap and its trend step by step.
+4. **Buy.** `POST /api/purchase-orders/suggest` (no `branchId`: the DC) drafts 25 orders, one per supplier, with the DC's 974 lines: 35,754 units, $2.13M. Take the `purchaseOrderId` of the Taizhou Kaiyuan order: it has 75 lines, including 620 units of product 1735. `GET /api/purchase-orders/{id}` returns the order and its `ETag`. Send that ETag as `If-Match` to `POST /api/purchase-orders/{id}/approve`.
+5. **Receive.** `POST /api/purchase-orders/{id}/receive` with the ETag returned by the approval and `{"lines": [{"productId": 1735, "qty": 310}]}`. The order becomes `PartiallyReceived`. Then check three things:
+   - `GET /api/branches/1/stock?search=ASP-61606` shows 938 on hand.
+   - `GET /api/products/1735/movements?branchId=1&from=2026-12-01` shows a `Receipt` of 310 referencing `PO-{id}`, with a running balance of 938.
    - Repeating step 2 for the DC (`branchId=1`) leaves it with 0 suggestions. Product 1735's explanation now reads `938 on hand + 0 on open transfers to it + 310 on open purchase orders = 1248`. Everything else on the 25 orders is still on order (drafts count too), so nothing is suggested twice.
 
 ## Performance
@@ -134,18 +157,21 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 
 | Operation | Volume | Time |
 | --- | --- | --- |
-| Seeder: create the database, run the 21 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 8.9–10.8 s (2 runs) |
-| `POST /abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
-| `POST /purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
-| `POST /purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
-| `POST /purchase-targets/recalculate`, one store | 1,953 targets | 0.25–0.33 s (5 runs) |
-| `POST /purchase-orders/suggest`, distribution center | 974 lines in 25 new drafts, 35,754 units, $2.13M | 68 ms (rerun, nothing to add: 25 ms) |
-| `POST /purchase-orders/{id}/approve` | 25 orders | 2 ms median, 4 ms average |
-| `POST /purchase-orders/{id}/receive`, partial | 23 orders, 37 lines each on average | 10 ms median, 21 ms average, 137 ms max |
+| Seeder: create the database, run the 24 migrations, bulk load | 1,287,420 movements, 109,593 stockout days, 24,000 stock rows | 14.2–14.3 s (2 runs) |
+| `POST /api/abc/recalculate`, whole chain | 23,436 branch, 5,859 zone and 1,953 chain classes | 0.96–1.13 s (5 runs) |
+| `POST /api/purchase-targets/recalculate`, whole chain | 23,436 targets: 8,911 store suggestions, 974 DC suggestions ($2.13M); stockout catch-up included | 1.17–1.26 s (5 runs); 1.38 s on the first run after a seed |
+| `POST /api/purchase-targets/recalculate`, the DC | 1,953 targets written, all 11 stores measured | 0.81–0.87 s (5 runs) |
+| `POST /api/purchase-targets/recalculate`, one store | 1,953 targets | 0.25–0.33 s (5 runs) |
+| `POST /api/purchase-orders/suggest`, distribution center | 974 lines in 25 new drafts, 35,754 units, $2.13M | 68 ms (rerun, nothing to add: 25 ms) |
+| `POST /api/purchase-orders/{id}/approve` | 25 orders | 2 ms median, 4 ms average |
+| `POST /api/purchase-orders/{id}/receive`, partial | 23 orders, 37 lines each on average | 10 ms median, 21 ms average, 137 ms max |
 | Transfer create, ship and receive | 21 transfers, 387 lines each on average | 15, 26 and 31 ms average |
-| `GET /purchase-targets/{branchId}/{productId}` | One DC explanation, 11 stores | 2 ms; 66 ms on the first call |
+| `GET /api/purchase-targets/{branchId}/{productId}` | One DC explanation, 11 stores | 2 ms; 66 ms on the first call |
+| `GET /api/dashboard`, whole chain | 24,000 stock rows, 23,436 targets, 90 days of sales | 83 ms median of 20 (133 ms without the index of script 1003) |
+| `GET /api/dashboard`, one branch | The DC; a store | 34 and 47 ms median of 20 |
+| `GET /api/transfers` | 20,000 generated transfers with 800,000 lines | 14 ms median of 20; 16 ms for 100 rows of one branch |
 
-The rows come from one end-to-end run on a fresh seed:
+The dashboard and the transfer list were measured separately, 20 requests each after a first one. The other rows, except the seeder, come from one end-to-end run on a fresh seed:
 
 1. ABC and targets as of 2026-11-30, repeated for the timings.
 2. Suggest for the DC, approve all 25 drafts and receive half of every line.
@@ -162,9 +188,11 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **Stores still cover the supplier's lead time.** Store targets are calculated as before, so they hold stock for the supplier's lead time plus the review period. A store replenished from the DC only needs the transfer time. On the seeded data, the stores' targets add up to 64 days of the chain's demand and the DC's to 44. A transfer lead time per store would cut the stores' share. With 2 days plus the 7-day review period, their cycle stock would fall from about 107,500 to 27,400 units. That is the next change to make.
 - **Pooling assumes independent stores.** The pooled deviation treats the stores' daily swings as unrelated. Chain-wide effects (seasonality, holidays, a fleet customer buying at several stores) move them together, and then the pooled figure is too low. The explanation shows the plain sum next to it as the upper bound.
 - **The DC's position is its own stock.** Stock sitting at an overstocked store does not reduce what the DC buys, and nothing rebalances stock between stores.
-- **A store run leaves the DC as it was.** The DC's targets are as fresh as its last whole-chain or DC run, so run one of those before `POST /purchase-orders/suggest` for the DC.
+- **A store run leaves the DC as it was.** The DC's targets are as fresh as its last whole-chain or DC run, so run one of those before `POST /api/purchase-orders/suggest` for the DC.
 - **The DC's target row holds totals.** Its day and unit counts are store-days and store units, and its trend factor is the forecast divided by the sum of the stores' averages. The per-store values are in `PurchaseTargetStoreDemand` and the explanation.
-- **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
+- **The chain-level class comes only from whole-chain ABC runs.** A run with `zoneId` leaves it as it was. `GET /api/abc` lists the branch and zone levels; the chain class shows on the DC's targets and in their explanation.
+- **Signing out only removes the browser's cookie.** Sessions are not stored on the server, so a copied cookie works until it expires or the user is deactivated.
+- **The dashboard's suggestions add up two kinds of line.** For the whole chain, `suggestedLines` and `suggestedValue` count the stores' transfers from the DC and the DC's purchases. `branchId=<DC>` gives the purchases alone.
 - **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.
 
 ## Design decisions
@@ -182,7 +210,7 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 Prerequisites: the [.NET 10 SDK](https://dotnet.microsoft.com/download) and SQL Server 2022 or later. SQL Server 2025 Developer edition on `localhost` with Windows authentication works with no configuration (see [`appsettings.Development.json`](src/StockPilot.Api/appsettings.Development.json)).
 
 ```bash
-# Drop and recreate the StockPilot database, migrate it and load the full dataset (about 10 s)
+# Drop and recreate the StockPilot database, migrate it and load the full dataset (about 15 s)
 dotnet run --project tools/StockPilot.Seeder -c Release
 
 # Start the API: http://localhost:5080/scalar
@@ -190,8 +218,9 @@ dotnet run --project src/StockPilot.Api
 ```
 
 - The seeder takes `--profile full|small` and `--connection "<connection string>"`.
+- If `src/StockPilot.Api/wwwroot` holds a built web app (an `index.html`), the API serves it: files as they are, and `index.html` for page addresses. `/api`, `/health`, `/openapi` and `/scalar` keep answering for themselves. Without it, only the API runs.
 - For another server or SQL authentication, set `ConnectionStrings:StockPilot` with user-secrets or the `ConnectionStrings__StockPilot` environment variable. Never commit credentials.
-- In Development, pending migrations run at startup. Elsewhere, run `dotnet run --project src/StockPilot.Api -- --migrate`.
+- In Development, pending migrations run at startup. A database seeded before the users existed gets the tables but no users: seed it again to sign in. Elsewhere, run `dotnet run --project src/StockPilot.Api -- --migrate`.
 
 The seeded history runs from 2024-12-01 to 2026-11-30, so pass `asOf=2026-11-30` to see the seeded window.
 
@@ -210,12 +239,13 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 206 integration tests and runs in about 8 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 273 integration tests and runs in about 15 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
-- `ApiFixture` is read-only and shared by the Catalog tests and the invariants of the seeded data.
+- `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
 - The ABC and replenishment tests use hand-made datasets whose expected results are worked out in the comments. That includes the DC: three stores' demand, their sum, the pooled deviation and the netting are worked out by hand.
 - The end-to-end test drives the whole chain through the API: ABC, targets, the DC's demand checked against its stores, a suggested order for the DC, approval, a partial receipt, the stock and the ledger, then a recalculation.
+- The access tests take the list of endpoints from the running app, call each one without a session and with every role, and fail when a new endpoint that changes data has no row in the role matrix.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
