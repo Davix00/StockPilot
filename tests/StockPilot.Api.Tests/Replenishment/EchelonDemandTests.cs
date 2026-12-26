@@ -69,6 +69,7 @@ public sealed class EchelonDemandTests(AnalyticsFixture fixture)
         //          10 counted days in November are fewer than the 14 the trend needs: factor 1. Stddev of 35 6s and
         //          35 0s: sqrt((35 x 36 - 210^2 / 70) / 69) = sqrt(630 / 69) = 3.0217.
         var echelon = Assert.IsType<EchelonExplanation>(target.Echelon);
+        Assert.Null(target.TrendReason);
         Assert.Equal(stores, echelon.Stores);
         Assert.Equal(
             [

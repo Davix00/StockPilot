@@ -14,7 +14,7 @@ import type {
   TransferSuggestion,
 } from '../src/api/inventory.ts'
 import type { Branch, Product, PurchaseTarget, Role, Supplier } from '../src/api/types.ts'
-import { json, problem } from './http.ts'
+import { json, paged, problem } from './respond.ts'
 
 interface Catalog {
   branches: Branch[]
@@ -48,12 +48,6 @@ export class MockInventory {
   /** Answers the requests of these modules and returns null for any other. */
   async handle(request: Request, path: string, query: URLSearchParams, role: Role, plan: PurchaseTarget[]): Promise<Response | null> {
     const number = (name: string) => (query.get(name) ? Number(query.get(name)) : null)
-    const paged = <T>(rows: T[], extra = {}) => {
-      const page = number('page') ?? 1
-      const pageSize = number('pageSize') ?? 25
-      const items = rows.slice((page - 1) * pageSize, page * pageSize)
-      return json({ items, page, pageSize, totalCount: rows.length, totalPages: Math.ceil(rows.length / pageSize), ...extra })
-    }
     const allow = (roles: Role[]) => (roles.includes(role) ? null : problem(403, 'Your role does not allow this'))
     const [, collection, id, action] = path.split('/')
     const post = request.method === 'POST'
@@ -64,9 +58,14 @@ export class MockInventory {
     if (post && collection === 'transfers' && (action === 'ship' || action === 'receive')) {
       return allow(movers) ?? this.move(Number(id), action, request.headers.get('if-match'))
     }
+    if (post && collection === 'transfers' && action === 'cancel') {
+      return allow(requesters) ?? this.cancel(Number(id), request.headers.get('if-match'))
+    }
     if (post) return null
 
-    if (collection === 'branches' && action === 'stock') return paged(this.branchStock(Number(id), query.get('search'), number('belowQty')))
+    if (collection === 'branches' && action === 'stock') {
+      return paged(this.branchStock(Number(id), query.get('search'), number('belowQty')), query)
+    }
     if (path === '/movements') {
       const last = day(this.ledger.at(-1)?.occurredAt ?? new Date(LAST_DAY).toISOString())
       const to = query.get('to') ?? last
@@ -80,16 +79,16 @@ export class MockInventory {
           (number('productId') === null || m.productId === number('productId')) &&
           (!query.get('type') || m.type === query.get('type')),
       )
-      return paged(rows.toReversed().map((row) => this.describe(row)), { from, to })
+      const page = paged(rows.toReversed().map((row) => this.describe(row)), query)
+      return json({ ...((await page.json()) as object), from, to })
     }
-    if (path === '/product-lines') return json(this.lines())
     if (path === '/transfers') {
       const rows = this.transfers.filter(
         (t) =>
           (number('branchId') === null || t.fromBranchId === number('branchId') || t.toBranchId === number('branchId')) &&
           (!query.get('status') || t.status === query.get('status')),
       )
-      return paged(rows.toReversed().map(summary))
+      return paged(rows.toReversed().map(summary), query)
     }
     if (collection === 'transfers') {
       const transfer = this.transfers.find((t) => t.id === Number(id))
@@ -115,6 +114,7 @@ export class MockInventory {
               day(m.occurredAt) >= (query.get('from') ?? '') &&
               day(m.occurredAt) <= (query.get('to') ?? '9999'),
           ),
+          query,
         )
       }
     }
@@ -171,17 +171,7 @@ export class MockInventory {
   private describe(row: LedgerRow): Movement {
     const { sku, name, unitCost } = this.product(row.productId)
     const branch = this.branch(row.branchId)
-    return { ...row, branchCode: branch.code, branchName: branch.name, sku, productName: name, unitCost, value: cents(row.qty * unitCost) }
-  }
-
-  private lines() {
-    const lines = new Map<number, { id: number; code: string; name: string; productCount: number }>()
-    for (const { lineId, lineName, sku } of this.catalog.products) {
-      const line = lines.get(lineId) ?? { id: lineId, code: sku.slice(0, 3), name: lineName, productCount: 0 }
-      line.productCount++
-      lines.set(lineId, line)
-    }
-    return [...lines.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return { ...row, branchCode: branch.code, branchName: branch.name, sku, productName: name, unitCost, value: cents(row.qty * unitCost), transferId: null, purchaseOrderId: null }
   }
 
   private details(product: Product): ProductDetails {
@@ -236,7 +226,7 @@ export class MockInventory {
   }
 
   private comingTo(branchId: number, productId: number) {
-    const open = this.transfers.filter((t) => t.toBranchId === branchId && t.status !== 'Received')
+    const open = this.transfers.filter((t) => t.toBranchId === branchId && (t.status === 'Draft' || t.status === 'InTransit'))
     return open.flatMap((t) => t.lines).reduce((total, line) => total + (line.productId === productId ? line.qty : 0), 0)
   }
 
@@ -251,10 +241,8 @@ export class MockInventory {
         onHand: this.onHand(branchId, line.productId),
         requested: -line.qty,
       }))
-      return problem(409, 'Insufficient stock', `${short.length} line(s) would take stock below zero, so nothing was posted.`, {
-        shortageCount: short.length,
-        shortages: shortages.slice(0, 10),
-      })
+      const detail = `${short.length} line(s) would take stock below zero, so nothing was posted.`
+      return json({ status: 409, title: 'Insufficient stock', detail, shortageCount: short.length, shortages: shortages.slice(0, 10) }, 409)
     }
     const occurredAt = now()
     return lines.map((line) => {
@@ -327,11 +315,26 @@ export class MockInventory {
     return json({ ...result, transferId: this.transfers.length, lineCount: lines.length, totalQty: lines.reduce((total, line) => total + line.qty, 0) })
   }
 
-  private move(id: number, step: 'ship' | 'receive', ifMatch: string | null) {
+  /** The transfer, when the version sent is still the current one. */
+  private current(id: number, ifMatch: string | null) {
     const transfer = this.transfers.find((t) => t.id === id)
     if (!transfer) return problem(404, 'Transfer not found', `There is no transfer with id ${id}.`)
     if (!ifMatch) return problem(428, 'Precondition required')
     if (ifMatch !== `"${transfer.version}"`) return problem(412, 'Transfer was modified', `Transfer ${id} was changed after you read it.`)
+    return transfer
+  }
+
+  private cancel(id: number, ifMatch: string | null) {
+    const transfer = this.current(id, ifMatch)
+    if (transfer instanceof Response) return transfer
+    if (transfer.status !== 'Draft') return problem(409, 'Invalid transfer status', `Transfer ${id} is ${transfer.status}.`)
+    this.touch(id, 'Cancelled')
+    return versioned(transfer)
+  }
+
+  private move(id: number, step: 'ship' | 'receive', ifMatch: string | null) {
+    const transfer = this.current(id, ifMatch)
+    if (transfer instanceof Response) return transfer
     const shipping = step === 'ship'
     if (transfer.status !== (shipping ? 'Draft' : 'InTransit')) return problem(409, 'Invalid transfer status', `Transfer ${id} is ${transfer.status}.`)
     const lines = transfer.lines.map(({ productId, qty }) => ({ productId, qty: shipping ? -qty : qty }))

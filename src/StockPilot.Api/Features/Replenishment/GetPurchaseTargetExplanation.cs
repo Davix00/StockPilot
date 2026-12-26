@@ -1,9 +1,21 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Replenishment;
+
+/// <summary>Why a target's trend was not applied (factor 1).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TrendReason>))]
+public enum TrendReason
+{
+    /// <summary>The recent or the older period has fewer counted days than the trend needs.</summary>
+    TooFewDays,
+
+    /// <summary>The window has fewer units than the trend needs.</summary>
+    TooFewUnits,
+}
 
 /// <param name="SoldQty">Units sold that day.</param>
 /// <param name="CountedQty">Units counted after the spike cap.</param>
@@ -104,6 +116,9 @@ public sealed record EchelonExplanation(
     decimal PooledStdDev,
     decimal SumOfStoreStdDevs);
 
+/// <param name="UnitCost">The product's current unit cost.</param>
+/// <param name="TrendReason">Why the trend was not applied; null when it was. TooFewDays when both reasons hold. Always null for
+/// the distribution center: its factor comes from the stores' trends.</param>
 public sealed record PurchaseTargetExplanation(
     int BranchId,
     string BranchCode,
@@ -112,6 +127,7 @@ public sealed record PurchaseTargetExplanation(
     string Sku,
     string ProductName,
     string LineName,
+    decimal UnitCost,
     DateOnly AsOfDate,
     DateTimeOffset CalculatedAt,
     int? RunId,
@@ -123,6 +139,7 @@ public sealed record PurchaseTargetExplanation(
     int TargetQty,
     InventoryPositionExplanation Position,
     int SuggestedQty,
+    TrendReason? TrendReason,
     IReadOnlyList<string> Steps);
 
 public static class GetPurchaseTargetExplanation
@@ -131,7 +148,7 @@ public static class GetPurchaseTargetExplanation
     // demand, or the stores' demand behind a distribution center target.
     private const string Sql = """
         SELECT pt.BranchId, b.Code AS BranchCode, b.Name AS BranchName,
-               pt.ProductId, p.Sku, p.Name AS ProductName, l.Name AS LineName,
+               pt.ProductId, p.Sku, p.Name AS ProductName, l.Name AS LineName, p.UnitCost,
                CAST(p.CreatedAt AS date) AS CreatedOn,
                pt.AsOfDate, TODATETIMEOFFSET(pt.CalculatedAt, 0) AS CalculatedAt, pt.ReplenishmentRunId AS RunId,
                pt.DemandWindowDays, pt.PreLaunchDays, pt.StockoutDays, pt.CountedDays, pt.DemandQty,
@@ -142,7 +159,7 @@ public static class GetPurchaseTargetExplanation
                pt.AbcClass, ISNULL(pt.AbcClass, r.DefaultAbcClass) AS ClassApplied, pt.ServiceLevel, pt.SafetyFactor,
                pt.SafetyStockQty, pt.ReorderPointQty, pt.TargetQty,
                pt.OnHandQty, pt.InTransitQty, pt.OnOrderQty, pt.SuggestedQty,
-               r.TrendDays, r.MinTrendQty, r.TrendFloor, r.TrendCeiling, r.SpikePercentile, pt.EchelonStores
+               r.TrendDays, r.MinTrendDays, r.MinTrendQty, r.TrendFloor, r.TrendCeiling, r.SpikePercentile, pt.EchelonStores
         FROM dbo.PurchaseTarget AS pt
         JOIN dbo.Branch AS b ON b.BranchId = pt.BranchId
         JOIN dbo.Product AS p ON p.ProductId = pt.ProductId
@@ -193,7 +210,8 @@ public static class GetPurchaseTargetExplanation
                "the stockout days left out, the capped spikes, the trend, the supplier lead time and review period, " +
                "the safety stock from the ABC class, the target and the suggested quantity. For the distribution center " +
                "(echelon demand) it lists the stores whose demand it adds up, the pooled standard deviation and the " +
-               "chain-level class behind its safety stock.")
+               "chain-level class behind its safety stock. `trendReason` says why the trend was not applied: `TooFewDays` or " +
+               "`TooFewUnits`; null when it was, and for the distribution center, whose factor comes from the stores.")
            .ProducesProblem(StatusCodes.Status404NotFound);
 
     public static async Task<Results<Ok<PurchaseTargetExplanation>, ProblemHttpResult>> HandleAsync(
@@ -264,6 +282,9 @@ public static class GetPurchaseTargetExplanation
                 storeDemand.Sum(s => s.DemandStdDev))
             : null;
 
+        var trend = echelon is null ? CountTrendDays(row, asOf, stockoutDates) : null;
+        var trendReason = trend is null ? null : ReasonWithoutTrend(row, trend);
+
         return new PurchaseTargetExplanation(
             row.BranchId,
             row.BranchCode,
@@ -272,6 +293,7 @@ public static class GetPurchaseTargetExplanation
             row.Sku,
             row.ProductName,
             row.LineName,
+            row.UnitCost,
             asOf,
             row.CalculatedAt,
             row.RunId,
@@ -283,12 +305,35 @@ public static class GetPurchaseTargetExplanation
             row.TargetQty,
             new InventoryPositionExplanation(row.OnHandQty, row.InTransitQty, row.OnOrderQty, onTheWay),
             row.SuggestedQty,
+            trendReason,
             echelon is null
-                ? Steps(row, windowStart, coverageDays, onTheWay, cappedSpikes)
+                ? Steps(row, windowStart, coverageDays, onTheWay, cappedSpikes, trend, trendReason)
                 : EchelonSteps(row, echelon, windowStart, coverageDays, onTheWay));
     }
 
-    private static List<string> Steps(TargetRow row, DateOnly windowStart, int coverageDays, int onTheWay, IReadOnlyList<CappedSpike> cappedSpikes)
+    /// <summary>The counted days of each period of the trend, as dbo.Replenishment_Calculate counts them; null for a target without a run.</summary>
+    private static TrendPeriods? CountTrendDays(TargetRow row, DateOnly asOf, IReadOnlyList<DateOnly> stockoutDates)
+    {
+        if (row.TrendDays is not { } trendDays)
+        {
+            return null;
+        }
+
+        var recentStart = asOf.AddDays(1 - trendDays);
+        var sellableDays = Math.Min(trendDays, row.DemandWindowDays - row.PreLaunchDays);
+        var recent = Math.Max(0, sellableDays - stockoutDates.Count(date => date >= recentStart));
+        return new TrendPeriods(recent, Math.Max(0, row.CountedDays - recent));
+    }
+
+    /// <summary>The conditions of dbo.Replenishment_Calculate, in its order.</summary>
+    private static TrendReason? ReasonWithoutTrend(TargetRow row, TrendPeriods periods) =>
+        row.TrendFactor != 1m ? null
+        : periods.RecentDays < row.MinTrendDays || periods.OlderDays < row.MinTrendDays ? TrendReason.TooFewDays
+        : row.DemandQty < row.MinTrendQty ? TrendReason.TooFewUnits
+        : null;
+
+    private static List<string> Steps(
+        TargetRow row, DateOnly windowStart, int coverageDays, int onTheWay, IReadOnlyList<CappedSpike> cappedSpikes, TrendPeriods? trend, TrendReason? trendReason)
     {
         var steps = new List<string>
         {
@@ -321,9 +366,13 @@ public static class GetPurchaseTargetExplanation
         steps.Add(F($"Average daily demand: {row.DemandQty} units / {row.CountedDays} days = {row.AvgDailyDemand:0.####}."));
 
         var recent = row.TrendDays is { } days ? F($"last {days} days") : "recent days";
-        if (row.TrendFactor == 1m && row.MinTrendQty is { } minQty && row.DemandQty < minQty)
+        if (trendReason == TrendReason.TooFewDays)
         {
-            steps.Add(F($"Trend: not applied (factor 1), only {row.DemandQty} units in the window and the trend needs {minQty}."));
+            steps.Add(F($"Trend: not applied (factor 1), the {recent} have {trend!.RecentDays} counted days and the older period {trend.OlderDays}; the trend needs {row.MinTrendDays} in each."));
+        }
+        else if (trendReason == TrendReason.TooFewUnits)
+        {
+            steps.Add(F($"Trend: not applied (factor 1), only {row.DemandQty} units in the window and the trend needs {row.MinTrendQty}."));
         }
         else
         {
@@ -421,6 +470,8 @@ public static class GetPurchaseTargetExplanation
 
     private static string F(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
+    private sealed record TrendPeriods(int RecentDays, int OlderDays);
+
     private sealed record SpikeRow(DateTime Date, int SoldQty, int CountedQty);
 
     private sealed record StoreDemandRow(
@@ -444,6 +495,7 @@ public static class GetPurchaseTargetExplanation
         string Sku,
         string ProductName,
         string LineName,
+        decimal UnitCost,
         DateTime CreatedOn,
         DateTime AsOfDate,
         DateTimeOffset CalculatedAt,
@@ -480,6 +532,7 @@ public static class GetPurchaseTargetExplanation
         int OnOrderQty,
         int SuggestedQty,
         int? TrendDays,
+        int? MinTrendDays,
         int? MinTrendQty,
         decimal? TrendFloor,
         decimal? TrendCeiling,

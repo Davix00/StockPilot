@@ -11,6 +11,7 @@ import './styles/base.css'
 import './styles/shell.css'
 import './styles/screens.css'
 import './styles/inventory.css'
+import './styles/orders.css'
 import { applyTheme } from './ui/theme.ts'
 
 applyTheme()

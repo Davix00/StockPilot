@@ -68,6 +68,7 @@ public sealed class PurchaseTargetCalculationTests(AnalyticsFixture fixture)
         // 10 counted days in November are fewer than the 14 the trend needs: factor 1. Flat demand: no safety stock.
         // Target 2 x (5 + 7) = 24; reorder point 2 x 5 = 10; suggested 24 - 0 on hand = 24.
         Assert.Equal((1m, 0, 10, 24, 24), (target.Demand.Trend.Factor, target.SafetyStock.SafetyStockQty, target.ReorderPointQty, target.TargetQty, target.SuggestedQty));
+        Assert.Equal(TrendReason.TooFewDays, target.TrendReason);
     }
 
     [Fact]
@@ -257,5 +258,42 @@ public sealed class PurchaseTargetCalculationTests(AnalyticsFixture fixture)
         // 10 units < 60: factor 1, although the older part sold nothing.
         Assert.Equal((10, 0.3333m, 0m, 1m), (flat.Demand.DemandQty, flat.Demand.Trend.RecentDailyDemand, flat.Demand.Trend.OlderDailyDemand, flat.Demand.Trend.Factor));
         Assert.Contains(flat.Steps, step => step.Contains("the trend needs 60", StringComparison.Ordinal));
+        Assert.Null(up.TrendReason);
+        Assert.Equal(TrendReason.TooFewUnits, flat.TrendReason);
+    }
+
+    [Fact]
+    public async Task The_explanation_gives_the_unit_cost_and_why_the_trend_was_not_applied()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var branch = await s.AddBranchAsync();
+        var mx = await s.AddSupplierAsync("MX", 5);
+        var line = await s.AddLineAsync();
+        // Created 2026-11-01: 30 recent days, no older ones. 90 units are enough, 30 are not.
+        var launch = await s.AddProductAsync(line, mx, unitCost: 12.5m, createdOn: Scenario.RecentStart);
+        var thinLaunch = await s.AddProductAsync(line, mx, createdOn: Scenario.RecentStart);
+        // The same demand every day: the trend is applied and its factor happens to be 1.
+        var steady = await s.AddProductAsync(line, mx);
+        await s.SellDailyAsync(branch, launch, Scenario.RecentStart, Scenario.AsOf, 3);
+        await s.SellDailyAsync(branch, thinLaunch, Scenario.RecentStart, Scenario.AsOf, 1);
+        await s.SellDailyAsync(branch, steady, Scenario.WindowStart, Scenario.AsOf, 2);
+        foreach (var product in new[] { launch, thinLaunch, steady })
+        {
+            await s.SetOnHandAsync(branch, product, 5);
+        }
+
+        await s.RecalculateTargetsAsync(branch);
+        var tooFewDays = await s.ExplainAsync(branch, launch);
+        var both = await s.ExplainAsync(branch, thinLaunch);
+        var applied = await s.ExplainAsync(branch, steady);
+
+        Assert.Equal((12.5m, 1m, TrendReason.TooFewDays), (tooFewDays.UnitCost, tooFewDays.Demand.Trend.Factor, tooFewDays.TrendReason!.Value));
+        Assert.Contains(tooFewDays.Steps, step => step.Contains("the last 30 days have 30 counted days and the older period 0; the trend needs 14", StringComparison.Ordinal));
+        Assert.Equal(TrendReason.TooFewDays, both.TrendReason);
+        Assert.Equal(1m, applied.Demand.Trend.Factor);
+        Assert.Null(applied.TrendReason);
+
+        var json = await s.GetAsync<System.Text.Json.JsonElement>($"/api/purchase-targets/{branch}/{launch}");
+        Assert.Equal(("TooFewDays", 12.5m), (json.GetProperty("trendReason").GetString(), json.GetProperty("unitCost").GetDecimal()));
     }
 }

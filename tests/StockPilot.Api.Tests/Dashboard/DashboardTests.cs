@@ -86,7 +86,7 @@ public sealed class DashboardTests(ApiFixture seeded, DashboardFixture fixture) 
     }
 
     [Fact]
-    public async Task Dashboard_follows_the_plan_the_orders_and_the_last_movement()
+    public async Task Dashboard_follows_the_plan_the_orders_and_the_last_sale()
     {
         var orders = new PurchaseOrderClient(fixture);
         var storeId = await orders.BranchIdAsync("AUS");
@@ -107,6 +107,14 @@ public sealed class DashboardTests(ApiFixture seeded, DashboardFixture fixture) 
         var draft = await orders.CreateDraftAsync(storeId, products[0], products[1]);
         var approved = await orders.CreateInStatusAsync(PurchaseOrderStatus.Approved, storeId, products[2]);
         var other = await orders.CreateDraftAsync(1, products[3]);
+
+        // A receipt now changes the stock value but neither asOf nor the sales window.
+        var before = await GetAsync(fixture, storeId);
+        await orders.Http.PostMovementsOkAsync(storeId, DirectMovementType.Receipt, occurredAt: null, new MovementLine(products[0].ProductId, 7));
+        var received = await GetAsync(fixture, storeId);
+        Assert.Equal((LastSeededDay, LastSeededDay), (before.AsOf, received.AsOf));
+        Assert.Equal(before.DailySales, received.DailySales);
+        Assert.True(received.InventoryValue > before.InventoryValue, "The receipt should show in the stock value.");
 
         // A sale now moves asOf from the end of the seeded history to today, and the sales window with it.
         var productId = await connection.QueryFirstAsync<int>(

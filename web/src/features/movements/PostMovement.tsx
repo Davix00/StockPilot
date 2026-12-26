@@ -4,6 +4,7 @@ import type { Product } from '../../api/types.ts'
 import { useScope } from '../../shell/scope.ts'
 import { int, plural } from '../../ui/format.ts'
 import { movementLabel, signed } from '../../ui/labels.ts'
+import { DocumentModal } from '../../ui/DocumentModal.tsx'
 import { Modal } from '../../ui/Modal.tsx'
 import { LineEditor } from '../lines/LineEditor.tsx'
 import { readLines, type DraftLine } from '../lines/lines.ts'
@@ -83,45 +84,47 @@ export function PostMovement({ product, onClose, onSeen }: PostMovementProps) {
   }
 
   return (
-    <Modal title="Post a movement" className="wide" onClose={onClose}>
-      <form
-        className="document"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (branchId !== null && ready && !post.isPending) post.mutate({ branchId, type, reference: reference.trim() || null, lines: ready })
-        }}
-      >
-        <fieldset className="segmented">
-          <legend className="visually-hidden">Type</legend>
-          {types.map(({ value }) => (
-            <label key={value}>
-              <input type="radio" name="movement-type" value={value} checked={type === value} onChange={() => setType(value)} />
-              <span>{movementLabel[value]}</span>
+    <DocumentModal title="Post a movement" dirty={lines.length > (product ? 1 : 0) || lines.some((line) => line.qty !== '')} onClose={onClose}>
+      {(leave) => (
+        <form
+          className="document"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (branchId !== null && ready && !post.isPending) post.mutate({ branchId, type, reference: reference.trim() || null, lines: ready })
+          }}
+        >
+          <fieldset className="segmented">
+            <legend className="visually-hidden">Type</legend>
+            {types.map(({ value }) => (
+              <label key={value}>
+                <input type="radio" name="movement-type" value={value} checked={type === value} onChange={() => setType(value)} />
+                <span>{movementLabel[value]}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="muted">{types.find((t) => t.value === type)?.help}</p>
+          <div className="form-fields">
+            <label>
+              Branch
+              <BranchOptions branches={scope.branches} value={branchId} onChange={setBranchId} />
             </label>
-          ))}
-        </fieldset>
-        <p className="muted">{types.find((t) => t.value === type)?.help}</p>
-        <div className="fields">
-          <label>
-            Branch
-            <BranchOptions branches={scope.branches} value={branchId} onChange={setBranchId} />
-          </label>
-          <label>
-            Reference (optional)
-            <input maxLength={50} autoComplete="off" value={reference} onChange={(event) => setReference(event.target.value)} />
-          </label>
-        </div>
-        <LineEditor lines={lines} onChange={setLines} branchId={branchId} effect={type === 'Sale' ? -1 : 1} allowNegative={signedQty} />
-        {post.error && <StockProblem error={post.error} branches={scope.branches} action="Nothing was posted" />}
-        <div className="modal-actions">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={branchId === null || !ready || post.isPending}>
-            {post.isPending ? 'Posting…' : ready ? `Post ${plural(ready.length, 'line')}` : 'Post'}
-          </button>
-        </div>
-      </form>
-    </Modal>
+            <label>
+              Reference (optional)
+              <input maxLength={50} autoComplete="off" value={reference} onChange={(event) => setReference(event.target.value)} />
+            </label>
+          </div>
+          <LineEditor lines={lines} onChange={setLines} branchId={branchId} effect={type === 'Sale' ? -1 : 1} allowNegative={signedQty} />
+          {post.error && <StockProblem error={post.error} branches={scope.branches} action="Nothing was posted" />}
+          <div className="modal-actions">
+            <button type="button" onClick={leave}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={branchId === null || !ready || post.isPending}>
+              {post.isPending ? 'Posting…' : ready ? `Post ${plural(ready.length, 'line')}` : 'Post'}
+            </button>
+          </div>
+        </form>
+      )}
+    </DocumentModal>
   )
 }

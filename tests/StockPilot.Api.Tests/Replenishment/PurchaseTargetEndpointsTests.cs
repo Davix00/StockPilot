@@ -67,6 +67,37 @@ public sealed class PurchaseTargetEndpointsTests(AnalyticsFixture fixture)
     }
 
     [Fact]
+    public async Task List_puts_the_biggest_value_first_across_branches()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var first = await s.AddBranchAsync();
+        var second = await s.AddBranchAsync();
+        var supplier = await s.AddSupplierAsync("MX", 5);
+        var line = await s.AddLineAsync();
+        var cheap = await s.AddProductAsync(line, supplier, unitCost: 1m);
+        var dear = await s.AddProductAsync(line, supplier, unitCost: 50m);
+        foreach (var branch in new[] { first, second })
+        {
+            await s.SellDailyAsync(branch, cheap, Scenario.WindowStart, Scenario.AsOf, 2);
+            await s.SellDailyAsync(branch, dear, Scenario.WindowStart, Scenario.AsOf, 2);
+        }
+
+        // Every target is 24, so the first branch suggests 20 and 4 and the second 24 and 14.
+        await s.SetOnHandAsync(first, cheap, 4);
+        await s.SetOnHandAsync(first, dear, 20);
+        await s.SetOnHandAsync(second, cheap, 0);
+        await s.SetOnHandAsync(second, dear, 10);
+        await s.RecalculateTargetsAsync(first);
+        await s.RecalculateTargetsAsync(second);
+
+        var page = await s.GetAsync<PagedResponse<PurchaseTargetListItem>>($"/api/purchase-targets?supplierId={supplier}&onlySuggested=true");
+
+        Assert.Equal(
+            [(second, dear, 700m), (first, dear, 200m), (second, cheap, 24m), (first, cheap, 20m)],
+            page.Items.Select(i => (i.BranchId, i.ProductId, i.SuggestedValue)));
+    }
+
+    [Fact]
     public async Task Recalculate_drops_the_target_of_a_product_that_is_no_longer_active()
     {
         var s = await Scenario.CreateAsync(fixture);

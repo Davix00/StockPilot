@@ -71,3 +71,11 @@ it.each(['Viewer', 'Buyer'] as const)('gives a %s the ledger without posting', a
   await screen.findByRole('table')
   expect(screen.queryByRole('button', { name: 'Post a movement' })).toBeNull()
 })
+
+it('goes back to the days with sales after something moves today', async () => {
+  const { location, screen, user } = await renderApp({ path: '/movements?branchId=9&from=2026-01-01&to=2026-02-01' })
+  await user.click(await screen.findByRole('button', { name: '30 days to the last sale (Nov 30, 2026)' }))
+  expect(location()).toBe('/movements?branchId=9&from=2026-11-01&to=2026-11-30')
+  await user.click(screen.getByRole('button', { name: 'Latest 30 days' }))
+  expect(location()).toBe('/movements?branchId=9')
+})

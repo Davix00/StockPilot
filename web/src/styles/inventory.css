@@ -65,12 +65,43 @@ a.row-link:hover {
   padding-top: var(--s2);
 }
 
-.back {
-  margin-bottom: var(--s1);
-}
-
 .page-head .toolbar-actions {
   align-self: center;
+}
+
+.periods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.status-intransit {
+  border-color: var(--beam);
+  background: var(--beam-soft);
+  color: var(--beam-ink);
+}
+
+.cancelled {
+  display: grid;
+  gap: var(--s1);
+  margin-bottom: var(--s3);
+}
+
+.discard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.discard p {
+  margin-right: auto;
+}
+
+.discard button {
+  color: var(--ink);
 }
 
 /* Zones are bands across the table of branches. */
@@ -157,20 +188,20 @@ a.row-link:hover {
   justify-self: start;
 }
 
-.fields {
+.form-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--s3);
 }
 
-.fields label {
+.form-fields label {
   display: grid;
   gap: var(--s1);
   font-weight: 500;
 }
 
-.fields select,
-.fields input {
+.form-fields select,
+.form-fields input {
   width: 100%;
   font-weight: 400;
 }
@@ -220,7 +251,7 @@ a.row-link:hover {
 }
 
 @media (max-width: 639px) {
-  .fields {
+  .form-fields {
     grid-template-columns: 1fr;
   }
 

@@ -11,6 +11,8 @@ import { ClassTag } from '../../ui/tags.tsx'
 import { movementColumns } from '../movements/MovementTable.tsx'
 
 const RECENT = 10
+// The ledger answers with its last 30 days unless it is asked for more; a slow product may not have moved in them.
+const LEDGER_START = '2000-01-01'
 
 export function ProductPage() {
   const id = positive(useParams().id)
@@ -154,14 +156,14 @@ function Recent({ productId }: { productId: number }) {
   const { branch, ready } = useScope()
   const linkTo = useLinkTo()
   const branchId = branch?.id ?? null
-  const { data, error, refetch } = useMovements({ branchId, productId, type: null, from: null, to: null, page: 1, pageSize: RECENT }, ready)
+  const { data, error, refetch } = useMovements({ branchId, productId, type: null, from: LEDGER_START, to: null, page: 1, pageSize: RECENT }, ready)
   return (
     <section className="panel list area-recent" aria-labelledby="recent-title">
       <h2 id="recent-title">Recent movements{branch && ` at ${branch.name}`}</h2>
       {error && <ProblemView error={error} onRetry={refetch} />}
       {!data && !error && <Loading label="Loading the movements" />}
       {data?.items.length === 0 && (
-        <p className="muted">{data.from && data.to ? `Nothing moved from ${date(data.from)} to ${date(data.to)}.` : 'Nothing has moved yet.'}</p>
+        <p className="muted">Nothing has moved yet.</p>
       )}
       {data && data.items.length > 0 && (
         <DataTable

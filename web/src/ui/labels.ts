@@ -8,7 +8,7 @@ export const movementLabel: Record<MovementType, string> = {
   Adjustment: 'Adjustment',
 }
 
-export const transferLabel: Record<TransferStatus, string> = { Draft: 'Draft', InTransit: 'In transit', Received: 'Received' }
+export const transferLabel: Record<TransferStatus, string> = { Draft: 'Draft', InTransit: 'In transit', Received: 'Received', Cancelled: 'Cancelled' }
 
 const countries: Record<string, string> = { CN: 'China', MX: 'Mexico', US: 'United States' }
 export const country = (code: string) => countries[code] ?? code

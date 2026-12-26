@@ -25,12 +25,16 @@ public static class AccessPolicies
     /// <summary>Movements, stockout days, transfers and receiving purchase orders.</summary>
     public const string Warehousing = nameof(Warehousing);
 
+    /// <summary>Draft the transfer a store's targets suggest: buyers plan it, the warehouse carries it out.</summary>
+    public const string TransferRequests = nameof(TransferRequests);
+
     /// <summary>Approve and cancel purchase orders.</summary>
     public const string Approval = nameof(Approval);
 
     public static void AddAccessPolicies(this AuthorizationBuilder builder) => builder
         .AddPolicy(Purchasing, policy => policy.RequireRole(nameof(UserRole.Buyer), nameof(UserRole.Manager)))
         .AddPolicy(Warehousing, policy => policy.RequireRole(nameof(UserRole.Warehouse), nameof(UserRole.Manager)))
+        .AddPolicy(TransferRequests, policy => policy.RequireRole(nameof(UserRole.Buyer), nameof(UserRole.Warehouse), nameof(UserRole.Manager)))
         .AddPolicy(Approval, policy => policy.RequireRole(nameof(UserRole.Manager)));
 
     public static RouteHandlerBuilder RequirePolicy(this RouteHandlerBuilder endpoint, string policy) =>

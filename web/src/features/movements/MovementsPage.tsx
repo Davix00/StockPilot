@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useBalances, useMovements, useProduct, type MovementType } from '../../api/inventory.ts'
+import { useDashboard } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useLinkTo, useScope, useUpdateParams } from '../../shell/scope.ts'
 import { PagedTable } from '../../ui/DataTable.tsx'
 import { DateField } from '../../ui/fields.tsx'
-import { date } from '../../ui/format.ts'
+import { date, DAY_MS, toDay } from '../../ui/format.ts'
 import { movementLabel } from '../../ui/labels.ts'
 import { isoDate, oneOf, positive, readPage } from '../../ui/params.ts'
 import { ProductCombobox } from '../../ui/ProductCombobox.tsx'
@@ -16,6 +17,7 @@ import { movementColumns } from './MovementTable.tsx'
 import { PostMovement } from './PostMovement.tsx'
 
 const PAGE_SIZE = 50
+const daysBefore = (day: string, days: number) => new Date(toDay(day).getTime() - days * DAY_MS).toISOString().slice(0, 10)
 const types = Object.keys(movementLabel) as MovementType[]
 
 export function MovementsPage() {
@@ -35,6 +37,7 @@ export function MovementsPage() {
   const movements = useMovements({ branchId, productId, type, ...asked, page, pageSize: PAGE_SIZE }, ready)
   const product = useProduct(productId)
   const list = movements.data
+  const lastSale = useDashboard(null).data?.asOf
   const from = asked.from ?? list?.from ?? ''
   const to = asked.to ?? list?.to ?? ''
 
@@ -97,6 +100,27 @@ export function MovementsPage() {
               Post a movement
             </button>
           </div>
+        )}
+      </div>
+
+      <div className="periods">
+        <span className="muted">Go to</span>
+        <button type="button" disabled={asked.from === null && asked.to === null} onClick={() => updateParams({ from: null, to: null, page: null })}>
+          Latest 30 days
+        </button>
+        {lastSale && (
+          <button
+            type="button"
+            disabled={to === lastSale && from === daysBefore(lastSale, 29)}
+            onClick={() => setDates({ from: daysBefore(lastSale, 29), to: lastSale })}
+          >
+            30 days to the last sale ({date(lastSale)})
+          </button>
+        )}
+        {to && (
+          <button type="button" disabled={from === daysBefore(to, 364)} onClick={() => setDates({ from: daysBefore(to, 364), to })}>
+            A year
+          </button>
         )}
       </div>
 

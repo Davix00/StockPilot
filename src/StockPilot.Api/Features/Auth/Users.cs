@@ -10,8 +10,12 @@ namespace StockPilot.Api.Features.Auth;
 public sealed record SessionUser(string UserName, string DisplayName, UserRole Role);
 
 /// <summary>A row of dbo.AppUser.</summary>
-public sealed record AppUser(int AppUserId, string UserName, string DisplayName, UserRole Role, string PasswordHash, bool IsActive)
+public sealed record AppUser(int AppUserId, string UserName, string DisplayName, UserRole Role, string PasswordHash, bool IsActive, bool IsDemo)
 {
+    /// <summary>Whether the user may open or keep a session. Demo users have a public password, so they need the demo to be on.</summary>
+    public bool MaySignIn(IConfiguration configuration) =>
+        IsActive && (!IsDemo || configuration.GetValue<bool>(GetDemoAccounts.EnabledKey));
+
     public SessionUser ToSessionUser() => new(UserName, DisplayName, Role);
 
     public ClaimsPrincipal ToPrincipal() => new(new ClaimsIdentity(
@@ -28,7 +32,7 @@ public static class Users
 {
     public const int MaxUserNameLength = 50;
 
-    private const string Columns = "AppUserId, UserName, DisplayName, UserRoleId AS Role, PasswordHash, IsActive";
+    private const string Columns = "AppUserId, UserName, DisplayName, UserRoleId AS Role, PasswordHash, IsActive, IsDemo";
 
     public static Task<AppUser?> FindByIdAsync(this SqlConnectionFactory db, int id, CancellationToken cancellationToken) =>
         FindAsync(db, $"SELECT {Columns} FROM dbo.AppUser WHERE AppUserId = @Id;", new { Id = id }, cancellationToken);

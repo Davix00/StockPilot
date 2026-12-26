@@ -9,11 +9,14 @@ namespace StockPilot.Api.Features.Abc;
 /// <param name="SalesShare">Share of the sales value, 0..1.</param>
 public sealed record AbcClassSummary(string AbcClass, int Products, decimal ProductShare, int SalesQty, decimal SalesValue, decimal SalesShare);
 
-/// <param name="BranchId">The branch summarized; null for the whole chain.</param>
+/// <param name="BranchId">The branch summarized; null for a zone or the whole chain.</param>
+/// <param name="ZoneId">The zone whose branches are summarized; null for one branch or the whole chain.</param>
 /// <param name="PeriodStart">Start of the classification period; null when nothing has been classified yet.</param>
 public sealed record AbcSummaryResponse(
     int? BranchId,
     string? BranchCode,
+    int? ZoneId,
+    string? ZoneCode,
     DateOnly? PeriodStart,
     DateOnly? PeriodEnd,
     DateTimeOffset? CalculatedAt,
@@ -27,15 +30,21 @@ public static class GetAbcSummary
     private const string Sql = """
         SELECT b.Code FROM dbo.Branch AS b WHERE b.BranchId = @BranchId;
 
+        SELECT z.Code FROM dbo.Zone AS z WHERE z.ZoneId = @ZoneId;
+
         SELECT MIN(a.PeriodStart) AS PeriodStart, MAX(a.PeriodEnd) AS PeriodEnd,
                TODATETIMEOFFSET(MAX(a.CalculatedAt), 0) AS CalculatedAt
         FROM dbo.AbcClassification AS a
-        WHERE @BranchId IS NULL OR a.BranchId = @BranchId
+        JOIN dbo.Branch AS b ON b.BranchId = a.BranchId
+        WHERE (@BranchId IS NULL OR a.BranchId = @BranchId)
+          AND (@ZoneId IS NULL OR b.ZoneId = @ZoneId)
         OPTION (RECOMPILE);
 
         SELECT a.AbcClass, COUNT(*) AS Products, SUM(a.SalesQty) AS SalesQty, SUM(a.SalesValue) AS SalesValue
         FROM dbo.AbcClassification AS a
-        WHERE @BranchId IS NULL OR a.BranchId = @BranchId
+        JOIN dbo.Branch AS b ON b.BranchId = a.BranchId
+        WHERE (@BranchId IS NULL OR a.BranchId = @BranchId)
+          AND (@ZoneId IS NULL OR b.ZoneId = @ZoneId)
         GROUP BY a.AbcClass
         OPTION (RECOMPILE);
         """;
@@ -46,18 +55,28 @@ public static class GetAbcSummary
            .WithSummary("ABC summary")
            .WithDescription(
                "Products and sales per class (AAA, AA, A, B, C, NEW) with their share of the products and of the sales value, " +
-               "for one branch or, without `branchId`, for every branch of the chain.")
+               "for one branch (`branchId`), for the branches of a zone (`zoneId`) or, without either, for every branch of the chain. " +
+               "The classes are those of each branch, so a product counts once per branch.")
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound);
 
-    public static async Task<Results<Ok<AbcSummaryResponse>, ProblemHttpResult>> HandleAsync(
+    public static async Task<Results<Ok<AbcSummaryResponse>, ValidationProblem, ProblemHttpResult>> HandleAsync(
         SqlConnectionFactory db,
         CancellationToken cancellationToken,
-        [Range(1, int.MaxValue)] int? branchId = null)
+        [Range(1, int.MaxValue)] int? branchId = null,
+        [Range(1, int.MaxValue)] int? zoneId = null)
     {
+        if (branchId is not null && zoneId is not null)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["zoneId"] = ["Use branchId or zoneId, not both."],
+            });
+        }
+
         await using var connection = await db.OpenAsync(cancellationToken);
         await using var results = await connection.QueryMultipleAsync(
-            new CommandDefinition(Sql, new { BranchId = branchId }, cancellationToken: cancellationToken));
+            new CommandDefinition(Sql, new { BranchId = branchId, ZoneId = zoneId }, cancellationToken: cancellationToken));
 
         var branchCode = await results.ReadSingleOrDefaultAsync<string>();
         if (branchId is not null && branchCode is null)
@@ -66,6 +85,15 @@ public static class GetAbcSummary
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Branch not found",
                 detail: $"There is no branch with id {branchId}.");
+        }
+
+        var zoneCode = await results.ReadSingleOrDefaultAsync<string>();
+        if (zoneId is not null && zoneCode is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Zone not found",
+                detail: $"There is no zone with id {zoneId}.");
         }
 
         var period = await results.ReadSingleAsync<PeriodRow>();
@@ -89,6 +117,8 @@ public static class GetAbcSummary
         return TypedResults.Ok(new AbcSummaryResponse(
             branchId,
             branchCode,
+            zoneId,
+            zoneCode,
             period.PeriodStart is { } start ? DateOnly.FromDateTime(start) : null,
             period.PeriodEnd is { } end ? DateOnly.FromDateTime(end) : null,
             period.CalculatedAt,

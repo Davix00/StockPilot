@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/client.ts'
-import { useMoveTransfer, useTransfer, type Transfer, type TransferStatus } from '../../api/inventory.ts'
+import { useMoveTransfer, useTransfer, type Transfer, type TransferStep } from '../../api/inventory.ts'
+import { useDashboard } from '../../api/queries.ts'
 import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
@@ -13,9 +14,13 @@ import { Modal } from '../../ui/Modal.tsx'
 import { positive } from '../../ui/params.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { StockProblem } from '../lines/StockProblem.tsx'
+import { TransferTag } from './TransferTag.tsx'
 
-type Step = 'ship' | 'receive'
-const nextStep: Record<TransferStatus, Step | null> = { Draft: 'ship', InTransit: 'receive', Received: null }
+const verbs: Record<TransferStep, { button: string; confirm: string }> = {
+  ship: { button: 'Ship', confirm: 'Ship it' },
+  receive: { button: 'Receive', confirm: 'Receive it' },
+  cancel: { button: 'Cancel transfer', confirm: 'Cancel the transfer' },
+}
 
 export function TransferPage() {
   const id = positive(useParams().id)
@@ -40,36 +45,68 @@ function TransferView({ id }: { id: number }) {
 
 function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string }) {
   const { role } = useSession()
-  const { branches } = useScope()
+  const { branches, dc } = useScope()
   const linkTo = useLinkTo()
-  const [confirming, setConfirming] = useState<Step | null>(null)
+  // The version is the one on screen when the person decided, whatever arrives while the question is open.
+  const [confirming, setConfirming] = useState<{ step: TransferStep; etag: string } | null>(null)
   const move = useMoveTransfer(transfer.id)
+  const title = useRef<HTMLHeadingElement>(null)
 
-  const step = nextStep[transfer.status]
+  const steps: TransferStep[] = []
+  if (transfer.status === 'Draft' && can(role, 'requestStock')) steps.push('cancel')
+  if (transfer.status === 'Draft' && can(role, 'moveStock')) steps.push('ship')
+  if (transfer.status === 'InTransit' && can(role, 'moveStock')) steps.push('receive')
+
   const units = transfer.lines.reduce((sum, line) => sum + line.qty, 0)
   const size = `${plural(units, 'unit')} in ${plural(transfer.lines.length, 'line')}`
   const changed = move.error instanceof ApiError && move.error.status === 412
 
+  // The button that was pressed is gone after a change: the title takes the focus.
+  useEffect(() => {
+    if (move.isSuccess) title.current?.focus()
+  }, [move.isSuccess, transfer.status])
+
+  const consequence: Record<TransferStep, string> = {
+    ship: `${size} leave the stock of ${transfer.fromBranchName}. A shipped transfer cannot be undone.`,
+    receive: `${size} enter the stock of ${transfer.toBranchName}. A received transfer cannot be undone.`,
+    cancel: `${size} will not be sent. No stock has moved yet. A cancelled transfer cannot be opened again.`,
+  }
+
   return (
     <>
-      <header className="page-head">
-        <h1>
-          <span className="sku">{transferCode(transfer.id)}</span> {transfer.fromBranchName} to {transfer.toBranchName}
+      <header className="page-head order-head">
+        <h1 ref={title} tabIndex={-1}>
+          {transferCode(transfer.id)} <TransferTag status={transfer.status} />
         </h1>
-        {step && can(role, 'moveStock') && (
+        <p>
+          <strong>{transfer.fromBranchName}</strong> <span className="muted">to</span> <strong>{transfer.toBranchName}</strong>
+        </p>
+        {steps.length > 0 && (
           <div className="toolbar-actions">
-            <button type="button" className="primary" disabled={move.isPending} onClick={() => setConfirming(step)}>
-              {move.isPending ? 'Saving…' : step === 'ship' ? 'Ship' : 'Receive'}
-            </button>
+            {steps.map((step) => (
+              <button
+                key={step}
+                type="button"
+                className={step === 'cancel' ? undefined : 'primary'}
+                disabled={move.isPending}
+                onClick={() => setConfirming({ step, etag })}
+              >
+                {move.isPending && move.variables.step === step ? 'Saving…' : verbs[step].button}
+              </button>
+            ))}
           </div>
         )}
       </header>
 
-      <ol className="progress" aria-label="Progress">
-        <Stage label="Drafted" at={transfer.createdAt} />
-        <Stage label="Shipped" at={transfer.shippedAt} />
-        <Stage label="Received" at={transfer.receivedAt} />
-      </ol>
+      {transfer.status === 'Cancelled' ? (
+        <AfterCancel transfer={transfer} fromDc={transfer.fromBranchId === dc?.id} />
+      ) : (
+        <ol className="progress" aria-label="Progress">
+          <Stage label="Drafted" at={transfer.createdAt} />
+          <Stage label="Shipped" at={transfer.shippedAt} />
+          <Stage label="Received" at={transfer.receivedAt} />
+        </ol>
+      )}
 
       {changed ? (
         <div className="state problem" role="alert">
@@ -108,33 +145,42 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
       </section>
 
       {confirming && (
-        <Modal
-          title={confirming === 'ship' ? `Ship ${transferCode(transfer.id)}?` : `Receive ${transferCode(transfer.id)}?`}
-          onClose={() => setConfirming(null)}
-        >
-          <p>
-            {confirming === 'ship'
-              ? `${size} leave the stock of ${transfer.fromBranchName}. A shipped transfer cannot be undone.`
-              : `${size} enter the stock of ${transfer.toBranchName}. A received transfer cannot be undone.`}
-          </p>
+        <Modal title={`${verbs[confirming.step].button.replace(' transfer', '')} ${transferCode(transfer.id)}?`} onClose={() => setConfirming(null)}>
+          <p>{consequence[confirming.step]}</p>
           <div className="modal-actions">
             <button type="button" onClick={() => setConfirming(null)}>
-              Cancel
+              Go back
             </button>
             <button
               type="button"
               className="primary"
               onClick={() => {
-                move.mutate({ step: confirming, etag })
+                move.mutate(confirming)
                 setConfirming(null)
               }}
             >
-              {confirming === 'ship' ? 'Ship it' : 'Receive it'}
+              {verbs[confirming.step].confirm}
             </button>
           </div>
         </Modal>
       )}
     </>
+  )
+}
+
+/** The plan may have counted the draft as stock on the way; then it suggests too little until it is calculated again. */
+function AfterCancel({ transfer, fromDc }: { transfer: Transfer; fromDc: boolean }) {
+  const { data } = useDashboard(transfer.toBranchId)
+  return (
+    <div className="notice cancelled" role="status">
+      <p>Cancelled before it shipped. No stock moved.</p>
+      {fromDc && data?.planAsOf && (
+        <p>
+          If the plan was calculated while this draft was open, it counted these units as on the way. Recalculate it in{' '}
+          <Link to={`/what-to-buy?branchId=${transfer.toBranchId}`}>What to buy</Link> before you request stock for {transfer.toBranchName} again.
+        </p>
+      )}
+    </div>
   )
 }
 

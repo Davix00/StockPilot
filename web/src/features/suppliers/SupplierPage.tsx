@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useOpenOrders, useProducts } from '../../api/inventory.ts'
 import { useSuppliers } from '../../api/queries.ts'
-import type { PurchaseOrderStatus, Supplier } from '../../api/types.ts'
+import type { Supplier } from '../../api/types.ts'
 import { NotFound } from '../../shell/pages.tsx'
 import { useLinkTo } from '../../shell/scope.ts'
 import { DataTable, PagedTable } from '../../ui/DataTable.tsx'
@@ -9,10 +9,10 @@ import { date, int, money, plural } from '../../ui/format.ts'
 import { country } from '../../ui/labels.ts'
 import { positive, readPage } from '../../ui/params.ts'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { StatusTag } from '../orders/StatusTag.tsx'
 import { productColumns } from '../products/productColumns.tsx'
 
 const PAGE_SIZE = 50
-const orderLabel: Partial<Record<PurchaseOrderStatus, string>> = { Draft: 'Draft', Approved: 'Approved', PartiallyReceived: 'Partially received' }
 
 export function SupplierPage() {
   const id = positive(useParams().id)
@@ -61,7 +61,7 @@ function SupplierView({ supplier }: { supplier: Supplier }) {
               rowKey={(row) => row.id}
               columns={[
                 { head: 'Order', to: (row) => linkTo(`/purchase-orders/${row.id}`), cell: (row) => <span className="sku">PO-{row.id}</span> },
-                { head: 'Status', className: 'spare', cell: (row) => orderLabel[row.status] ?? row.status },
+                { head: 'Status', className: 'spare', cell: (row) => <StatusTag status={row.status} /> },
                 { head: 'Branch', leaves: 2, cell: (row) => <span className="sku">{row.branchCode}</span> },
                 { head: 'Created', leaves: 1, cell: (row) => date(row.createdAt) },
                 { head: 'Expected', leaves: 1, cell: (row) => row.expectedDate && date(row.expectedDate) },

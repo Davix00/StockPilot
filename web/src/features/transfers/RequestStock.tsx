@@ -49,7 +49,7 @@ export function RequestStock({ store, onClose, onOpen }: RequestStockProps) {
   return (
     <Modal title={`Request stock from ${dcName}`} onClose={onClose}>
       {!store && (
-        <div className="fields">
+        <div className="form-fields">
           <label>
             Store
             <BranchOptions branches={branches} value={storeId} onChange={setStoreId} except={dc?.id} />

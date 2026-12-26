@@ -11,6 +11,7 @@ import { oneOf, readPage } from '../../ui/params.ts'
 import { EmptyState } from '../../ui/states.tsx'
 import { NewTransfer } from './NewTransfer.tsx'
 import { RequestStock } from './RequestStock.tsx'
+import { TransferTag } from './TransferTag.tsx'
 
 const PAGE_SIZE = 50
 const statuses = Object.keys(transferLabel) as TransferStatus[]
@@ -87,7 +88,7 @@ export function TransfersPage() {
                 </>
               ),
             },
-            { head: 'Status', cell: (row) => transferLabel[row.status] },
+            { head: 'Status', cell: (row) => <TransferTag status={row.status} /> },
             { head: 'Created', leaves: 1, cell: (row) => date(row.createdAt) },
             { head: 'Shipped', leaves: 2, cell: (row) => row.shippedAt && date(row.shippedAt) },
             { head: 'Received', leaves: 2, cell: (row) => row.receivedAt && date(row.receivedAt) },

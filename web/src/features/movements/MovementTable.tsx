@@ -3,19 +3,17 @@ import type { Movement } from '../../api/inventory.ts'
 import { useLinkTo } from '../../shell/scope.ts'
 import type { Column } from '../../ui/DataTable.tsx'
 import { dateTime, int, money, unitPrice } from '../../ui/format.ts'
-import { movementLabel, signed } from '../../ui/labels.ts'
+import { movementLabel, signed, transferCode } from '../../ui/labels.ts'
 
-const documents: Record<string, string> = { TRANSFER: '/transfers', PO: '/purchase-orders' }
-
-/** The document behind a movement, as a link when this application has a page for it. */
-export function Reference({ value }: { value: string | null }) {
+/** What a movement refers to, as a link when it comes from a transfer or a purchase order. */
+function Reference({ row: { reference, transferId, purchaseOrderId } }: { row: Movement }) {
   const linkTo = useLinkTo()
-  const [, kind = '', id = ''] = /^(TRANSFER|PO)-(\d+)$/.exec(value ?? '') ?? []
-  const path = documents[kind]
-  return path ? <Link to={linkTo(`${path}/${id}`)}>{value}</Link> : <>{value}</>
+  if (transferId !== null) return <Link to={linkTo(`/transfers/${transferId}`)}>{reference ?? transferCode(transferId)}</Link>
+  if (purchaseOrderId !== null) return <Link to={linkTo(`/purchase-orders/${purchaseOrderId}`)}>{reference ?? `PO-${purchaseOrderId}`}</Link>
+  return <>{reference}</>
 }
 
-export const Quantity = ({ value }: { value: number }) => <span className={value < 0 ? 'qty-out' : 'qty-in'}>{signed(value)}</span>
+const Quantity = ({ value }: { value: number }) => <span className={value < 0 ? 'qty-out' : 'qty-in'}>{signed(value)}</span>
 
 interface MovementColumns {
   showBranch: boolean
@@ -42,7 +40,7 @@ export const movementColumns = ({ showBranch, productTo, balances }: MovementCol
       ]
     : []),
   { head: 'Type', cell: (row) => movementLabel[row.type] },
-  { head: 'Reference', leaves: 1, className: productTo ? undefined : 'spare', cell: (row) => <Reference value={row.reference} /> },
+  { head: 'Reference', leaves: 1, className: productTo ? undefined : 'spare', cell: (row) => <Reference row={row} /> },
   { head: 'Unit cost', num: true, leaves: 3, cell: (row) => unitPrice(row.unitCost) },
   { head: 'Value', num: true, leaves: 2, cell: (row) => money(row.value) },
   { head: 'Quantity', num: true, cell: (row) => <Quantity value={row.qty} /> },

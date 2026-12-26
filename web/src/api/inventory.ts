@@ -7,7 +7,8 @@ import type { Paged, Product, PurchaseOrderStatus } from './types.ts'
 export type MovementType = 'Receipt' | 'Sale' | 'TransferOut' | 'TransferIn' | 'Adjustment'
 /** The types a person posts. Transfers write their own movements. */
 export type DirectMovementType = 'Receipt' | 'Sale' | 'Adjustment'
-export type TransferStatus = 'Draft' | 'InTransit' | 'Received'
+export type TransferStatus = 'Draft' | 'InTransit' | 'Received' | 'Cancelled'
+export type TransferStep = 'ship' | 'receive' | 'cancel'
 
 export interface BranchStockItem {
   productId: number
@@ -50,6 +51,8 @@ export interface Movement {
   unitCost: number
   value: number
   reference: string | null
+  transferId: number | null
+  purchaseOrderId: number | null
 }
 
 /** A page of the ledger, with the days it covers. */
@@ -228,11 +231,11 @@ export function useSuggestTransfer() {
   })
 }
 
-/** Ships or receives. On a 412 the refresh brings the transfer as it is now. */
+/** Ships, receives or cancels. On a 412 the refresh brings the transfer as it is now. */
 export function useMoveTransfer(id: number) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ step, etag }: { step: 'ship' | 'receive'; etag: string }) => api.change<Transfer>('POST', `/transfers/${id}/${step}`, etag),
+    mutationFn: ({ step, etag }: { step: TransferStep; etag: string }) => api.change<Transfer>('POST', `/transfers/${id}/${step}`, etag),
     onSuccess: (transfer) => client.setQueryData(['transfer', id], transfer),
     onSettled: () => refreshBusinessData(client),
   })

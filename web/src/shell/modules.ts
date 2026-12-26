@@ -11,11 +11,7 @@ export const navigation: { group: string | null; modules: Module[] }[] = [
     group: 'Purchasing',
     modules: [
       { path: '/what-to-buy', label: 'What to buy' },
-      {
-        path: '/purchase-orders',
-        label: 'Purchase orders',
-        planned: 'It will list the orders, edit the lines of a draft, approve or cancel an order and receive goods.',
-      },
+      { path: '/purchase-orders', label: 'Purchase orders' },
     ],
   },
   {

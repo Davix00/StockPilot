@@ -115,3 +115,36 @@ it('answers a transfer that does not exist', async () => {
   const { screen } = await renderApp({ path: '/transfers/77' })
   expect(await screen.findByRole('alert')).toHaveTextContent('There is no transfer with id 77.')
 })
+
+it('cancels a draft and says to recalculate before requesting again', async () => {
+  const app = await renderApp({ path: '/transfers?branchId=9', role: 'Buyer' })
+  await request(app)
+  const { api, screen, user } = app
+  await user.click(await screen.findByRole('button', { name: 'Open TRANSFER-1' }))
+  // A buyer requests and cancels; shipping belongs to the warehouse.
+  const cancel = await screen.findByRole('button', { name: 'Cancel transfer' })
+  expect(screen.queryByRole('button', { name: 'Ship' })).toBeNull()
+  await user.click(cancel)
+  await user.click(screen.getByRole('button', { name: 'Go back' }))
+  expect(api.calls.some((call) => call.endsWith('/cancel'))).toBe(false)
+  await user.click(cancel)
+  await user.click(screen.getByRole('button', { name: 'Cancel the transfer' }))
+  expect(await screen.findByText('Cancelled before it shipped. No stock moved.')).toBeVisible()
+  expect(await screen.findByText(/before you request stock for Houston Store again/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Cancel transfer' })).toBeNull()
+})
+
+it('asks before losing the lines of a new transfer', async () => {
+  const { screen, user } = await renderApp({ path: '/transfers?branchId=9', role: 'Warehouse' })
+  await user.click(await screen.findByRole('button', { name: 'New transfer' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  await user.type(dialog.getByRole('combobox', { name: 'Add a product' }), 'asp-61606')
+  await dialog.findByRole('option', { name: /ASP-61606/ })
+  await user.keyboard('{Enter}4')
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  await user.click(dialog.getByRole('button', { name: 'Keep writing' }))
+  expect(dialog.getByRole('textbox', { name: 'Quantity of ASP-61606' })).toHaveValue('4')
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  await user.click(dialog.getByRole('button', { name: 'Discard it' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

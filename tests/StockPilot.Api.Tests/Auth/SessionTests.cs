@@ -137,7 +137,8 @@ public sealed class SessionTests(AuthFixture fixture)
     [InlineData("Production", true)]
     public async Task The_session_cookie_is_http_only_strict_and_secure_outside_development(string environment, bool secure)
     {
-        await using var host = fixture.Factory.WithWebHostBuilder(builder => builder.UseEnvironment(environment));
+        await using var host = fixture.Factory.WithWebHostBuilder(builder => builder
+            .UseEnvironment(environment).UseSetting(GetDemoAccounts.EnabledKey, "true"));
         using var client = host.CreateClient();
 
         var response = await LoginAsync(client, "viewer", DemoAccounts.Password);
@@ -171,6 +172,44 @@ public sealed class SessionTests(AuthFixture fixture)
         using var client = host.CreateClient();
 
         Assert.Empty(await (await client.GetAsync("/api/auth/demo-accounts", Ct)).ShouldBeOkAsync<List<DemoAccountItem>>());
+    }
+
+    [Fact]
+    public async Task Demo_users_cannot_sign_in_when_the_demo_is_off_and_other_users_can()
+    {
+        var realUser = await fixture.AddUserAsync(UserRole.Buyer);
+        await using var host = fixture.CreateHost((GetDemoAccounts.EnabledKey, "false"));
+        using var client = host.CreateClient();
+
+        foreach (var account in DemoAccounts.All)
+        {
+            var refused = await LoginAsync(client, account.UserName, DemoAccounts.Password);
+            var problem = await refused.ShouldBeProblemAsync(HttpStatusCode.Unauthorized);
+            Assert.Equal("The user name or the password is not correct.", problem.Detail);
+            Assert.False(refused.Headers.Contains("Set-Cookie"));
+        }
+
+        await (await LoginAsync(client, realUser, DemoAccounts.Password)).ShouldBeOkAsync<SessionUser>();
+    }
+
+    [Fact]
+    public async Task Turning_the_demo_off_ends_the_open_sessions_of_demo_users_only()
+    {
+        var realUser = await fixture.AddUserAsync(UserRole.Viewer);
+        await using var host = fixture.CreateHost((GetDemoAccounts.EnabledKey, "false"));
+
+        // Sessions opened while the demo was on. The real user's shows that the second host accepts these cookies.
+        Assert.Equal(HttpStatusCode.OK, await StatusWithSessionOfAsync(realUser));
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusWithSessionOfAsync("viewer"));
+
+        async Task<HttpStatusCode> StatusWithSessionOfAsync(string userName)
+        {
+            using var demoOn = fixture.CreateAnonymousClient();
+            var login = await LoginAsync(demoOn, userName, DemoAccounts.Password);
+            using var demoOff = host.CreateClient();
+            demoOff.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+            return (await demoOff.GetAsync("/api/zones", Ct)).StatusCode;
+        }
     }
 
     private Task DisableAsync(string userName) =>

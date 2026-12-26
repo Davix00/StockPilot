@@ -51,7 +51,7 @@ public static class GetPurchaseTargets
           AND (@SupplierId IS NULL OR p.SupplierId = @SupplierId)
         """;
 
-    // The biggest buys first: suggested value, then SKU.
+    // The biggest buys first: suggested value over all the branches of the filter, then SKU and branch.
     private const string Sql = $"""
         SELECT COUNT(*)
         FROM dbo.PurchaseTarget AS pt
@@ -70,7 +70,7 @@ public static class GetPurchaseTargets
         JOIN dbo.Product AS p ON p.ProductId = pt.ProductId
         JOIN dbo.Supplier AS s ON s.SupplierId = p.SupplierId
         {Filter}
-        ORDER BY b.Code, pt.SuggestedQty * p.UnitCost DESC, p.Sku
+        ORDER BY pt.SuggestedQty * p.UnitCost DESC, p.Sku, b.Code
         OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
         OPTION (RECOMPILE);
         """;
@@ -80,7 +80,7 @@ public static class GetPurchaseTargets
            .WithName("GetPurchaseTargets")
            .WithSummary("List purchase targets")
            .WithDescription(
-               "Stored purchase targets, paginated: per branch, the biggest suggested buys (by value) first. " +
+               "Stored purchase targets, paginated, the biggest suggested value first across every branch. " +
                "`onlySuggested=true` keeps the rows with something to order; filter by `branchId` and `supplierId`. " +
                "GET /api/purchase-targets/{branchId}/{productId} explains one of them step by step.")
            .ProducesValidationProblem();

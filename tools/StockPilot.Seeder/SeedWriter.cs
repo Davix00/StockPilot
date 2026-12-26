@@ -94,6 +94,7 @@ internal sealed class SeedWriter(SqlConnection connection)
         new("DisplayName", typeof(string), u => u.Account.DisplayName),
         new("UserRoleId", typeof(byte), u => u.Account.RoleId),
         new("PasswordHash", typeof(string), u => u.PasswordHash),
+        new("IsDemo", typeof(bool), _ => true),
         new("CreatedAt", typeof(DateTime), u => u.CreatedAt),
     ];
 

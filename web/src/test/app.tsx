@@ -14,10 +14,12 @@ interface Options {
   role?: Role | null
   /** Targets already calculated. */
   planned?: boolean
+  /** Purchase orders to start with. */
+  orders?: MockApi['prepareOrders']
 }
 
 /** The whole application over the mock API, at a path and as a role. */
-export async function renderApp({ path = '/', role = 'Buyer', planned = true }: Options = {}) {
+export async function renderApp({ path = '/', role = 'Buyer', planned = true, orders }: Options = {}) {
   const api = new MockApi()
   let cookie = ''
   const send = async (url: string, init: RequestInit = {}) => {
@@ -28,6 +30,7 @@ export async function renderApp({ path = '/', role = 'Buyer', planned = true }: 
   vi.stubGlobal('fetch', send)
 
   api.startPlanned = planned
+  if (orders) api.prepareOrders = orders
   if (role) {
     const account = demoAccounts.find((a) => a.role === role)
     await send('/api/auth/login', { method: 'POST', body: JSON.stringify(account) })

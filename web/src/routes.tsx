@@ -4,6 +4,9 @@ import { RequireSession } from './auth/RequireSession.tsx'
 import { BuyingPage } from './features/buying/BuyingPage.tsx'
 import { BranchesPage } from './features/branches/BranchesPage.tsx'
 import { MovementsPage } from './features/movements/MovementsPage.tsx'
+import { NewOrderPage } from './features/orders/NewOrderPage.tsx'
+import { OrderPage } from './features/orders/OrderPage.tsx'
+import { OrdersPage } from './features/orders/OrdersPage.tsx'
 import { OverviewPage } from './features/overview/OverviewPage.tsx'
 import { ProductPage } from './features/products/ProductPage.tsx'
 import { ProductsPage } from './features/products/ProductsPage.tsx'
@@ -36,6 +39,9 @@ export const routes: RouteObject[] = [
           { path: 'suppliers', element: <SuppliersPage /> },
           { path: 'suppliers/:id', element: <SupplierPage /> },
           { path: 'branches', element: <BranchesPage /> },
+          { path: 'purchase-orders', element: <OrdersPage /> },
+          { path: 'purchase-orders/new', element: <NewOrderPage /> },
+          { path: 'purchase-orders/:orderId', element: <OrderPage /> },
           ...plannedModules.map((module) => ({ path: module.path.slice(1), element: <NotBuilt module={module} /> })),
           { path: '*', element: <NotFound /> },
         ],
