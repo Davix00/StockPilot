@@ -1,0 +1,767 @@
+/* Sign in */
+.login {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 620px);
+  gap: var(--s6) 72px;
+  place-content: center;
+  align-items: start;
+  min-height: 100dvh;
+  padding: var(--s5) var(--s4);
+}
+
+.login-form,
+.login form,
+.demo {
+  display: grid;
+  gap: var(--s3);
+}
+
+.login-form .brand {
+  margin-bottom: var(--s3);
+}
+
+.login-form .brand-label {
+  font-size: 2.25rem;
+  padding: 6px 12px 9px;
+  border: 1px solid var(--line-strong);
+  border-bottom: 8px solid var(--beam);
+}
+
+.login form label {
+  display: grid;
+  gap: var(--s1);
+  font-weight: 500;
+}
+
+.login form input,
+.login form button {
+  min-height: 38px;
+}
+
+.form-error {
+  padding: var(--s2) var(--s3);
+  background: var(--alert-soft);
+  color: var(--alert-ink);
+}
+
+/* Labels clipped to the beams of a rack, one beam per row. */
+.rack {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  row-gap: var(--s5);
+}
+
+.rack li {
+  display: grid;
+  padding: 0 var(--s3) 9px;
+  border-bottom: 3px solid var(--beam);
+  background: linear-gradient(var(--beam), var(--beam)) bottom / 100% 26px no-repeat;
+}
+
+.rack .shelf-label {
+  min-height: 118px;
+  gap: var(--s1);
+  font-weight: 400;
+  white-space: normal;
+}
+
+.rack .shelf-label:hover:not(:disabled) {
+  border-color: var(--upright);
+  background: var(--label);
+  box-shadow: 0 0 0 1px var(--upright);
+}
+
+.rack .shelf-label:disabled {
+  background: var(--label);
+  color: var(--label-ink-2);
+}
+
+@media (max-width: 859px) {
+  .login {
+    grid-template-columns: minmax(0, 420px);
+    place-content: start center;
+  }
+}
+
+@media (max-width: 479px) {
+  .rack {
+    grid-template-columns: 1fr;
+    row-gap: var(--s3);
+  }
+
+  .rack .shelf-label {
+    min-height: 0;
+  }
+}
+
+/* Overview */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-areas: 'figures figures' 'sales plan' 'sales orders' 'branches branches';
+  grid-template-rows: auto auto 1fr auto;
+  gap: var(--s4);
+}
+
+.figures {
+  grid-area: figures;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.figures div {
+  padding: var(--s2) var(--s4);
+}
+
+.figures div + div {
+  border-left: 1px solid var(--line);
+}
+
+.figures dt {
+  color: var(--ink-2);
+}
+
+.figures dd {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.panel {
+  display: grid;
+  gap: var(--s3);
+  align-content: start;
+  min-width: 0;
+  padding: var(--s3) var(--s4) var(--s4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.area-plan {
+  grid-area: plan;
+}
+
+.area-sales {
+  grid-area: sales;
+}
+
+.area-orders {
+  grid-area: orders;
+}
+
+.area-branches {
+  grid-area: branches;
+}
+
+.plan-lines {
+  display: grid;
+}
+
+.plan-lines div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plan-lines dt a {
+  display: block;
+}
+
+.plan-lines dd {
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.plan-lines dd strong {
+  display: block;
+  color: var(--ink);
+  font-size: var(--text-l);
+}
+
+.plan-runner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.no-plan {
+  padding: 0;
+}
+
+.buying .no-plan {
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.chart-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+}
+
+.chart-bar .quiet {
+  margin-left: auto;
+}
+
+.chart {
+  position: relative;
+  min-width: 0;
+}
+
+.chart svg {
+  display: block;
+}
+
+.chart text {
+  fill: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .grid {
+  stroke: var(--line);
+}
+
+.day-bar {
+  fill: var(--steel);
+}
+
+.day-bar.active {
+  fill: var(--upright);
+}
+
+.average {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.crosshair {
+  stroke: var(--ink-2);
+  pointer-events: none;
+}
+
+.tooltip {
+  position: absolute;
+  top: 4px;
+  display: grid;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-s);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.tooltip strong {
+  color: var(--ink);
+  font-size: var(--text-l);
+}
+
+.chart-table {
+  max-height: 254px;
+  overflow-y: auto;
+}
+
+.chart-table thead th,
+.result-table thead th {
+  position: sticky;
+  top: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s3);
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend i {
+  width: 9px;
+  height: 9px;
+}
+
+.legend .key-bar {
+  background: var(--steel);
+}
+
+.legend .key-line {
+  width: 16px;
+  height: 2px;
+  background: var(--ink);
+}
+
+.legend .mark {
+  width: 2px;
+  height: 12px;
+  background: var(--ink);
+}
+
+.bar-cell {
+  width: 30%;
+}
+
+.branch-table td:first-child {
+  width: 30%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch-table .bar-cell {
+  width: 42%;
+}
+
+.bar-cell i {
+  display: block;
+  height: 10px;
+  min-width: 2px;
+  background: var(--steel);
+}
+
+tr.selected > * {
+  background: var(--upright-soft);
+}
+
+@media (max-width: 1099px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'figures' 'plan' 'sales' 'orders' 'branches';
+    grid-template-rows: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .figures {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .figures div:nth-child(3) {
+    border-left: 0;
+  }
+
+  .figures div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .figures div,
+  .panel {
+    padding-inline: var(--s3);
+  }
+
+  .wide-only {
+    display: none;
+  }
+
+  .branch-table td:first-child {
+    width: 100%;
+  }
+
+  .status-table .bar-cell {
+    width: 18%;
+  }
+}
+
+/* What to buy */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  margin-bottom: var(--s3);
+}
+
+.toolbar label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.toolbar select {
+  width: 320px;
+  max-width: 100%;
+}
+
+.plan-runner > div:empty {
+  display: none;
+}
+
+.toolbar .check {
+  min-height: var(--control);
+}
+
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.toolbar .plan-runner {
+  flex-direction: row-reverse;
+}
+
+.work.with-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  gap: var(--s4);
+  align-items: start;
+}
+
+.list {
+  min-width: 0;
+  container: list / inline-size;
+}
+
+.list-summary {
+  margin-bottom: var(--s2);
+}
+
+.table-scroll {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.targets tbody tr {
+  cursor: pointer;
+}
+
+.targets tbody tr:hover > * {
+  background: var(--surface-2);
+}
+
+.targets tbody tr.selected > * {
+  background: var(--upright-soft);
+}
+
+.targets tbody tr:focus-within > * {
+  box-shadow: inset 0 1px var(--upright), inset 0 -1px var(--upright);
+}
+
+.targets thead th {
+  position: sticky;
+  z-index: 1;
+  top: 48px;
+  box-shadow: inset 0 -1px var(--line-strong);
+}
+
+.targets .product {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+}
+
+.targets .row-link {
+  display: flex;
+  outline-offset: -2px;
+}
+
+.targets .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.targets .suggested {
+  font-size: 1.07em;
+  font-weight: 600;
+}
+
+/* Columns leave in order of how much a buyer misses them; the panel always has the rest. */
+@container list (max-width: 1399px) {
+  .p4 {
+    display: none;
+  }
+}
+
+@container list (max-width: 1099px) {
+  .p3 {
+    display: none;
+  }
+}
+
+@container list (max-width: 859px) {
+  .p2 {
+    display: none;
+  }
+}
+
+@container list (max-width: 559px) {
+  .p1 {
+    display: none;
+  }
+
+  .targets td {
+    height: 48px;
+  }
+
+  .targets .row-link {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .targets .name {
+    max-width: 100%;
+    color: var(--ink-2);
+  }
+}
+
+.level {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 96px;
+  height: 10px;
+}
+
+.level i {
+  display: block;
+  height: 100%;
+}
+
+.level .on-hand,
+.legend .on-hand {
+  background: var(--upright-fill);
+}
+
+.level .coming,
+.legend .coming {
+  background: var(--steel);
+}
+
+.level .missing,
+.legend .missing {
+  border: 1px solid var(--beam);
+  background: var(--beam-soft);
+}
+
+.level .mark {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: calc(100% + 6px);
+  margin-left: -1px;
+  background: var(--ink);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  padding-top: var(--s3);
+}
+
+.pager span {
+  margin-right: var(--s2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-table {
+  max-height: 46dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+
+/* The calculation */
+.calc-panel {
+  position: sticky;
+  top: calc(48px + var(--s3));
+  max-height: calc(100dvh - 48px - 2 * var(--s3));
+  overflow-y: auto;
+  padding: var(--s2) var(--s4) var(--s4);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+}
+
+.sheet {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s5);
+  border: 0;
+}
+
+.calc {
+  display: grid;
+  gap: var(--s4);
+}
+
+.calc-panel .modal-head {
+  margin-bottom: var(--s2);
+}
+
+.answer {
+  display: grid;
+  gap: var(--s2);
+}
+
+.answer .shelf-label {
+  border-bottom: 5px solid var(--beam);
+}
+
+.verdict {
+  font-size: var(--text-l);
+  font-weight: 600;
+}
+
+.answer .level {
+  height: 16px;
+  margin: 2px 0;
+}
+
+.steps {
+  counter-reset: step;
+  list-style: none;
+}
+
+.steps > li {
+  counter-increment: step;
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.steps h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s3);
+  font-size: 0.9375rem;
+}
+
+.steps h3 span:first-child::before {
+  content: counter(step) '. ';
+}
+
+.steps .result {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ledger th,
+.ledger td {
+  height: 22px;
+  padding: 0;
+  border: 0;
+  white-space: normal;
+  vertical-align: baseline;
+}
+
+.ledger .op {
+  width: 1.4em;
+  color: var(--ink-2);
+}
+
+.ledger .num {
+  padding-left: var(--s3);
+  white-space: nowrap;
+}
+
+.ledger .total > * {
+  border-top: 1px solid var(--line-strong);
+  font-weight: 600;
+}
+
+.store-demand th,
+.store-demand td {
+  height: 24px;
+  padding: 0 var(--s1);
+}
+
+.day-strip {
+  display: flex;
+  gap: 1px;
+  height: 18px;
+}
+
+.day-strip i {
+  flex: 1;
+}
+
+.day-strip .counted,
+.legend .counted {
+  background: var(--steel);
+}
+
+.day-strip .capped,
+.legend .capped {
+  background: var(--upright);
+}
+
+.day-strip .stockout,
+.legend .stockout {
+  border: 1px solid var(--beam);
+  background: var(--beam-soft);
+}
+
+.day-strip .stockout {
+  border-width: 1px 0;
+  background: var(--beam);
+}
+
+.legend .stockout {
+  background: var(--beam);
+}
+
+.day-strip .before-launch,
+.legend .before-launch {
+  background: var(--line);
+}
+
+@media (max-width: 859px) {
+  /* The top bar takes two rows here. */
+  .targets thead th {
+    top: 0;
+    position: static;
+  }
+
+  .toolbar label:first-child,
+  .toolbar select {
+    flex: 1;
+    width: 100%;
+  }
+
+  .toolbar label:first-child {
+    flex-basis: 100%;
+  }
+
+  .toolbar-actions {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .toolbar .plan-runner {
+    flex-direction: row;
+  }
+}
+
+.sheet .modal-head .quiet {
+  margin-right: 0;
+}

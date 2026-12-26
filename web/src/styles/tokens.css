@@ -1,0 +1,73 @@
+/*
+ * The colours come from a parts warehouse. Pallet racking is sold with blue uprights and orange beams, so blue marks
+ * what you can act on and orange marks what is missing from the shelf. The greys are galvanized steel, and the white
+ * of the surfaces is label stock. tokens.test.ts checks every text and background pair against WCAG AA.
+ */
+:root {
+  color-scheme: light;
+  --ground: #e8ebed;
+  --surface: #ffffff;
+  --surface-2: #f3f5f6;
+  --line: #ccd3d8;
+  --line-strong: #75818b;
+  --ink: #16212b;
+  --ink-2: #4a5762;
+  --upright: #0d4f8b;
+  --upright-fill: #0d4f8b;
+  --on-fill: #ffffff;
+  --upright-soft: #dfeaf5;
+  --steel: #6d92b5;
+  --beam: #d4540a;
+  --beam-ink: #9c3b04;
+  --beam-soft: #fdebdd;
+  --alert-ink: #9f1c17;
+  --alert-soft: #fbe6e4;
+  --label: #ffffff;
+  --label-ink: #16212b;
+  --label-ink-2: #4a5762;
+
+  --font: 'Barlow', 'Segoe UI', system-ui, sans-serif;
+  --font-label: 'Barlow Condensed', 'Arial Narrow', 'Barlow', sans-serif;
+  --text-s: 0.8125rem;
+  --text-m: 0.875rem;
+  --text-l: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 40px;
+  --row: 28px;
+  --control: 30px;
+  --radius: 2px;
+  --shadow: 0 6px 20px rgb(10 20 30 / 0.22);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #10161b;
+  --surface: #192129;
+  --surface-2: #202a33;
+  --line: #34414c;
+  --line-strong: #74838f;
+  --ink: #e4eaee;
+  --ink-2: #a7b4be;
+  --upright: #7db8ee;
+  --upright-fill: #1d64a3;
+  --on-fill: #ffffff;
+  --upright-soft: #1f3a53;
+  --steel: #55799b;
+  --beam: #ee8237;
+  --beam-ink: #f6a568;
+  --beam-soft: #43291a;
+  --alert-ink: #ffa39c;
+  --alert-soft: #452221;
+  /* A label stays paper in the dark, only dimmer. */
+  --label: #dfe3e2;
+  --label-ink: #16212b;
+  --label-ink-2: #45515b;
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.55);
+}

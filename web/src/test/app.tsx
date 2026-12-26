@@ -1,0 +1,45 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { vi } from 'vitest'
+import { demoAccounts, MockApi } from '../../mocks/server.ts'
+import { createQueryClient } from '../api/queryClient.ts'
+import type { Role } from '../api/types.ts'
+import { routes } from '../routes.tsx'
+
+interface Options {
+  path?: string
+  /** Signed in as this role; null starts signed out. */
+  role?: Role | null
+  /** Targets already calculated. */
+  planned?: boolean
+}
+
+/** The whole application over the mock API, at a path and as a role. */
+export async function renderApp({ path = '/', role = 'Buyer', planned = true }: Options = {}) {
+  const api = new MockApi()
+  let cookie = ''
+  const send = async (url: string, init: RequestInit = {}) => {
+    const response = await api.handle(new Request(new URL(url, 'http://localhost'), { ...init, signal: null, headers: { cookie } }))
+    cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
+    return response
+  }
+  vi.stubGlobal('fetch', send)
+
+  api.startPlanned = planned
+  if (role) {
+    const account = demoAccounts.find((a) => a.role === role)
+    await send('/api/auth/login', { method: 'POST', body: JSON.stringify(account) })
+  }
+  api.calls.length = 0
+
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  const location = () => router.state.location.pathname + router.state.location.search
+  return { api, location, router, user: userEvent.setup(), screen }
+}

@@ -1,0 +1,233 @@
+// Shapes of the API's JSON. Names and nullability follow the C# records.
+
+export type Role = 'Viewer' | 'Buyer' | 'Warehouse' | 'Manager'
+
+export interface Session {
+  userName: string
+  displayName: string
+  role: Role
+}
+
+export interface DemoAccount extends Session {
+  password: string
+}
+
+export interface Paged<T> {
+  items: T[]
+  page: number
+  pageSize: number
+  totalCount: number
+  totalPages: number
+}
+
+export interface Branch {
+  id: number
+  code: string
+  name: string
+  zoneId: number
+  zoneName: string
+  city: string
+  stateCode: string
+  isDistributionCenter: boolean
+}
+
+export interface Supplier {
+  id: number
+  code: string
+  name: string
+  origin: string
+  leadTimeDays: number
+  productCount: number
+}
+
+export interface Product {
+  id: number
+  sku: string
+  name: string
+  lineId: number
+  lineName: string
+  supplierId: number
+  supplierName: string
+  unitCost: number
+  isActive: boolean
+}
+
+export type PurchaseOrderStatus = 'Draft' | 'Approved' | 'PartiallyReceived' | 'Received' | 'Cancelled'
+
+export interface DailySales {
+  date: string
+  units: number
+  value: number
+}
+
+export interface DashboardBranch {
+  branchId: number
+  code: string
+  name: string
+  inventoryValue: number
+  openStockouts: number
+}
+
+export interface Dashboard {
+  /** Date of the last ledger movement, not today. */
+  asOf: string
+  branchId: number | null
+  inventoryValue: number
+  skusInStock: number
+  openStockouts: number
+  /** Null when targets were never calculated. */
+  planAsOf: string | null
+  suggestedLines: number
+  suggestedValue: number
+  ordersByStatus: { status: PurchaseOrderStatus; count: number; value: number }[]
+  dailySales: DailySales[]
+  branches: DashboardBranch[]
+}
+
+export interface PurchaseTarget {
+  branchId: number
+  branchCode: string
+  productId: number
+  sku: string
+  productName: string
+  supplierId: number
+  supplierCode: string
+  supplierOrigin: string
+  abcClass: string | null
+  avgDailyDemand: number
+  trendFactor: number
+  forecastDailyDemand: number
+  leadTimeDays: number
+  reviewPeriodDays: number
+  safetyStockQty: number
+  reorderPointQty: number
+  targetQty: number
+  onHandQty: number
+  inTransitQty: number
+  onOrderQty: number
+  suggestedQty: number
+  unitCost: number
+  suggestedValue: number
+  asOfDate: string
+  calculatedAt: string
+}
+
+export interface StoreDemand {
+  branchId: number
+  branchCode: string
+  branchName: string
+  stockoutDays: number
+  countedDays: number
+  demandQty: number
+  avgDailyDemand: number
+  trendFactor: number
+  forecastDailyDemand: number
+  demandStdDev: number
+  share: number
+}
+
+export interface TargetExplanation {
+  branchId: number
+  branchCode: string
+  branchName: string
+  productId: number
+  sku: string
+  productName: string
+  lineName: string
+  asOfDate: string
+  calculatedAt: string
+  runId: number | null
+  demand: {
+    windowStart: string
+    windowEnd: string
+    windowDays: number
+    preLaunchDays: number
+    stockoutDays: number
+    stockoutDates: string[]
+    countedDays: number
+    spikePercentile: number | null
+    spikeCapQty: number | null
+    cappedSpikes: { date: string; soldQty: number; countedQty: number }[]
+    cappedQty: number
+    demandQty: number
+    avgDailyDemand: number
+    demandStdDev: number
+    trend: {
+      recentDays: number | null
+      recentDailyDemand: number
+      olderDailyDemand: number
+      factor: number
+      floor: number | null
+      ceiling: number | null
+      minTrendQty: number | null
+    }
+    forecastDailyDemand: number
+  }
+  /** Set only for the distribution center, whose demand is that of its stores. */
+  echelon: {
+    stores: number
+    storeDemand: StoreDemand[]
+    forecastDailyDemand: number
+    pooledStdDev: number
+    sumOfStoreStdDevs: number
+  } | null
+  leadTime: {
+    supplierId: number
+    supplierCode: string
+    supplierName: string
+    origin: string
+    leadTimeDays: number
+    reviewPeriodDays: number
+    coverageDays: number
+  }
+  safetyStock: {
+    abcClass: string | null
+    classApplied: string | null
+    serviceLevel: number | null
+    safetyFactor: number | null
+    demandStdDev: number
+    safetyStockQty: number
+  }
+  reorderPointQty: number
+  targetQty: number
+  position: { onHandQty: number; inTransitQty: number; onOrderQty: number; totalQty: number }
+  suggestedQty: number
+  steps: string[]
+}
+
+export interface AbcRun {
+  runId: number
+  asOf: string
+  branchRows: number
+  durationMs: number
+}
+
+export interface TargetRun {
+  runId: number
+  asOf: string
+  branchId: number | null
+  targetRows: number
+  suggestedRows: number
+  suggestedQty: number
+  suggestedValue: number
+  durationMs: number
+}
+
+export interface SuggestResult {
+  branchId: number
+  ordersCreated: number
+  ordersUpdated: number
+  linesAdded: number
+  linesSkipped: number
+  orders: {
+    purchaseOrderId: number
+    supplierId: number
+    supplierCode: string
+    supplierName: string
+    created: boolean
+    linesAdded: number
+    qtyAdded: number
+    valueAdded: number
+  }[]
+  skipped: { productId: number; sku: string; supplierId: number; purchaseOrderId: number; suggestedQty: number }[]
+}
