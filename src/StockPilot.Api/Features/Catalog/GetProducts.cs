@@ -30,6 +30,7 @@ public static class GetProducts
         SELECT COUNT(*)
         FROM dbo.Product AS p
         WHERE (@LineId IS NULL OR p.LineId = @LineId)
+          AND (@SupplierId IS NULL OR p.SupplierId = @SupplierId)
           AND (@SkuPattern IS NULL
                OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
                OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
@@ -41,6 +42,7 @@ public static class GetProducts
         JOIN dbo.ProductLine AS l ON l.LineId = p.LineId
         JOIN dbo.Supplier AS s ON s.SupplierId = p.SupplierId
         WHERE (@LineId IS NULL OR p.LineId = @LineId)
+          AND (@SupplierId IS NULL OR p.SupplierId = @SupplierId)
           AND (@SkuPattern IS NULL
                OR p.Sku LIKE @SkuPattern COLLATE Latin1_General_100_CI_AS
                OR p.Name LIKE @NamePattern COLLATE Latin1_General_100_CI_AS)
@@ -55,7 +57,7 @@ public static class GetProducts
            .WithSummary("Search products")
            .WithDescription(
                "Paginated product list ordered by SKU. `search` matches a SKU prefix or any part of the name; " +
-               $"`lineId` filters by product line. `page` is 1-based, `pageSize` is 1..{MaxPageSize}.")
+               $"`lineId` filters by product line and `supplierId` by supplier. `page` is 1-based, `pageSize` is 1..{MaxPageSize}.")
            .ProducesValidationProblem();
 
     // Query parameters are validated by the minimal API validation filter (AddValidation) before the handler runs.
@@ -64,6 +66,7 @@ public static class GetProducts
         CancellationToken cancellationToken,
         [StringLength(MaxSearchLength)] string? search = null,
         [Range(1, int.MaxValue)] int? lineId = null,
+        [Range(1, int.MaxValue)] int? supplierId = null,
         [Range(1, int.MaxValue)] int page = 1,
         [Range(1, MaxPageSize)] int pageSize = DefaultPageSize)
     {
@@ -71,6 +74,7 @@ public static class GetProducts
         var parameters = new
         {
             LineId = lineId,
+            SupplierId = supplierId,
             // Sku is varchar: send an ANSI parameter so the comparison does not convert the column.
             SkuPattern = new DbString { Value = search is null ? null : SqlLike.StartsWith(search), IsAnsi = true, Length = 64 },
             NamePattern = search is null ? null : SqlLike.Contains(search),

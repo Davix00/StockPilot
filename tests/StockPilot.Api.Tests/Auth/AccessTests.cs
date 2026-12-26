@@ -19,6 +19,7 @@ public sealed partial class AccessTests(AuthFixture fixture)
     private static readonly UserRole[] Everyone = Enum.GetValues<UserRole>();
     private static readonly UserRole[] Purchasing = [UserRole.Buyer, UserRole.Manager];
     private static readonly UserRole[] Warehousing = [UserRole.Warehouse, UserRole.Manager];
+    private static readonly UserRole[] TransferRequests = [UserRole.Buyer, UserRole.Warehouse, UserRole.Manager];
     private static readonly UserRole[] Approval = [UserRole.Manager];
 
     private static readonly Dictionary<string, UserRole[]> Writes = new()
@@ -35,6 +36,7 @@ public sealed partial class AccessTests(AuthFixture fixture)
         ["POST /api/movements"] = Warehousing,
         ["POST /api/stock/stockout-days"] = Warehousing,
         ["POST /api/transfers"] = Warehousing,
+        ["POST /api/transfers/suggest"] = TransferRequests,
         ["POST /api/transfers/{id:int}/ship"] = Warehousing,
         ["POST /api/transfers/{id:int}/receive"] = Warehousing,
     };

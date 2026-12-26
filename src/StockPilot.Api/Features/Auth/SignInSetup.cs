@@ -68,7 +68,8 @@ public static class SignInSetup
     }
 
     /// <summary>
-    /// Reads the user again on every API request, so deactivating a user or changing the role takes effect at once.
+    /// Reads the user again on every API request, so deactivating a user, changing the role or turning the demo
+    /// off takes effect at once.
     /// Elsewhere (pages, health) nothing needs a user: the request goes on as anonymous without touching the database.
     /// </summary>
     private static async Task LoadUserAsync(CookieValidatePrincipalContext context)
@@ -84,7 +85,7 @@ public static class SignInSetup
                 .FindByIdAsync(id, context.HttpContext.RequestAborted)
             : null;
 
-        if (user is { IsActive: true })
+        if (user?.MaySignIn(context.HttpContext.RequestServices.GetRequiredService<IConfiguration>()) == true)
         {
             context.ReplacePrincipal(user.ToPrincipal());
             return;

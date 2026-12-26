@@ -12,10 +12,13 @@ public static class InventoryEndpoints
         var group = app.MapGroup("").WithTags("Inventory");
 
         GetBranchStock.Map(group);
+        GetProductStock.Map(group);
         GetProductMovements.Map(group);
+        GetMovements.Map(group);
         PostMovements.Map(group);
         RecordStockoutDays.Map(group);
         CreateTransfer.Map(group);
+        SuggestTransfer.Map(group);
         GetTransfers.Map(group);
         GetTransferById.Map(group);
         ShipTransfer.Map(group);

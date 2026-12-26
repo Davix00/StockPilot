@@ -54,7 +54,7 @@ Every feature owns a range, so parallel work never collides on a file name:
   | Auth | `/auth` |
   | Dashboard | `/dashboard` |
   | Catalog | `/zones`, `/branches`, `/suppliers`, `/product-lines`, `/products` |
-  | Inventory | `/stock`, `/movements`, `/transfers`, and the nested `/branches/{id}/stock` and `/products/{id}/movements` |
+  | Inventory | `/stock`, `/movements`, `/transfers`, and the nested `/branches/{id}/stock`, `/products/{id}/stock` and `/products/{id}/movements` |
   | ABC | `/abc` |
   | Replenishment | `/purchase-targets` |
   | Purchase orders | `/purchase-orders` |

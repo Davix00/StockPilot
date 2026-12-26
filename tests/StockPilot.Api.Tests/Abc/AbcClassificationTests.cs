@@ -1,6 +1,7 @@
 using StockPilot.Api.Features.Abc;
 using StockPilot.Api.Infrastructure;
 using StockPilot.Api.Tests.Analytics;
+using StockPilot.Api.Tests.Infrastructure;
 
 namespace StockPilot.Api.Tests.Abc;
 
@@ -160,6 +161,41 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
         // Every other active product of the catalog is classified too, without sales in this store.
         Assert.Equal((0m, 0m), (byClass["C"].SalesValue, byClass["NEW"].SalesValue));
         Assert.Equal(summary.Products, summary.Classes.Sum(c => c.Products));
+    }
+
+    [Fact]
+    public async Task Summary_of_a_zone_adds_up_its_branches()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var first = await s.AddBranchAsync();
+        var second = await s.AddBranchAsync();
+        var supplier = await s.AddSupplierAsync("MX", 5);
+        var line = await s.AddLineAsync();
+        await AddSellingProductAsync(s, first, line, supplier, unitCost: 2m, units: 300);
+        await AddSellingProductAsync(s, second, line, supplier, unitCost: 1m, units: 100);
+
+        await s.ClassifyZoneAsync();
+
+        var zone = await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?zoneId={s.ZoneId}");
+        var branch = await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?branchId={first}");
+
+        // 600 at one store and 100 at the other. Each store's top seller is AAA there.
+        Assert.Equal((s.ZoneId, null, 700m, 400), (zone.ZoneId ?? 0, zone.BranchId, zone.SalesValue, zone.SalesQty));
+        Assert.StartsWith("Z", zone.ZoneCode);
+        Assert.Equal((2, 700m), (zone.Classes[0].Products, zone.Classes[0].SalesValue));
+        Assert.Equal((first, null, 600m), (branch.BranchId ?? 0, branch.ZoneId, branch.SalesValue));
+        Assert.Equal(2 * branch.Products, zone.Products);
+    }
+
+    [Fact]
+    public async Task Summary_takes_a_branch_or_a_zone_that_exists()
+    {
+        using var client = fixture.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+
+        await (await client.GetAsync("/api/abc/summary?branchId=1&zoneId=1", ct)).ShouldBeValidationProblemAsync("zoneId");
+        var problem = await (await client.GetAsync("/api/abc/summary?zoneId=999999", ct)).ShouldBeProblemAsync(System.Net.HttpStatusCode.NotFound);
+        Assert.Equal("Zone not found", problem.Title);
     }
 
     private static async Task<int> AddSellingProductAsync(
