@@ -41,5 +41,10 @@ describe.each([
 ])('%s theme', (_name, theme) => {
   const ratio = ([a, b]: [string, string]) => contrast(theme[a] ?? '', theme[b] ?? '')
   it.each(text)('%s on %s reaches 4.5:1', (...pair) => expect(ratio(pair)).toBeGreaterThanOrEqual(4.5))
+  it('steps the ABC classes evenly away from the surface', () => {
+    const steps = ['abc-c', 'abc-b', 'abc-a', 'abc-aa', 'abc-aaa'].map((step) => ratio([step, 'surface']))
+    expect(steps).toEqual(steps.toSorted((a, b) => a - b))
+    expect(steps[0]).toBeGreaterThanOrEqual(1.9)
+  })
   it.each(marks)('%s on %s reaches 3:1', (...pair) => expect(ratio(pair)).toBeGreaterThanOrEqual(3))
 })

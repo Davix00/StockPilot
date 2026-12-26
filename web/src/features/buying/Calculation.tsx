@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useExplanation } from '../../api/queries.ts'
 import type { TargetExplanation } from '../../api/types.ts'
-import { date, dateRanges, dayMonth, dec2, dec4, int, percent, plural } from '../../ui/format.ts'
+import { date, dateRanges, dayMonth, dec2, dec4, int, money, percent, plural, unitPrice } from '../../ui/format.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { LevelBar } from './LevelBar.tsx'
@@ -50,6 +50,11 @@ function Answer({ target }: { target: TargetExplanation }) {
             ? `Buy ${plural(suggestedQty, 'unit')} from ${target.leadTime.supplierName}`
             : `Request ${plural(suggestedQty, 'unit')} from the distribution center`}
       </p>
+      {suggestedQty > 0 && (
+        <p>
+          <strong>{money(suggestedQty * target.unitCost)}</strong> at {unitPrice(target.unitCost)} each
+        </p>
+      )}
       <LevelBar onHand={position.onHandQty} coming={coming} target={targetQty} reorderPoint={reorderPointQty} />
       <ul className="legend">
         <li>
@@ -110,8 +115,9 @@ const dayLabels: Record<DayKind, string> = {
   'before-launch': 'Before launch',
 }
 
-function StoreSteps({ target: { demand } }: { target: TargetExplanation }) {
-  const trend = explainTrend(demand)
+function StoreSteps({ target }: { target: TargetExplanation }) {
+  const { demand } = target
+  const trend = explainTrend(target)
   const days = windowDays(demand)
   const kinds = (Object.keys(dayLabels) as DayKind[]).filter((kind) => days.some((day) => day.kind === kind))
   const recentDays = demand.trend.recentDays

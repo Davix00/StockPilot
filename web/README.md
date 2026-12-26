@@ -1,8 +1,15 @@
 # StockPilot web
 
-The web client of StockPilot: sign in, see the state of the chain, read the purchase plan, follow the calculation behind each suggestion and draft the purchase orders.
+The web client of StockPilot: sign in, see the state of the chain, read the purchase plan, follow the calculation behind each suggestion, and take a purchase order from draft to receipt.
 
-Phase 1 has four screens: sign in, the application shell, Overview and What to buy. The other modules in the navigation open a page that says they are not built yet.
+- **Overview**: stock value, daily sales, the plan and the orders by status.
+- **What to buy**: the purchase plan, the calculation behind each line, and the drafts made from it.
+- **Purchase orders**: the list by status, supplier and branch. An order shows its lines, totals and history. Buyers edit drafts or write one by hand, managers approve and cancel, and the warehouse receives all or part of the goods.
+- **ABC**: what each class sells and the service level it gets, and the ranking of every product by branch or by zone.
+- **Stock**: what each branch has on hand, its value and what is out of stock.
+- **Movements**: the ledger, with the running balance of a product, and posting receipts, sales and adjustments.
+- **Transfers**: the list by status and branch, drafts by hand or from the suggestions for a store, shipping, receiving and cancelling.
+- **Products, Suppliers, Branches**: the catalog. The page of a product has its stock by branch, its last movements and the way to each calculation.
 
 ## Run it
 
@@ -60,7 +67,8 @@ e2e/            Playwright tests
 
 - **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme choice is kept in `localStorage`.
 - **Roles decide what a screen offers, not what is allowed.** `src/auth/roles.ts` hides the actions a role lacks. The API checks every call.
-- **The URL holds the state worth sharing:** branch, supplier, page and the open calculation.
+- **The URL holds the state worth sharing:** branch, filters, page and the open calculation.
+- **A change never overwrites somebody else's.** Orders are sent back with the version they were read at (`If-Match`). If the order changed meanwhile, the page reads it again, lists the differences and lays what was typed over the new lines.
 - **A store asks, the distribution center buys.** What to buy starts at the distribution center. For a store it shows transfer requests and does not offer to draft purchase orders.
 - **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
 
@@ -79,7 +87,8 @@ The palette comes from a parts warehouse. Pallet racking has blue uprights and o
 | Key | Action |
 | --- | --- |
 | `/` | Go to the product search |
-| Up, Down, Home, End | Move through the rows of a list; in What to buy an open calculation follows |
-| Enter | Open the row; in a quantity, go on to the next product |
+| Up, Down, Home, End | Move through the rows of a list; an open calculation follows |
+| Enter | Open the row; in a column of quantities, go to the next one; in a new line of a movement or a transfer, go back to the product search |
+| Up, Down in the quantities of an order | Go to the quantity above or below |
 | Escape | Close the calculation, a dialog or a menu |
 | Left, Right | Read the sales chart day by day |

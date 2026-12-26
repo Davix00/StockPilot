@@ -12,7 +12,7 @@ const steps: { id: Step; label: string }[] = [
   { id: 'targets', label: 'Calculate targets' },
 ]
 
-/** Runs ABC and then the targets for the whole chain, as of the last day in the ledger. */
+/** Runs ABC and then the targets for the whole chain, as of the last day with a sale. */
 export function PlanRunner({ asOf, label, primary = false }: { asOf: string; label: string; primary?: boolean }) {
   const { role } = useSession()
   const [step, setStep] = useState<Step>('abc')

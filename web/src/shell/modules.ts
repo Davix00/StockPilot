@@ -1,8 +1,6 @@
 export interface Module {
   path: string
   label: string
-  /** For screens that do not exist yet: what they will do. */
-  planned?: string
 }
 
 export const navigation: { group: string | null; modules: Module[] }[] = [
@@ -24,7 +22,7 @@ export const navigation: { group: string | null; modules: Module[] }[] = [
   },
   {
     group: 'Analysis',
-    modules: [{ path: '/abc', label: 'ABC', planned: 'It will show how products rank within their line, per branch and per zone.' }],
+    modules: [{ path: '/abc', label: 'ABC' }],
   },
   {
     group: 'Catalog',
@@ -35,5 +33,3 @@ export const navigation: { group: string | null; modules: Module[] }[] = [
     ],
   },
 ]
-
-export const plannedModules = navigation.flatMap((g) => g.modules).filter((m) => m.planned !== undefined)

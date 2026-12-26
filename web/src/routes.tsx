@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 import { LoginPage } from './auth/LoginPage.tsx'
 import { RequireSession } from './auth/RequireSession.tsx'
+import { AbcPage } from './features/abc/AbcPage.tsx'
 import { BuyingPage } from './features/buying/BuyingPage.tsx'
 import { BranchesPage } from './features/branches/BranchesPage.tsx'
 import { MovementsPage } from './features/movements/MovementsPage.tsx'
@@ -15,8 +16,7 @@ import { SupplierPage } from './features/suppliers/SupplierPage.tsx'
 import { SuppliersPage } from './features/suppliers/SuppliersPage.tsx'
 import { TransferPage } from './features/transfers/TransferPage.tsx'
 import { TransfersPage } from './features/transfers/TransfersPage.tsx'
-import { plannedModules } from './shell/modules.ts'
-import { NotBuilt, NotFound, PageError } from './shell/pages.tsx'
+import { NotFound, PageError } from './shell/pages.tsx'
 import { Shell } from './shell/Shell.tsx'
 
 export const routes: RouteObject[] = [
@@ -39,10 +39,10 @@ export const routes: RouteObject[] = [
           { path: 'suppliers', element: <SuppliersPage /> },
           { path: 'suppliers/:id', element: <SupplierPage /> },
           { path: 'branches', element: <BranchesPage /> },
+          { path: 'abc', element: <AbcPage /> },
           { path: 'purchase-orders', element: <OrdersPage /> },
           { path: 'purchase-orders/new', element: <NewOrderPage /> },
           { path: 'purchase-orders/:orderId', element: <OrderPage /> },
-          ...plannedModules.map((module) => ({ path: module.path.slice(1), element: <NotBuilt module={module} /> })),
           { path: '*', element: <NotFound /> },
         ],
       },

@@ -7,11 +7,12 @@ import { explainTrend, windowDays } from './trend.ts'
 const houston = (explanations as TargetExplanation[]).find((e) => e.branchId === 9 && e.productId === 1735)
 if (!houston) throw new Error('The sample has no Houston calculation for product 1735.')
 const { demand } = houston
-const withTrend = (trend: Partial<typeof demand.trend>, demandQty = 200) => explainTrend({ ...demand, demandQty, trend: { ...demand.trend, ...trend } })
+const withTrend = (trend: Partial<typeof demand.trend>, trendReason: TargetExplanation['trendReason'] = null, demandQty = 200) =>
+  explainTrend({ demand: { ...demand, demandQty, trend: { ...demand.trend, ...trend } }, trendReason })
 
 describe('explainTrend', () => {
   it('says when a drop was held at the floor', () => {
-    expect(explainTrend(demand)).toMatchObject({ applied: true, reason: 'Demand fell further, but a drop counts for no less than 0.8.' })
+    expect(explainTrend(houston)).toMatchObject({ applied: true, reason: 'Demand fell further, but a drop counts for no less than 0.8.' })
   })
 
   it('says when a rise was held at the ceiling', () => {
@@ -19,8 +20,8 @@ describe('explainTrend', () => {
   })
 
   it('explains a trend that was not applied', () => {
-    expect(withTrend({ factor: 1 }, 40)).toMatchObject({ applied: false, reason: expect.stringMatching(/needs 60 units.*there are 40/) })
-    expect(withTrend({ factor: 1 })).toMatchObject({ applied: false, reason: expect.stringMatching(/too few counted days/) })
+    expect(withTrend({ factor: 1 }, 'TooFewUnits', 40)).toMatchObject({ applied: false, reason: expect.stringMatching(/needs 60 units.*there are 40/) })
+    expect(withTrend({ factor: 1 }, 'TooFewDays')).toMatchObject({ applied: false, reason: expect.stringMatching(/fewer than 14 counted days/) })
     expect(withTrend({ factor: 1, olderDailyDemand: 0 })).toMatchObject({ applied: false, ratio: null })
   })
 

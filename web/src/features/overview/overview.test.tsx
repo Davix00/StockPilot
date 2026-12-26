@@ -4,7 +4,7 @@ import { renderApp } from '../../test/app.tsx'
 
 it('shows the figures as of the last movement', async () => {
   const { screen } = await renderApp()
-  expect(await screen.findByText('Figures as of Nov 30, 2026, the last day with stock movements.')).toBeVisible()
+  expect(await screen.findByText('Sales up to Nov 30, 2026, the last day with a sale. Stock and orders as they are now.')).toBeVisible()
   expect(screen.getByText('$17.88M')).toBeVisible()
   expect(screen.getByRole('img', { name: /^Daily sales from Sep 2, 2026 to Nov 30, 2026/ })).toBeVisible()
 })

@@ -2,19 +2,18 @@ import type { TargetExplanation } from '../../api/types.ts'
 
 type Demand = TargetExplanation['demand']
 
-/** Why the trend factor is what it is. The API returns the factor; the reason follows from its inputs. */
-export function explainTrend({ trend, demandQty }: Demand): { applied: boolean; ratio: number | null; reason: string } {
+/** The trend factor in words. The API says why a trend was left out; the rest follows from the numbers it used. */
+export function explainTrend({ demand: { trend, demandQty }, trendReason }: Pick<TargetExplanation, 'demand' | 'trendReason'>) {
   const { factor, floor, ceiling, minTrendQty, recentDailyDemand: recent, olderDailyDemand: older } = trend
   const ratio = older > 0 ? recent / older : null
-  if (factor === 1 && minTrendQty !== null && demandQty < minTrendQty) {
-    return { applied: false, ratio, reason: `Not applied: the trend needs ${minTrendQty} units in the window and there are ${demandQty}.` }
+  if (trendReason === 'TooFewDays') {
+    return { applied: false, ratio, reason: 'Not applied: one of the two periods has fewer than 14 counted days.' }
+  }
+  if (trendReason === 'TooFewUnits') {
+    return { applied: false, ratio, reason: `Not applied: the trend needs ${minTrendQty ?? 'more'} units in the window and there are ${demandQty}.` }
   }
   if (ratio === null) return { applied: false, ratio, reason: 'Not applied: nothing sold in the older period to compare with.' }
 
-  const bounded = Math.min(ceiling ?? Infinity, Math.max(floor ?? 0, ratio))
-  if (factor === 1 && Math.abs(bounded - 1) > 0.001) {
-    return { applied: false, ratio, reason: 'Not applied: one of the two periods has too few counted days.' }
-  }
   if (floor !== null && factor === floor && ratio < floor) {
     return { applied: true, ratio, reason: `Demand fell further, but a drop counts for no less than ${floor}.` }
   }
