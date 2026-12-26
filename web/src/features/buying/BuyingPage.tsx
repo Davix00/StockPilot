@@ -69,8 +69,8 @@ export function BuyingPage() {
       ) : !summary.data ? (
         <Loading label="Loading the plan" />
       ) : asOf === null ? (
-        <EmptyState title="No stock movements yet">
-          <p>The plan is calculated from the sales in the ledger, and the ledger is empty.</p>
+        <EmptyState title="No sales yet">
+          <p>The plan is calculated from the sales in the ledger, and there are none.</p>
         </EmptyState>
       ) : planAsOf === null ? (
         <NoPlan asOf={asOf} />

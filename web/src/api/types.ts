@@ -69,7 +69,7 @@ export interface DashboardBranch {
 }
 
 export interface Dashboard {
-  /** Date of the last ledger movement, not today; null while the ledger is empty. */
+  /** Date of the last sale, not today; null while nothing was sold. */
   asOf: string | null
   branchId: number | null
   inventoryValue: number
@@ -197,6 +197,9 @@ export interface TargetExplanation {
   targetQty: number
   position: { onHandQty: number; inTransitQty: number; onOrderQty: number; totalQty: number }
   suggestedQty: number
+  unitCost: number
+  /** Why a store's trend was left out; null when it was applied, and always for the distribution center. */
+  trendReason: 'TooFewDays' | 'TooFewUnits' | null
   steps: string[]
 }
 

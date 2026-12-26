@@ -18,13 +18,13 @@ export function OverviewPage() {
       <title>Overview - StockPilot</title>
       <header className="page-head">
         <h1>{scope.branch?.name ?? 'Whole chain'}</h1>
-        {data?.asOf && <p className="muted">Figures as of {date(data.asOf)}, the last day with stock movements.</p>}
+        {data?.asOf && <p className="muted">Sales up to {date(data.asOf)}, the last day with a sale. Stock and orders as they are now.</p>}
       </header>
       {error && <ProblemView error={error} onRetry={refetch} />}
       {!data && !error && <Loading label="Loading the overview" />}
       {data?.asOf === null && (
-        <EmptyState title="No stock movements yet">
-          <p>The figures appear here once the first movement is posted.</p>
+        <EmptyState title="No sales yet">
+          <p>The figures appear here once the first sale is posted.</p>
         </EmptyState>
       )}
       {data?.asOf && (
@@ -102,7 +102,7 @@ function PlanSummary({ data, asOf, planAsOf, scope }: { data: Dashboard; asOf: s
           </div>
         )}
       </dl>
-      {planAsOf < asOf && <p className="notice">Stock has moved since this plan. Recalculate it before you order.</p>}
+      {planAsOf < asOf && <p className="notice">There are newer sales than this plan covers. Recalculate it before you order.</p>}
       <PlanRunner asOf={asOf} label="Recalculate the plan" />
     </>
   )
