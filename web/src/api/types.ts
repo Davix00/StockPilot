@@ -77,6 +77,8 @@ export interface Dashboard {
   openStockouts: number
   /** Null when targets were never calculated. */
   planAsOf: string | null
+  /** Targets whose stock, transfers or orders changed after they were calculated. */
+  changedTargets: number
   /** What the distribution center should buy from suppliers. */
   purchaseLines: number
   purchaseValue: number
@@ -115,6 +117,8 @@ export interface PurchaseTarget {
   suggestedValue: number
   asOfDate: string
   calculatedAt: string
+  /** The quantities above are those of the calculation; true when the current ones are different. */
+  positionChanged: boolean
 }
 
 export interface StoreDemand {
@@ -129,6 +133,13 @@ export interface StoreDemand {
   forecastDailyDemand: number
   demandStdDev: number
   share: number
+}
+
+export interface Position {
+  onHandQty: number
+  inTransitQty: number
+  onOrderQty: number
+  totalQty: number
 }
 
 export interface TargetExplanation {
@@ -195,7 +206,10 @@ export interface TargetExplanation {
   }
   reorderPointQty: number
   targetQty: number
-  position: { onHandQty: number; inTransitQty: number; onOrderQty: number; totalQty: number }
+  /** What the calculation subtracted from the target. */
+  position: Position
+  /** The same quantities now. */
+  currentPosition: Position
   suggestedQty: number
   unitCost: number
   /** Why a store's trend was left out; null when it was applied, and always for the distribution center. */
@@ -206,7 +220,10 @@ export interface TargetExplanation {
 export interface AbcRun {
   runId: number
   asOf: string
+  /** Classes written, those of the distribution center included. */
   branchRows: number
+  /** Counts of the stores' classes. */
+  classes: { abcClass: string; products: number; salesValue: number }[]
   durationMs: number
 }
 

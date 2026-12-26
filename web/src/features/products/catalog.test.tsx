@@ -24,6 +24,21 @@ it('shows a product with its stock by branch and a way to each calculation', asy
   expect(await screen.findByText('Request 172 units from the distribution center')).toBeVisible()
 })
 
+it('marks a suggestion from before the goods arrived until the plan is calculated again', async () => {
+  const { api, screen, user } = await renderApp({ path: '/products?branchId=9' })
+  const houston = () => within(screen.getByRole('table', { name: 'Stock by branch' })).getByRole('row', { name: /Houston/ })
+  api.inventory.receive(9, [{ productId: 1735, qty: 172 }], 'TRANSFER-1')
+  await user.click(await screen.findByRole('link', { name: /^ASP-61606/ }))
+  expect(await screen.findByText(/orders of 1 branch changed after the last calculation/)).toBeVisible()
+  expect(houston()).toHaveTextContent('Old172')
+
+  await user.click(await screen.findByRole('button', { name: 'Recalculate the plan' }))
+  expect(await screen.findByText(/targets calculated as of Nov 30, 2026/)).toBeVisible()
+  await waitFor(() => expect(screen.queryByText(/changed after the last calculation/)).toBeNull())
+  expect(houston()).not.toHaveTextContent('Old')
+  expect(within(houston()).getByRole('link', { name: /^0 suggested/ })).toBeVisible()
+})
+
 it('leaves the plan out of the product until it is calculated', async () => {
   const { screen } = await renderApp({ path: '/products/1735', planned: false })
   expect(await screen.findByText(/appear once the plan is calculated/)).toBeVisible()

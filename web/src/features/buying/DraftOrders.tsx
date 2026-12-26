@@ -42,6 +42,14 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
             orders, one per supplier, at today’s product costs.
           </p>
           <ul>
+            {plan.data.changedTargets > 0 && (
+              <li>
+                <strong>
+                  The stock, the transfers or the orders of {plural(plan.data.changedTargets, 'target')} changed after the plan was calculated.
+                </strong>{' '}
+                Recalculate it first to draft quantities that count the change.
+              </li>
+            )}
             {filtered && <li>The supplier filter does not apply: every supplier with a suggestion gets its order.</li>}
             <li>Products already on an open draft are skipped, so nothing is ordered twice.</li>
             <li>Nothing is sent to a supplier. A manager approves or cancels each draft.</li>

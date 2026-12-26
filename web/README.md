@@ -4,7 +4,7 @@ The web client of StockPilot: sign in, see the state of the chain, read the purc
 
 - **Overview**: stock value, daily sales, the plan and the orders by status.
 - **What to buy**: the purchase plan, the calculation behind each line, and the drafts made from it.
-- **Purchase orders**: the list by status, supplier and branch. An order shows its lines, totals and history. Buyers edit drafts or write one by hand, managers approve and cancel, and the warehouse receives all or part of the goods.
+- **Purchase orders**: the list by status, supplier and branch. An order shows its lines, its totals and who created, edited, approved, received or cancelled it, and when. Buyers edit drafts or write one by hand, managers approve and cancel, and the warehouse receives all or part of the goods.
 - **ABC**: what each class sells and the service level it gets, and the ranking of every product by branch or by zone.
 - **Stock**: what each branch has on hand, its value and what is out of stock.
 - **Movements**: the ledger, with the running balance of a product, and posting receipts, sales and adjustments.
@@ -70,6 +70,8 @@ e2e/            Playwright tests
 - **The URL holds the state worth sharing:** branch, filters, page and the open calculation.
 - **A change never overwrites somebody else's.** Orders are sent back with the version they were read at (`If-Match`). If the order changed meanwhile, the page reads it again, lists the differences and lays what was typed over the new lines.
 - **A store asks, the distribution center buys.** What to buy starts at the distribution center. For a store it shows transfer requests and does not offer to draft purchase orders.
+- **A suggestion is as old as its calculation.** When the stock, the transfers or the orders behind it changed since, the API says so. What to buy and the page of the product mark it “Old” and offer to recalculate; the calculation lists each figure then and now.
+- **What was not recorded is said, not guessed.** Orders older than the history lack some users and dates, and the history says so.
 - **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
 
 ## Inventory and catalog

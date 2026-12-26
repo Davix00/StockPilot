@@ -19,7 +19,7 @@ const PAGE_SIZE = 50
 const positive = (text: string | null) => (text !== null && /^[1-9]\d{0,8}$/.test(text) ? Number(text) : null)
 
 export function AbcPage() {
-  const { branch, dc, ready } = useScope()
+  const { branch, ready } = useScope()
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const zones = useZones()
@@ -98,10 +98,10 @@ export function AbcPage() {
         </EmptyState>
       ) : (
         <>
-          <Classes data={data} place={place} single={scope.branchId !== null} includesDc={level === 'branch' || dc?.zoneId === zone?.id} chosen={abcClass} onChoose={(next) => updateParams({ class: next === abcClass ? null : next, page: null })} />
+          <Classes data={data} place={place} single={scope.branchId !== null} chosen={abcClass} onChoose={(next) => updateParams({ class: next === abcClass ? null : next, page: null })} />
           <section className="list abc-list" aria-labelledby="ranking-title">
             <header className="toolbar">
-              <h2 id="ranking-title">{level === 'zone' ? `Products by the sales of all of ${place}` : `Products at ${branch ? place : 'each branch'}`}</h2>
+              <h2 id="ranking-title">{level === 'zone' ? `Products by the sales of all of ${place}` : `Products at ${branch ? place : 'each store'}`}</h2>
               <label>
                 Line
                 <select value={lineId ?? ''} onChange={(event) => updateParams({ lineId: event.target.value || null, page: null })}>
@@ -152,7 +152,7 @@ function AbcRunner({ label, primary = false }: { label: string; primary?: boolea
       <div role="status">
         {run.isSuccess && (
           <span>
-            {int(run.data.branchRows)} classes as of {date(run.data.asOf)}. The plan keeps the old ones until you{' '}
+            {int(run.data.classes.reduce((total, row) => total + row.products, 0))} classes as of {date(run.data.asOf)}. The plan keeps the old ones until you{' '}
             <Link to="/what-to-buy">recalculate it</Link>.
           </span>
         )}
@@ -177,13 +177,11 @@ interface ClassesProps {
   place: string
   /** One branch, where a product counts once. */
   single: boolean
-  /** The distribution center is among the branches added up. */
-  includesDc: boolean
   chosen: string | null
   onChoose: (abcClass: string) => void
 }
 
-function Classes({ data, place, single, includesDc, chosen, onChoose }: ClassesProps) {
+function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
   const [active, setActive] = useState<string | null>(null)
   const top = data.classes.find((row) => row.abcClass === 'AAA')
   const parts = segments(data)
@@ -201,8 +199,7 @@ function Classes({ data, place, single, includesDc, chosen, onChoose }: ClassesP
       </h2>
       {!single && (
         <p className="muted">
-          These figures add up the ranking that each branch makes of its own products, so a product counts once per branch
-          {includesDc && ', also at the distribution center, which sells nothing'}.
+          These figures add up the ranking that each store makes of its own products, so a product counts once per store.
         </p>
       )}
       <div className="abc-top">

@@ -20,7 +20,7 @@ interface Catalog {
   branches: Branch[]
   suppliers: Supplier[]
   products: Product[]
-  targets: PurchaseTarget[]
+  targets: Pick<PurchaseTarget, 'branchId' | 'productId' | 'onHandQty'>[]
 }
 
 type LedgerRow = Pick<Movement, 'movementId' | 'occurredAt' | 'branchId' | 'productId' | 'type' | 'qty' | 'reference'>
@@ -39,7 +39,11 @@ export class MockInventory {
   private readonly transfers: Transfer[] = []
   private version = 1
 
-  constructor(private readonly catalog: Catalog) {
+  constructor(
+    private readonly catalog: Catalog,
+    /** Units on the open purchase orders of a branch. */
+    private readonly onOrder: (branchId: number, productId: number) => number,
+  ) {
     for (const product of catalog.products) for (const branch of catalog.branches) this.seed(product.id, branch.id)
     this.ledger.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
     this.ledger.forEach((row, index) => (row.movementId = index + 1))
@@ -123,6 +127,11 @@ export class MockInventory {
 
   onHand(branchId: number, productId: number) {
     return this.stock.get(`${branchId}-${productId}`) ?? 0
+  }
+
+  /** The goods of a purchase order arrive. */
+  receive(branchId: number, lines: Line[], reference: string) {
+    this.apply(branchId, 'Receipt', lines, reference)
   }
 
   /** Someone else changes the transfer: whoever read it before holds an old version. */
@@ -217,15 +226,16 @@ export class MockInventory {
         name,
         onHand: this.onHand(branchId, productId),
         inTransit: this.comingTo(branchId, productId),
-        onOrder: target?.onOrderQty ?? 0,
+        onOrder: this.onOrder(branchId, productId),
         class: target?.abcClass ?? null,
         target: target?.targetQty ?? null,
         suggested: target?.suggestedQty ?? null,
+        positionChanged: target?.positionChanged ?? false,
       }
     })
   }
 
-  private comingTo(branchId: number, productId: number) {
+  comingTo(branchId: number, productId: number) {
     const open = this.transfers.filter((t) => t.toBranchId === branchId && (t.status === 'Draft' || t.status === 'InTransit'))
     return open.flatMap((t) => t.lines).reduce((total, line) => total + (line.productId === productId ? line.qty : 0), 0)
   }

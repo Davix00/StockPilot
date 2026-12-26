@@ -9,6 +9,7 @@ import { positive } from '../../ui/params.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { movementColumns } from '../movements/MovementTable.tsx'
+import { OldTag, OutdatedPlan } from '../plan/OutdatedPlan.tsx'
 
 const RECENT = 10
 // The ledger answers with its last 30 days unless it is asked for more; a slow product may not have moved in them.
@@ -82,6 +83,7 @@ function Stock({ productId }: { productId: number }) {
   const { data, error, refetch } = useProductStock(productId)
   const total = (pick: (row: ProductStock) => number) => int((data ?? []).reduce((sum, row) => sum + pick(row), 0))
   const planned = data?.some((row) => row.target !== null)
+  const changed = data?.filter((row) => row.positionChanged).length ?? 0
   // The distribution center first: the stores are supplied from it.
   const rows = data?.toSorted((a, b) => Number(b.branchId === dc?.id) - Number(a.branchId === dc?.id) || a.name.localeCompare(b.name))
 
@@ -90,6 +92,10 @@ function Stock({ productId }: { productId: number }) {
       <h2 id="stock-title">Stock by branch</h2>
       {error && <ProblemView error={error} onRetry={refetch} />}
       {!rows && !error && <Loading label="Loading the stock" />}
+      <OutdatedPlan changed={changed > 0}>
+        <strong>The stock, the transfers or the orders of {plural(changed, 'branch', 'branches')} changed after the last calculation.</strong> The
+        suggestions marked “Old” are from before.
+      </OutdatedPlan>
       {rows && (
         <>
           <DataTable
@@ -118,12 +124,15 @@ function Stock({ productId }: { productId: number }) {
                 num: true,
                 cell: (row) =>
                   row.suggested !== null && (
-                    <Link
-                      to={`/what-to-buy?branchId=${row.branchId}&calc=${row.branchId}-${productId}`}
-                      aria-label={`${int(row.suggested)} suggested for ${row.name}: see the calculation`}
-                    >
-                      {int(row.suggested)}
-                    </Link>
+                    <>
+                      {row.positionChanged && <OldTag />}
+                      <Link
+                        to={`/what-to-buy?branchId=${row.branchId}&calc=${row.branchId}-${productId}`}
+                        aria-label={`${int(row.suggested)} suggested for ${row.name}: see the calculation`}
+                      >
+                        {int(row.suggested)}
+                      </Link>
+                    </>
                   ),
               },
             ]}

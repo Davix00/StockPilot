@@ -3,15 +3,16 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { Versioned } from '../../api/client.ts'
 import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
-import { date, dateTime, int, money, plural, unitPrice } from '../../ui/format.ts'
+import { int, money, plural, unitPrice } from '../../ui/format.ts'
 import { LeaveGuard } from '../../ui/LeaveGuard.tsx'
 import { Modal } from '../../ui/Modal.tsx'
 import { Loading, ProblemView } from '../../ui/states.tsx'
+import { History } from './History.tsx'
 import { applyEdits, describeChanges, receiptLines, toRequestLines, type LineEdits } from './lines.ts'
 import { LinesEditor } from './LinesEditor.tsx'
 import { isStale, useChangeOrder, useOrder, type OrderChange } from './queries.ts'
 import { ReceiveLines } from './ReceiveLines.tsx'
-import { nextStep, orderActions, statusLabels } from './status.ts'
+import { orderActions, statusLabels } from './status.ts'
 import { StatusTag } from './StatusTag.tsx'
 import type { Order } from './types.ts'
 
@@ -349,39 +350,5 @@ function LinesTable({ order }: { order: Order }) {
         </tfoot>
       </table>
     </div>
-  )
-}
-
-/** What the order records about itself. The date of a cancellation is not among it. */
-function History({ order }: { order: Order }) {
-  const { totals, status } = order
-  const by = (name: string | null) => (name ? `by ${name}` : 'by a user that was not recorded')
-  return (
-    <section className="panel history" aria-labelledby="history-title">
-      <h2 id="history-title">History</h2>
-      <ol>
-        <li>
-          <strong>Created</strong> {by(order.createdBy)}
-          <time dateTime={order.createdAt}>{dateTime(order.createdAt)}</time>
-        </li>
-        {order.approvedAt && (
-          <li>
-            <strong>Approved</strong> {by(order.approvedBy)}
-            <time dateTime={order.approvedAt}>{dateTime(order.approvedAt)}</time>
-          </li>
-        )}
-        {totals.receivedQty > 0 && (
-          <li>
-            <strong>Received</strong> {int(totals.receivedQty)} of {plural(totals.orderedQty, 'unit')}, worth {money(totals.receivedValue)}
-          </li>
-        )}
-        <li className={status === 'Received' || status === 'Cancelled' ? '' : 'next'}>{nextStep(status, order.lines.length > 0)}</li>
-      </ol>
-      {status !== 'Cancelled' && status !== 'Received' && (
-        <p className="muted">
-          {order.expectedDate ? `Expected on ${date(order.expectedDate)}.` : 'No expected date: approving it sets one from the supplier’s delivery time.'}
-        </p>
-      )}
-    </section>
   )
 }

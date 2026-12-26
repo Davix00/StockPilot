@@ -31,6 +31,15 @@ export interface OrderLine {
   lineValue: number
 }
 
+export interface OrderEvent {
+  type: 'Created' | 'Edited' | 'Approved' | 'Received' | 'Cancelled'
+  /** Null when it was not recorded: some orders are older than the history. */
+  occurredAt: string | null
+  user: string | null
+  /** What arrived in a receipt; empty for the rest. */
+  lines: { productId: number; sku: string; productName: string; qty: number }[]
+}
+
 export interface Order {
   id: number
   status: PurchaseOrderStatus
@@ -54,4 +63,6 @@ export interface Order {
   lines: OrderLine[]
   createdBy: string | null
   approvedBy: string | null
+  /** Oldest first. */
+  history: OrderEvent[]
 }

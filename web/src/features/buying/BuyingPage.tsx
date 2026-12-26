@@ -9,6 +9,7 @@ import { useMediaQuery } from '../../ui/hooks.ts'
 import { Modal } from '../../ui/Modal.tsx'
 import { Pager } from '../../ui/Pager.tsx'
 import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { OutdatedPlan } from '../plan/OutdatedPlan.tsx'
 import { NoPlan, PlanRunner } from '../plan/PlanRunner.tsx'
 import { Calculation } from './Calculation.tsx'
 import { DraftOrders } from './DraftOrders.tsx'
@@ -29,7 +30,7 @@ export function BuyingPage() {
   const targets = useTargets({ branchId: branch?.id ?? null, supplierId, onlySuggested, page, pageSize: PAGE_SIZE }, ready)
 
   const isStore = branch !== null && !branch.isDistributionCenter
-  const { asOf = null, planAsOf = null } = summary.data ?? {}
+  const { asOf = null, planAsOf = null, changedTargets = 0 } = summary.data ?? {}
   const list = targets.data
 
   const openCalc = (ref: CalcRef, options?: { replace?: boolean }) => updateParams({ calc: calcParam(ref) }, options)
@@ -108,6 +109,11 @@ export function BuyingPage() {
               )}
             </div>
           </div>
+
+          <OutdatedPlan changed={changedTargets > 0} hasRunner>
+            <strong>The stock, the transfers or the orders of {plural(changedTargets, 'target')} changed after this plan was calculated.</strong> The figures below
+            are from before; the lines affected say “Old”.
+          </OutdatedPlan>
 
           <div className={calc && !narrow ? 'work with-panel' : 'work'}>
             <section className="list" aria-label="Purchase targets">

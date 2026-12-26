@@ -775,3 +775,27 @@ tr.selected > * {
 .sheet .modal-head .quiet {
   margin-right: 0;
 }
+
+/* Suggestions from before the last change in the stock. */
+.outdated {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+  border: 1px solid var(--beam);
+}
+
+.outdated button {
+  color: var(--ink);
+}
+
+.old-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  background: var(--beam-soft);
+  color: var(--beam-ink);
+  font-size: var(--text-s);
+  font-weight: 500;
+  line-height: 1.4;
+}

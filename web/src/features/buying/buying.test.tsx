@@ -88,6 +88,40 @@ it('drafts orders after a confirmation, and a new plan counts them', async () =>
   expect(await screen.findByText('No targets match')).toBeVisible()
 })
 
+it('says which suggestions are old after a receipt, and why, until the plan is calculated again', async () => {
+  const { screen, user } = await renderApp({
+    path: '/what-to-buy',
+    orders: (orders) => {
+      const order = orders.add(6, 1, null, { displayName: 'Ben Castillo' })
+      order.lines = [{ productId: 1735, orderedQty: 620, receivedQty: 0, unitCost: 173.71 }]
+      order.status = 'Approved'
+    },
+    role: 'Manager',
+  })
+  expect(await screen.findByText(/orders of 1 target changed after this plan was calculated/)).toBeVisible()
+  const row = () => screen.getByRole('button', { name: rowButton }).closest('tr')
+  expect(row()).toHaveTextContent('Old620')
+  await user.click(screen.getByRole('button', { name: rowButton }))
+  const panel = within(await screen.findByRole('complementary'))
+  expect(await panel.findByText('On open purchase orders: 0 then, 620 now')).toBeVisible()
+  expect(panel.getByText('Buy 620 units from Taizhou Kaiyuan Auto Parts Co., Ltd.')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Recalculate the plan' }))
+  expect(await panel.findByText('Nothing to order: the stock covers the target.')).toBeVisible()
+  expect(screen.queryByText(/changed after this plan/)).toBeNull()
+  expect(screen.queryByText('Old')).toBeNull()
+})
+
+it('tells who can recalculate an old plan to those who cannot', async () => {
+  const { screen } = await renderApp({
+    path: '/what-to-buy',
+    role: 'Viewer',
+    orders: (orders) => orders.add(6, 1, null, { displayName: 'Ben Castillo' }).lines.push({ productId: 1735, orderedQty: 5, receivedQty: 0, unitCost: 1 }),
+  })
+  expect(await screen.findByText(/A buyer or a manager can recalculate the plan\./)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Recalculate the plan' })).toBeNull()
+})
+
 it('cancels without drafting', async () => {
   const { api, screen, user } = await renderApp({ path: '/what-to-buy' })
   await user.click(await screen.findByRole('button', { name: 'Draft purchase orders' }))

@@ -1,5 +1,5 @@
 import type { Branch, DemoAccount, Product, PurchaseOrderStatus, PurchaseTarget, SuggestResult, Supplier } from '../src/api/types.ts'
-import type { Order, OrderListItem } from '../src/features/orders/types.ts'
+import type { Order, OrderEvent, OrderListItem } from '../src/features/orders/types.ts'
 import branchRows from './data/branches.json' with { type: 'json' }
 import productRows from './data/products.json' with { type: 'json' }
 import supplierRows from './data/suppliers.json' with { type: 'json' }
@@ -21,7 +21,10 @@ export interface MockOrder {
   createdBy: string | null
   approvedBy: string | null
   lines: { productId: number; orderedQty: number; receivedQty: number; unitCost: number }[]
+  events: MockEvent[]
 }
+
+export type MockEvent = Omit<OrderEvent, 'lines'> & { lines?: { productId: number; qty: number }[] }
 
 interface LineRequest {
   productId: number
@@ -38,6 +41,8 @@ const unknown = (id: number) => problem(404, 'Purchase order not found', `There 
 export class MockOrders {
   readonly orders: MockOrder[] = []
   private nextId = 1
+  /** Puts the goods of a receipt in the stock. */
+  onReceive: (branchId: number, lines: { productId: number; qty: number }[], reference: string) => void = () => {}
 
   /** Ordered and not received, per product, on the orders of a branch that are still open. */
   openQty(branchId: number) {
@@ -46,14 +51,6 @@ export class MockOrders {
       for (const line of order.lines) open.set(line.productId, (open.get(line.productId) ?? 0) + line.orderedQty - line.receivedQty)
     }
     return open
-  }
-
-  receivedQty(branchId: number) {
-    const received = new Map<number, number>()
-    for (const order of this.orders.filter((o) => o.branchId === branchId)) {
-      for (const line of order.lines) received.set(line.productId, (received.get(line.productId) ?? 0) + line.receivedQty)
-    }
-    return received
   }
 
   handle(method: string, path: string, query: URLSearchParams, ifMatch: string | null, body: unknown, user: DemoAccount): Response | null {
@@ -80,6 +77,8 @@ export class MockOrders {
       }
       const created = !order
       order ??= this.add(row.supplierId, branchId, null, user)
+      // Adding to a draft that was already there is an edit, one for all its lines.
+      if (!created && !result.has(row.supplierId)) order.events.push({ type: 'Edited', occurredAt: NOW, user: user.displayName })
       order.lines.push({ productId: row.productId, orderedQty: row.suggestedQty, receivedQty: 0, unitCost: row.unitCost })
       order.version++
       const entry = result.get(row.supplierId) ?? {
@@ -129,6 +128,7 @@ export class MockOrders {
       createdBy: user.displayName,
       approvedBy: null,
       lines: [],
+      events: [{ type: 'Created', occurredAt: NOW, user: user.displayName }],
     }
     this.orders.push(order)
     return order
@@ -140,8 +140,9 @@ export class MockOrders {
 
   private list(query: URLSearchParams) {
     const rows = this.orders.toReversed().map((order): OrderListItem => {
-      const { totals, lines, branchName, ...header } = details(order)
+      const { totals, lines, branchName, history, ...header } = details(order)
       void lines
+      void history
       void branchName
       return { ...header, lineCount: totals.lineCount, orderedQty: totals.orderedQty, receivedQty: totals.receivedQty, orderedValue: totals.orderedValue }
     })
@@ -166,20 +167,27 @@ export class MockOrders {
     if (!rule) return problem(404, 'Not found')
     if (!rule.includes(order.status)) return problem(409, 'Invalid status transition', `Purchase order ${order.id} is ${order.status}.`)
 
+    const record = (type: OrderEvent['type'], lines?: MockEvent['lines']) =>
+      order.events.push({ type, occurredAt: NOW, user: user.displayName, ...(lines && { lines }) })
+
     if (action === 'lines') {
       const { lines } = body as { lines: LineRequest[] }
       const invalid = checkLines(lines, order.supplierId)
       if (invalid) return invalid
-      order.lines = lines.map((line) => toLine(line))
+      const next = lines.map((line) => toLine(line))
+      if (fingerprint(next) !== fingerprint(order.lines)) record('Edited')
+      order.lines = next
     } else if (action === 'approve') {
       if (order.lines.length === 0) return problem(409, 'Purchase order has no lines', `Purchase order ${order.id} has no lines. Add lines before approving it.`)
       order.status = 'Approved'
       order.approvedAt = NOW
       order.approvedBy = user.displayName
+      record('Approved')
       const leadTime = suppliers.find((s) => s.id === order.supplierId)?.leadTimeDays ?? 0
       order.expectedDate ??= new Date(Date.parse(NOW) + leadTime * 86_400_000).toISOString().slice(0, 10)
     } else if (action === 'cancel') {
       order.status = 'Cancelled'
+      record('Cancelled')
     } else {
       const { lines } = body as { lines: LineRequest[] }
       const errors: Record<string, string[]> = {}
@@ -195,6 +203,8 @@ export class MockOrders {
         const line = order.lines.find((l) => l.productId === productId)
         if (line) line.receivedQty += qty
       }
+      record('Received', lines.map(({ productId, qty }) => ({ productId, qty })))
+      this.onReceive(order.branchId, lines, `PO-${order.id}`)
       order.status = order.lines.every((l) => l.receivedQty >= l.orderedQty) ? 'Received' : 'PartiallyReceived'
     }
     order.version++
@@ -209,6 +219,8 @@ const toLine = ({ productId, qty, unitCost }: LineRequest) => ({
   receivedQty: 0,
   unitCost: unitCost ?? productOf(productId)?.unitCost ?? 0,
 })
+
+const fingerprint = (lines: MockOrder['lines']) => lines.map((l) => `${l.productId}:${l.orderedQty}:${l.unitCost}`).sort().join()
 
 function checkLines(lines: LineRequest[], supplierId: number) {
   const index = lines.findIndex((line) => productOf(line.productId)?.supplierId !== supplierId)
@@ -257,5 +269,11 @@ function details(order: MockOrder): Order {
     lines,
     createdBy: order.createdBy,
     approvedBy: order.approvedBy,
+    history: order.events.map((event) => ({
+      ...event,
+      lines: (event.lines ?? [])
+        .map(({ productId, qty }) => ({ productId, sku: productOf(productId)?.sku ?? '', productName: productOf(productId)?.name ?? '', qty }))
+        .sort((a, b) => a.sku.localeCompare(b.sku)),
+    })),
   }
 }

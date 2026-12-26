@@ -16,7 +16,10 @@ const seed =
       { productId: 1153, orderedQty: 20, receivedQty: 0, unitCost: 246.03 },
     ]
     order.status = status
-    if (status !== 'Draft') Object.assign(order, { approvedAt: order.createdAt, approvedBy: 'Maya Ortiz' })
+    if (status === 'Draft') return
+    Object.assign(order, { approvedAt: order.createdAt, approvedBy: 'Maya Ortiz' })
+    order.events.push({ type: 'Approved', occurredAt: order.createdAt, user: 'Maya Ortiz' })
+    if (receivedQty) order.events.push({ type: 'Received', occurredAt: order.createdAt, user: 'Wes Tran', lines: [{ productId: 278, qty: receivedQty }] })
   }
 
 describe('the list', () => {
@@ -94,8 +97,62 @@ describe('an order', () => {
     const history = screen.getByRole('region', { name: 'History' })
     expect(history).toHaveTextContent('Created by Ben Castillo')
     expect(history).toHaveTextContent('Approved by Maya Ortiz')
-    expect(history).toHaveTextContent('Received 4 of 30 units, worth $391')
+    expect(history).toHaveTextContent(/Received by Wes Tran.*4 units on 1 lineASP-34394/)
     expect(screen.queryByRole('button', { name: /Receive|Edit|Approve|Cancel/ })).toBeNull()
+  })
+
+  it('records each change as it happens, with its user, and drops nothing', async () => {
+    const { screen, user } = await renderApp({ path: '/purchase-orders/1', role: 'Manager', orders: seed() })
+    const events = () =>
+      within(screen.getByRole('region', { name: 'History' }))
+        .getAllByText(/^(Created|Edited|Approved|Received|Cancelled)$/)
+        .map((type) => type.parentElement?.textContent?.replace(/(by \w+ (?:Castillo|Quinn)).*/, '$1'))
+    await user.click(await screen.findByRole('button', { name: 'Edit lines' }))
+    const first = screen.getByRole('textbox', { name: 'Units of ASP-34394' })
+    await user.clear(first)
+    await user.type(first, '15')
+    await user.click(screen.getByRole('button', { name: 'Save lines' }))
+    await screen.findByText(/^Lines saved/)
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await user.click(screen.getByRole('button', { name: 'Approve the order' }))
+    await screen.findByText('Order approved.')
+    await user.click(screen.getByRole('button', { name: 'Cancel order' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel the order' }))
+    await screen.findByText('Order cancelled.')
+    expect(events()).toEqual(['Created by Ben Castillo', 'Edited by Mara Quinn', 'Approved by Mara Quinn', 'Cancelled by Mara Quinn'])
+  })
+
+  it('shows the total of a long receipt and opens its lines on demand', async () => {
+    const { screen, user } = await renderApp({
+      path: '/purchase-orders/1',
+      orders: (orders) => {
+        seed('Approved')(orders)
+        orders.orders[0]?.events.push({
+          type: 'Received',
+          occurredAt: '2026-12-02T10:00:00+00:00',
+          user: 'Wes Tran',
+          lines: [278, 1153, 1735, 1282].map((productId) => ({ productId, qty: 5 })),
+        })
+      },
+    })
+    const history = within(await screen.findByRole('region', { name: 'History' }))
+    expect(history.getByText('20 units on 4 lines')).toBeVisible()
+    expect(history.getByText('ASP-61606')).not.toBeVisible()
+    await user.click(history.getByText('Lines received'))
+    expect(history.getByText('ASP-61606')).toBeVisible()
+  })
+
+  it('says what an older order did not record instead of guessing it', async () => {
+    const { screen } = await renderApp({
+      path: '/purchase-orders/1',
+      orders: (orders) => {
+        seed('Cancelled')(orders)
+        orders.orders[0]?.events.push({ type: 'Cancelled', occurredAt: null, user: null })
+      },
+    })
+    const event = (await screen.findByText('Cancelled', { selector: 'strong' })).parentElement
+    expect(event).toHaveTextContent('Cancelled by a user that was not recordedDate not recorded')
+    expect(event?.querySelector('time')).toBeNull()
   })
 
   it('says when there is no such order', async () => {

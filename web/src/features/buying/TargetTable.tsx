@@ -2,6 +2,7 @@ import type { PurchaseTarget } from '../../api/types.ts'
 import { dec2, int, money, unitPrice } from '../../ui/format.ts'
 import { useRowNavigation } from '../../ui/rowNavigation.ts'
 import { ClassTag } from '../../ui/tags.tsx'
+import { OldTag } from '../plan/OutdatedPlan.tsx'
 import { calcParam, type CalcRef } from './filters.ts'
 import { LevelBar } from './LevelBar.tsx'
 
@@ -85,7 +86,10 @@ export function TargetTable({ rows, showBranch, selected, followFocus, stale, on
                 <td className="p3">
                   <LevelBar onHand={row.onHandQty} coming={row.inTransitQty + row.onOrderQty} target={row.targetQty} reorderPoint={row.reorderPointQty} />
                 </td>
-                <td className="num suggested">{int(row.suggestedQty)}</td>
+                <td className="num suggested">
+                  {row.positionChanged && <OldTag />}
+                  {int(row.suggestedQty)}
+                </td>
                 <td className="num p4">{unitPrice(row.unitCost)}</td>
                 <td className="num">{money(row.suggestedValue)}</td>
               </tr>

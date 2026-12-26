@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useExplanation } from '../../api/queries.ts'
-import type { TargetExplanation } from '../../api/types.ts'
+import type { Position, TargetExplanation } from '../../api/types.ts'
 import { date, dateRanges, dayMonth, dec2, dec4, int, money, percent, plural, unitPrice } from '../../ui/format.ts'
 import { Loading, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
@@ -43,6 +43,7 @@ function Answer({ target }: { target: TargetExplanation }) {
           <ClassTag value={target.safetyStock.classApplied} /> {target.lineName}, {target.branchName}
         </span>
       </div>
+      <Changed then={position} now={target.currentPosition} />
       <p className="verdict" aria-live="polite">
         {suggestedQty === 0
           ? 'Nothing to order: the stock covers the target.'
@@ -69,6 +70,31 @@ function Answer({ target }: { target: TargetExplanation }) {
         <li>
           <i className="mark" /> reorder at {int(reorderPointQty)}
         </li>
+      </ul>
+    </div>
+  )
+}
+
+/** What is different now from what the calculation subtracted. Nothing when it is all the same. */
+function Changed({ then, now }: { then: Position; now: Position }) {
+  const figures = [
+    ['On hand', then.onHandQty, now.onHandQty],
+    ['On open transfers to it', then.inTransitQty, now.inTransitQty],
+    ['On open purchase orders', then.onOrderQty, now.onOrderQty],
+  ] as const
+  const changes = figures.filter(([, before, after]) => before !== after)
+  if (changes.length === 0) return null
+  return (
+    <div className="notice outdated">
+      <p>
+        <strong>This suggestion is old.</strong> After it was calculated:
+      </p>
+      <ul>
+        {changes.map(([label, before, after]) => (
+          <li key={label}>
+            {label}: {int(before)} then, {int(after)} now
+          </li>
+        ))}
       </ul>
     </div>
   )

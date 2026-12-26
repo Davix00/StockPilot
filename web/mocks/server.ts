@@ -1,6 +1,6 @@
 // An in-memory stand-in for the API, for development and tests. Catalog, targets and explanations are a sample of the
 // real API's JSON over the seeded data; totals are worked out from that sample, so they are smaller than the real ones.
-import type { Branch, Dashboard, DemoAccount, Product, PurchaseTarget, Role, Supplier, TargetExplanation } from '../src/api/types.ts'
+import type { Branch, Dashboard, DemoAccount, Position, Product, PurchaseTarget, Role, Supplier, TargetExplanation } from '../src/api/types.ts'
 import { abc } from './abc.ts'
 import abcRun from './data/abc-run.json' with { type: 'json' }
 import branchRows from './data/branches.json' with { type: 'json' }
@@ -20,8 +20,8 @@ import { json, matching, paged, problem } from './respond.ts'
 const branches: Branch[] = branchRows
 const suppliers: Supplier[] = supplierRows
 const products: Product[] = productRows
-const targets: PurchaseTarget[] = targetRows
-const explanations = explanationRows as TargetExplanation[]
+const targets: Omit<PurchaseTarget, 'positionChanged'>[] = targetRows
+const explanations = explanationRows as Omit<TargetExplanation, 'currentPosition'>[]
 const sales = dailySales as [branchId: number, date: string, units: number, value: number][]
 const DC = 1
 const MAX_FAILED_LOGINS = 5
@@ -39,9 +39,8 @@ interface SessionState {
   classified: boolean
   orders: MockOrders
   inventory: MockInventory
-  /** What the last recalculation saw at the distribution center, per product. */
-  onOrder: Map<number, number>
-  received: Map<number, number>
+  /** What the last recalculation saw, per branch and product. */
+  positions: Map<string, Position>
 }
 
 interface Failure {
@@ -132,14 +131,15 @@ export class MockApi {
     this.failedLogins.delete(userName)
     const id = `s${this.nextId++}`
     const orders = new MockOrders()
+    const inventory = new MockInventory({ branches, suppliers, products, targets }, (branchId, productId) => orders.openQty(branchId).get(productId) ?? 0)
+    orders.onReceive = (...receipt) => inventory.receive(...receipt)
     this.sessions.set(id, {
       account,
       planAsOf: this.startPlanned ? dashboardBase.asOf : null,
       classified: this.startPlanned,
       orders,
-      inventory: new MockInventory({ branches, suppliers, products, targets }),
-      onOrder: new Map(),
-      received: new Map(),
+      inventory,
+      positions: positionsNow({ orders, inventory }),
     })
     this.prepareOrders(orders)
     return json(publicAccount(account), 200, { 'Set-Cookie': `mock_session=${id}; Path=/; HttpOnly; SameSite=Strict` })
@@ -153,8 +153,7 @@ export class MockApi {
         return json({ ...abcRun, asOf })
       case '/purchase-targets/recalculate': {
         state.planAsOf = asOf
-        state.onOrder = state.orders.openQty(DC)
-        state.received = state.orders.receivedQty(DC)
+        state.positions = positionsNow(state)
         const suggested = planOf(state).filter((t) => t.suggestedQty > 0)
         return json({
           ...targetRun,
@@ -216,13 +215,13 @@ export class MockApi {
     if (!found) {
       return problem(404, 'Purchase target not found', `There is no purchase target for product ${productId} in branch ${branchId}.`)
     }
-    const onOrderQty = branchId === DC ? (state.onOrder.get(productId) ?? 0) : 0
-    const onHandQty = found.position.onHandQty + (branchId === DC ? (state.received.get(productId) ?? 0) : 0)
-    const totalQty = onHandQty + found.position.inTransitQty + onOrderQty
+    const currentPosition = positionsNow(state).get(keyOf(found)) ?? found.position
+    const position = state.positions.get(keyOf(found)) ?? found.position
     return json({
       ...found,
-      position: { ...found.position, onHandQty, onOrderQty, totalQty },
-      suggestedQty: Math.max(0, found.targetQty - totalQty),
+      position,
+      currentPosition,
+      suggestedQty: Math.max(0, found.targetQty - position.totalQty),
     } satisfies TargetExplanation)
   }
 }
@@ -239,14 +238,31 @@ function checkRole(role: Role, path: string) {
 
 const publicAccount = ({ userName, displayName, role }: DemoAccount) => ({ userName, displayName, role })
 
+const keyOf = ({ branchId, productId }: { branchId: number; productId: number }) => `${branchId}-${productId}`
+
+/** The stock, the open transfers and the open orders of every target of the sample, as they are now. */
+function positionsNow({ orders, inventory }: Pick<SessionState, 'orders' | 'inventory'>) {
+  const open = new Map(branches.map((b) => [b.id, orders.openQty(b.id)]))
+  return new Map(
+    targets.map(({ branchId, productId }): [string, Position] => {
+      const onHandQty = inventory.onHand(branchId, productId)
+      const inTransitQty = inventory.comingTo(branchId, productId)
+      const onOrderQty = open.get(branchId)?.get(productId) ?? 0
+      return [keyOf({ branchId, productId }), { onHandQty, inTransitQty, onOrderQty, totalQty: onHandQty + inTransitQty + onOrderQty }]
+    }),
+  )
+}
+
 function planOf(state: SessionState): PurchaseTarget[] {
   if (!state.planAsOf) return []
+  const current = positionsNow(state)
   return targets
     .map((t) => {
-      const onOrderQty = t.branchId === DC ? (state.onOrder.get(t.productId) ?? 0) : 0
-      const onHandQty = t.onHandQty + (t.branchId === DC ? (state.received.get(t.productId) ?? 0) : 0)
-      const suggestedQty = Math.max(0, t.targetQty - onHandQty - t.inTransitQty - onOrderQty)
-      return { ...t, onHandQty, onOrderQty, suggestedQty, suggestedValue: Math.round(suggestedQty * t.unitCost * 100) / 100 }
+      const { onHandQty, inTransitQty, onOrderQty, totalQty } = state.positions.get(keyOf(t)) ?? { ...t, totalQty: 0 }
+      const now = current.get(keyOf(t))
+      const positionChanged = now?.onHandQty !== onHandQty || now.inTransitQty !== inTransitQty || now.onOrderQty !== onOrderQty
+      const suggestedQty = Math.max(0, t.targetQty - totalQty)
+      return { ...t, onHandQty, inTransitQty, onOrderQty, positionChanged, suggestedQty, suggestedValue: Math.round(suggestedQty * t.unitCost * 100) / 100 }
     })
     .sort((a, b) => b.suggestedValue - a.suggestedValue || a.sku.localeCompare(b.sku))
 }
@@ -275,6 +291,7 @@ function dashboard(state: SessionState, branchId: number | null): Dashboard {
     skusInStock: branchId === null ? dashboardBase.chainSkusInStock : sum(stock, (b) => b.skusInStock),
     openStockouts: sum(stock, (b) => b.openStockouts),
     planAsOf: state.planAsOf,
+    changedTargets: inScope(planOf(state)).filter((t) => t.positionChanged).length,
     purchaseLines: purchases.length,
     purchaseValue: sum(purchases, (t) => t.suggestedValue),
     transferLines: transfers.length,

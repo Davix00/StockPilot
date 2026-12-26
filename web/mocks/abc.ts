@@ -4,7 +4,7 @@ import summaryData from './data/abc-summaries.json' with { type: 'json' }
 import { json, matching, paged } from './respond.ts'
 
 // Rows: the air springs of three zones and of the Fort Worth and Houston stores. Summaries: every
-// branch, every zone and the chain; those of a zone and the chain add up the classes of their branches.
+// branch, every zone and the chain; those of a zone and the chain add up the classes of their stores, without the distribution center.
 const rows: AbcRow[] = rowData
 const summaries: (AbcSummary & { branchId: number | null; zoneId: number | null })[] = summaryData
 

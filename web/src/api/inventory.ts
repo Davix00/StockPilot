@@ -34,6 +34,8 @@ export interface ProductStock {
   class: string | null
   target: number | null
   suggested: number | null
+  /** The stock, the transfers or the orders are not those the suggestion was calculated with. */
+  positionChanged: boolean
 }
 
 export interface Movement {

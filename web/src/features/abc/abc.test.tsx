@@ -29,7 +29,7 @@ describe('the ABC page', () => {
     expect(row).toHaveTextContent('First 50% of the sales of a line')
     expect(row).toHaveTextContent('99%')
     // One branch counts each product once, so there is nothing to explain.
-    expect(screen.queryByText(/counts once per branch/)).toBeNull()
+    expect(screen.queryByText(/counts once per store/)).toBeNull()
   })
 
   it('filters the products by class and line, in the URL', async () => {
@@ -50,8 +50,7 @@ describe('the ABC page', () => {
     await user.click(await screen.findByRole('radio', { name: 'By zone' }))
     expect(await screen.findByRole('heading', { name: /sales of Central Texas$/ })).toBeVisible()
     expect(screen.getByText('The branch above does not apply here.')).toBeVisible()
-    // The distribution center is in North Texas.
-    expect(screen.getByText(/counts once per branch\.$/)).toBeVisible()
+    expect(screen.getByText(/counts once per store\.$/)).toBeVisible()
     await user.selectOptions(screen.getByLabelText('Zone'), 'South Texas')
     expect(location()).toBe('/abc?branchId=9&level=zone&zoneId=3')
     expect(await screen.findByRole('heading', { name: 'Products by the sales of all of South Texas' })).toBeVisible()
@@ -70,7 +69,7 @@ describe('the ABC page', () => {
   it('recalculates as of the last sale and says that the plan is now behind', async () => {
     const { api, screen, user } = await renderApp({ path: '/abc' })
     await user.click(await screen.findByRole('button', { name: 'Recalculate the classes' }))
-    expect(await screen.findByText(/classes as of Nov 30, 2026\. The plan keeps the old ones/)).toBeVisible()
+    expect(await screen.findByText(/^21,483 classes as of Nov 30, 2026\. The plan keeps the old ones/)).toBeVisible()
     expect(api.calls).toContain('POST /abc/recalculate?asOf=2026-11-30')
     expect(api.calls.some((call) => call.startsWith('POST /purchase-targets'))).toBe(false)
   })
