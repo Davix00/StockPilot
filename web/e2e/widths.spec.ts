@@ -51,6 +51,21 @@ const branchOf = (path: string) => (path === '/purchase-orders' || path.includes
 for (const [language, locale] of [['English', 'en-US'], ['Spanish', 'es-MX']] as const) {
   test.describe(language, () => {
     test.use({ locale })
+
+    test('the orders by status show every column without scrolling', async ({ page }) => {
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      await draftOrders(page)
+      await page.goto('/')
+      const table = page.getByRole('table', { name: await say(page, 'Purchase orders by status', 'Órdenes de compra por estatus') })
+      await expect(table.getByText(/^\$[1-9]/).first()).toBeVisible()
+      for (const width of [1400, 1280, 1200, 1150, 1100, 1000, 768, 390, 360]) {
+        await page.setViewportSize({ width, height: 740 })
+        const hidden = () => table.evaluate((node) => (node.parentElement ? node.parentElement.scrollWidth - node.parentElement.clientWidth : -1))
+        await expect.poll(hidden, `${width} px`).toBe(0)
+      }
+    })
+
     for (const [part, paths] of Object.entries(parts)) {
       for (const scope of ['whole chain', 'one branch']) {
         test(`the ${part} lists fit every width, ${scope}`, async ({ page }) => {

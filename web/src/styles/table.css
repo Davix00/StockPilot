@@ -244,7 +244,8 @@ input[type='search'][aria-invalid],
 .filter-panel .modal-actions {
   position: sticky;
   bottom: calc(-1 * var(--s5));
-  padding-block: var(--s3);
+  margin-inline: -4px;
+  padding: var(--s3) 4px;
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -262,6 +263,11 @@ input[type='search'][aria-invalid],
 /* A few short rows whose name is an ordinary link. */
 .targets.status-table tbody td {
   height: var(--row);
+}
+
+/* Its panel is the narrowest of the page. */
+.status-table tr > * {
+  padding-inline: 5px;
 }
 
 .status-table a.row-link {
@@ -308,5 +314,17 @@ input[type='search'][aria-invalid],
   /* With both buttons there is no room left beside them. */
   .table-bar:has(> button + button) .list-summary {
     flex-basis: 100%;
+  }
+}
+
+/* The bar repeats the value beside it, so it is what goes first; then the longest status takes two lines. */
+@container list (max-width: 289px) {
+  .status-table tr > :last-child {
+    display: none;
+  }
+
+  .status-table tbody tr > :first-child,
+  .status-table a.row-link {
+    white-space: normal;
   }
 }
