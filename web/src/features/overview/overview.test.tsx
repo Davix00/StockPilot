@@ -15,6 +15,7 @@ it('tells the purchases of the distribution center from the requests of the stor
   const request = screen.getByText('To request from the distribution center').closest('div')
   expect(buy).toHaveTextContent('60 lines')
   expect(request).toHaveTextContent('65 lines')
+  expect(screen.queryByText(/125 lines/)).toBeNull()
 })
 
 it('runs ABC and then the targets, as of the last movement, when there is no plan', async () => {

@@ -479,6 +479,11 @@ tr.selected > * {
   outline-offset: -2px;
 }
 
+.branch-table .row-link {
+  display: flex;
+}
+
+.branch-table .name,
 .targets .name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -522,7 +527,12 @@ tr.selected > * {
     gap: 0;
   }
 
-  .targets .name {
+  .branch-table .row-link {
+  display: flex;
+}
+
+.branch-table .name,
+.targets .name {
     max-width: 100%;
     color: var(--ink-2);
   }

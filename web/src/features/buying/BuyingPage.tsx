@@ -28,7 +28,7 @@ export function BuyingPage() {
   const targets = useTargets({ branchId: branch?.id ?? null, supplierId, onlySuggested, page, pageSize: PAGE_SIZE }, ready)
 
   const isStore = branch !== null && !branch.isDistributionCenter
-  const hasPlan = summary.data !== undefined && summary.data.planAsOf !== null
+  const { asOf = null, planAsOf = null } = summary.data ?? {}
   const list = targets.data
 
   const openCalc = (ref: CalcRef, options?: { replace?: boolean }) => updateParams({ calc: calcParam(ref) }, options)
@@ -67,8 +67,12 @@ export function BuyingPage() {
         <ProblemView error={error} onRetry={retry} />
       ) : !summary.data ? (
         <Loading label="Loading the plan" />
-      ) : !hasPlan ? (
-        <NoPlan asOf={summary.data.asOf} />
+      ) : asOf === null ? (
+        <EmptyState title="No stock movements yet">
+          <p>The plan is calculated from the sales in the ledger, and the ledger is empty.</p>
+        </EmptyState>
+      ) : planAsOf === null ? (
+        <NoPlan asOf={asOf} />
       ) : (
         <>
           <div className="toolbar">
@@ -95,7 +99,7 @@ export function BuyingPage() {
               Only suggested
             </label>
             <div className="toolbar-actions">
-              <PlanRunner asOf={summary.data.asOf} label="Recalculate the plan" />
+              <PlanRunner asOf={asOf} label="Recalculate the plan" />
               {can(role, 'draftOrders') && !isStore && (
                 <button type="button" className="primary" onClick={() => setDrafting(true)}>
                   Draft purchase orders
@@ -107,14 +111,18 @@ export function BuyingPage() {
           <div className={calc && !narrow ? 'work with-panel' : 'work'}>
             <section className="list" aria-label="Purchase targets">
               <p className="list-summary">
-                {isStore || branch ? (
+                {!isStore && (
                   <>
-                    <strong>{moneyShort(summary.data.suggestedValue)}</strong> suggested in {plural(summary.data.suggestedLines, 'line')}, plan of{' '}
-                    {date(summary.data.planAsOf ?? summary.data.asOf)}.
+                    <strong>{moneyShort(summary.data.purchaseValue)}</strong> to buy in {plural(summary.data.purchaseLines, 'line')}.{' '}
                   </>
-                ) : (
-                  <>Plan of {date(summary.data.planAsOf ?? summary.data.asOf)}, listed by branch.</>
                 )}
+                {!branch?.isDistributionCenter && (
+                  <>
+                    <strong>{moneyShort(summary.data.transferValue)}</strong> to request in {plural(summary.data.transferLines, 'line')}.{' '}
+                  </>
+                )}
+                Plan of {date(planAsOf)}
+                {branch === null && ', listed by branch'}.
               </p>
               {!list ? (
                 <Loading label="Loading targets" />
@@ -185,8 +193,8 @@ export function BuyingPage() {
           </div>
         </>
       )}
-      {drafting && dc && summary.data && (
-        <DraftOrders dc={dc} asOf={summary.data.asOf} filtered={supplierId !== null} onClose={() => setDrafting(false)} />
+      {drafting && dc && asOf && (
+        <DraftOrders dc={dc} asOf={asOf} filtered={supplierId !== null} onClose={() => setDrafting(false)} />
       )}
     </div>
   )

@@ -3,15 +3,13 @@ import { useDashboard } from '../../api/queries.ts'
 import type { Dashboard, DashboardBranch, PurchaseOrderStatus } from '../../api/types.ts'
 import { useScope, useUpdateParams, type Scope } from '../../shell/scope.ts'
 import { date, int, money, moneyShort, plural } from '../../ui/format.ts'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
 import { NoPlan, PlanRunner } from '../plan/PlanRunner.tsx'
 import { SalesChart } from './SalesChart.tsx'
 
 export function OverviewPage() {
   const scope = useScope()
   const dashboard = useDashboard(scope.branch?.id ?? null, scope.ready)
-  // The chain's total mixes the distribution center's purchases with the stores' transfer requests; this tells them apart.
-  const dcDashboard = useDashboard(scope.dc?.id ?? null, scope.dc !== null && scope.branch === null)
   const { data, error, isPlaceholderData, refetch } = dashboard
 
   return (
@@ -19,11 +17,16 @@ export function OverviewPage() {
       <title>Overview - StockPilot</title>
       <header className="page-head">
         <h1>{scope.branch?.name ?? 'Whole chain'}</h1>
-        {data && <p className="muted">Figures as of {date(data.asOf)}, the last day with stock movements.</p>}
+        {data?.asOf && <p className="muted">Figures as of {date(data.asOf)}, the last day with stock movements.</p>}
       </header>
       {error && <ProblemView error={error} onRetry={refetch} />}
       {!data && !error && <Loading label="Loading the overview" />}
-      {data && (
+      {data?.asOf === null && (
+        <EmptyState title="No stock movements yet">
+          <p>The figures appear here once the first movement is posted.</p>
+        </EmptyState>
+      )}
+      {data?.asOf && (
         <div className={isPlaceholderData ? 'overview stale' : 'overview'} aria-busy={isPlaceholderData}>
           <dl className="figures">
             <div>
@@ -45,7 +48,7 @@ export function OverviewPage() {
           </dl>
           <section className="panel area-plan" aria-labelledby="plan-title">
             <h2 id="plan-title">Purchase plan</h2>
-            {data.planAsOf === null ? <NoPlan asOf={data.asOf} /> : <PlanSummary data={data} planAsOf={data.planAsOf} scope={scope} dc={dcDashboard.data} />}
+            {data.planAsOf === null ? <NoPlan asOf={data.asOf} /> : <PlanSummary data={data} asOf={data.asOf} planAsOf={data.planAsOf} scope={scope} />}
           </section>
           <section className="panel area-sales" aria-labelledby="sales-title">
             <h2 id="sales-title">Daily sales</h2>
@@ -55,54 +58,51 @@ export function OverviewPage() {
             <h2 id="orders-title">Purchase orders by status</h2>
             <OrdersByStatus rows={data.ordersByStatus} />
           </section>
-          <section className="panel area-branches" aria-labelledby="branches-title">
-            <h2 id="branches-title">Branches</h2>
-            <BranchTable rows={data.branches} selected={scope.branch?.id ?? null} />
-          </section>
+          {data.branchId === null && (
+            <section className="panel area-branches" aria-labelledby="branches-title">
+              <h2 id="branches-title">Branches</h2>
+              <BranchTable rows={data.branches} />
+            </section>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-function PlanSummary({ data, planAsOf, scope, dc }: { data: Dashboard; planAsOf: string; scope: Scope; dc: Dashboard | undefined }) {
+function PlanSummary({ data, asOf, planAsOf, scope }: { data: Dashboard; asOf: string; planAsOf: string; scope: Scope }) {
+  // Buying and moving stock are different money: they are shown apart and never added.
   const isStore = scope.branch !== null && !scope.branch.isDistributionCenter
-  const buying = scope.branch === null ? dc : isStore ? undefined : data
-  const transfers =
-    scope.branch === null
-      ? dc && { lines: data.suggestedLines - dc.suggestedLines, value: data.suggestedValue - dc.suggestedValue }
-      : isStore
-        ? { lines: data.suggestedLines, value: data.suggestedValue }
-        : undefined
+  const isDc = scope.branch?.isDistributionCenter === true
   return (
     <>
       <p className="muted">Calculated as of {date(planAsOf)}.</p>
       <dl className="plan-lines">
-        {buying && scope.dc && (
+        {!isStore && scope.dc && (
           <div>
             <dt>
               To buy from suppliers
               <Link to={`/what-to-buy?branchId=${scope.dc.id}`}>Open what to buy</Link>
             </dt>
             <dd>
-              <strong>{moneyShort(buying.suggestedValue)}</strong> {plural(buying.suggestedLines, 'line')}
+              <strong>{moneyShort(data.purchaseValue)}</strong> {plural(data.purchaseLines, 'line')}
             </dd>
           </div>
         )}
-        {transfers && (
+        {!isDc && (
           <div>
             <dt>
               To request from the distribution center
               <Link to={`/what-to-buy?branchId=${scope.branch?.id ?? 'all'}`}>{isStore ? 'Open the requests' : 'Open every branch'}</Link>
             </dt>
             <dd>
-              <strong>{moneyShort(transfers.value)}</strong> {plural(transfers.lines, 'line')}
+              <strong>{moneyShort(data.transferValue)}</strong> {plural(data.transferLines, 'line')}
             </dd>
           </div>
         )}
       </dl>
-      {planAsOf < data.asOf && <p className="notice">Stock has moved since this plan. Recalculate it before you order.</p>}
-      <PlanRunner asOf={data.asOf} label="Recalculate the plan" />
+      {planAsOf < asOf && <p className="notice">Stock has moved since this plan. Recalculate it before you order.</p>}
+      <PlanRunner asOf={asOf} label="Recalculate the plan" />
     </>
   )
 }
@@ -145,7 +145,7 @@ function OrdersByStatus({ rows }: { rows: Dashboard['ordersByStatus'] }) {
   )
 }
 
-function BranchTable({ rows, selected }: { rows: DashboardBranch[]; selected: number | null }) {
+function BranchTable({ rows }: { rows: DashboardBranch[] }) {
   const updateParams = useUpdateParams()
   const max = Math.max(...rows.map((row) => row.inventoryValue), 1)
   const sorted = rows.toSorted((a, b) => b.inventoryValue - a.inventoryValue)
@@ -157,16 +157,16 @@ function BranchTable({ rows, selected }: { rows: DashboardBranch[]; selected: nu
           <th scope="col" className="num">Inventory value</th>
           <td className="wide-only" />
           <th scope="col" className="num">
-            <span className="wide-only">Open </span>stockouts
+            Stockouts
           </th>
         </tr>
       </thead>
       <tbody>
         {sorted.map((row) => (
-          <tr key={row.branchId} className={row.branchId === selected ? 'selected' : ''}>
+          <tr key={row.branchId}>
             <td>
-              <button type="button" className="row-link" aria-pressed={row.branchId === selected} onClick={() => updateParams({ branchId: String(row.branchId) })}>
-                <span className="sku">{row.code}</span> {row.name}
+              <button type="button" className="row-link" onClick={() => updateParams({ branchId: String(row.branchId) })}>
+                <span className="sku">{row.code}</span> <span className="name">{row.name}</span>
               </button>
             </td>
             <td className="num">{money(row.inventoryValue)}</td>

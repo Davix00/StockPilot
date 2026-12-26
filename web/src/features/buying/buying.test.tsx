@@ -79,7 +79,7 @@ it('drafts orders after a confirmation, and a new plan counts them', async () =>
 
   await user.click(confirm.getByRole('button', { name: 'Draft the orders' }))
   const result = within(await screen.findByRole('dialog', { name: 'Purchase orders drafted' }))
-  expect(result.getByText(/orders created and 0 extended with 60 lines/)).toBeVisible()
+  expect(result.getByText('13 orders created with 60 lines.')).toBeVisible()
   expect(api.calls).toContain('POST /purchase-orders/suggest?branchId=1')
 
   await user.click(result.getByRole('button', { name: 'Recalculate the plan' }))

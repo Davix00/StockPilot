@@ -25,7 +25,7 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
     )
   }
 
-  const lines = plan.data?.suggestedLines ?? 0
+  const lines = plan.data?.purchaseLines ?? 0
   return (
     <Modal title={`Draft purchase orders for ${dc.name}`} onClose={onClose}>
       {plan.error ? (
@@ -37,7 +37,7 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
       ) : (
         <>
           <p>
-            This turns <strong>{plural(lines, 'suggested line')}</strong> worth <strong>{moneyShort(plan.data.suggestedValue)}</strong> into draft
+            This turns <strong>{plural(lines, 'suggested line')}</strong> worth <strong>{moneyShort(plan.data.purchaseValue)}</strong> into draft
             orders, one per supplier, at today’s product costs.
           </p>
           <ul>
@@ -68,7 +68,7 @@ function DraftResult({ result, asOf }: { result: SuggestResult; asOf: string }) 
       <p role="status">
         {result.linesAdded === 0
           ? 'No new lines: every suggestion was already on an open draft.'
-          : `${plural(result.ordersCreated, 'order')} created and ${int(result.ordersUpdated)} extended with ${plural(result.linesAdded, 'line')}.`}
+          : `${plural(result.ordersCreated, 'order')} created${result.ordersUpdated > 0 ? ` and ${plural(result.ordersUpdated, 'open draft')} extended` : ''} with ${plural(result.linesAdded, 'line')}.`}
         {result.linesSkipped > 0 && ` ${plural(result.linesSkipped, 'line')} skipped because an open draft already has the product.`}
       </p>
       {result.orders.length > 0 && (

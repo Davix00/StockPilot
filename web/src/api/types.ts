@@ -69,18 +69,23 @@ export interface DashboardBranch {
 }
 
 export interface Dashboard {
-  /** Date of the last ledger movement, not today. */
-  asOf: string
+  /** Date of the last ledger movement, not today; null while the ledger is empty. */
+  asOf: string | null
   branchId: number | null
   inventoryValue: number
   skusInStock: number
   openStockouts: number
   /** Null when targets were never calculated. */
   planAsOf: string | null
-  suggestedLines: number
-  suggestedValue: number
+  /** What the distribution center should buy from suppliers. */
+  purchaseLines: number
+  purchaseValue: number
+  /** What the stores should request from the distribution center. */
+  transferLines: number
+  transferValue: number
   ordersByStatus: { status: PurchaseOrderStatus; count: number; value: number }[]
   dailySales: DailySales[]
+  /** Every branch, or only the one asked for. */
   branches: DashboardBranch[]
 }
 

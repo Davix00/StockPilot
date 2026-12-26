@@ -246,6 +246,8 @@ function dashboard(state: SessionState, branchId: number | null): Dashboard {
   const inScope = <T extends { branchId: number }>(rows: T[]) => rows.filter((row) => branchId === null || row.branchId === branchId)
   const stock = inScope(dashboardBase.branches)
   const suggested = inScope(planOf(state)).filter((t) => t.suggestedQty > 0)
+  const purchases = suggested.filter((t) => t.branchId === DC)
+  const transfers = suggested.filter((t) => t.branchId !== DC)
   const drafts = branchId === null || branchId === DC ? [...state.drafted] : []
   const cost = (productId: number) => targets.find((t) => t.productId === productId)?.unitCost ?? 0
   const suppliersOnDraft = new Set(drafts.map(([productId]) => targets.find((t) => t.productId === productId)?.supplierId))
@@ -267,15 +269,17 @@ function dashboard(state: SessionState, branchId: number | null): Dashboard {
     skusInStock: branchId === null ? dashboardBase.chainSkusInStock : sum(stock, (b) => b.skusInStock),
     openStockouts: sum(stock, (b) => b.openStockouts),
     planAsOf: state.planAsOf,
-    suggestedLines: suggested.length,
-    suggestedValue: sum(suggested, (t) => t.suggestedValue),
+    purchaseLines: purchases.length,
+    purchaseValue: sum(purchases, (t) => t.suggestedValue),
+    transferLines: transfers.length,
+    transferValue: sum(transfers, (t) => t.suggestedValue),
     ordersByStatus: (['Draft', 'Approved', 'PartiallyReceived', 'Received', 'Cancelled'] as const).map((status) => ({
       status,
       count: status === 'Draft' ? suppliersOnDraft.size : 0,
       value: status === 'Draft' ? sum(drafts, ([productId, qty]) => qty * cost(productId)) : 0,
     })),
     dailySales: [...days].map(([date, day]) => ({ date, ...day })),
-    branches: branches.map((b) => {
+    branches: inScope(branches.map((b) => ({ ...b, branchId: b.id }))).map((b) => {
       const row = dashboardBase.branches.find((d) => d.branchId === b.id)
       return { branchId: b.id, code: b.code, name: b.name, inventoryValue: row?.inventoryValue ?? 0, openStockouts: row?.openStockouts ?? 0 }
     }),
