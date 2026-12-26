@@ -1,8 +1,11 @@
+import { useLocation, useNavigate } from 'react-router'
 import { useScope, useUpdateParams } from './scope.ts'
 
 export function BranchSelect() {
   const { branch, dc, branches, ready } = useScope()
   const updateParams = useUpdateParams()
+  const navigate = useNavigate()
+  const [, module, document] = useLocation().pathname.split('/')
   const stores = branches.filter((b) => !b.isDistributionCenter)
   const zones = [...new Set(stores.map((b) => b.zoneName))]
 
@@ -12,7 +15,11 @@ export function BranchSelect() {
       <select
         value={branch?.id ?? 'all'}
         disabled={!ready}
-        onChange={(event) => updateParams({ branchId: event.target.value, page: null, calc: null })}
+        onChange={({ target: { value } }) => {
+          // A document belongs to its own branch, so choosing one there goes back to the list.
+          if (document) void navigate(`/${module}?branchId=${value}`)
+          else updateParams({ branchId: value, page: null, calc: null })
+        }}
       >
         <option value="all">Whole chain</option>
         {dc && (
