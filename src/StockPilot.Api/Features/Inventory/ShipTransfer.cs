@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -9,6 +10,7 @@ public static class ShipTransfer
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/transfers/{id:int}/ship", HandleAsync)
            .WithName("ShipTransfer")
+           .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Ship a transfer")
            .WithDescription(
                "Draft -> InTransit. Writes a TransferOut movement per line at the origin, all or nothing; 409 with `shortages` " +

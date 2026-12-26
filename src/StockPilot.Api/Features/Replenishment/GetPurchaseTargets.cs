@@ -82,7 +82,7 @@ public static class GetPurchaseTargets
            .WithDescription(
                "Stored purchase targets, paginated: per branch, the biggest suggested buys (by value) first. " +
                "`onlySuggested=true` keeps the rows with something to order; filter by `branchId` and `supplierId`. " +
-               "GET /purchase-targets/{branchId}/{productId} explains one of them step by step.")
+               "GET /api/purchase-targets/{branchId}/{productId} explains one of them step by step.")
            .ProducesValidationProblem();
 
     public static async Task<Ok<PagedResponse<PurchaseTargetListItem>>> HandleAsync(

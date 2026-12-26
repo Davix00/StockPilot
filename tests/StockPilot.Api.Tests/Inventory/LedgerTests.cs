@@ -21,7 +21,7 @@ public sealed class LedgerTests(InventoryFixture fixture)
         await _client.PostMovementsOkAsync(fixture.StoreId, DirectMovementType.Sale, new DateTimeOffset(2026, 12, 2, 17, 0, 0, TimeSpan.Zero), new MovementLine(productId, 4));
         await _client.PostMovementsOkAsync(fixture.StoreId, DirectMovementType.Adjustment, new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero), new MovementLine(productId, -1));
 
-        var ledger = await GetAllAsync($"/products/{productId}/movements?branchId={fixture.StoreId}");
+        var ledger = await GetAllAsync($"/api/products/{productId}/movements?branchId={fixture.StoreId}");
 
         Assert.True(ledger.Count > 3);
         Assert.All(ledger, m => Assert.Equal(fixture.StoreId, m.BranchId));
@@ -42,11 +42,11 @@ public sealed class LedgerTests(InventoryFixture fixture)
     public async Task GetProductMovements_date_window_keeps_the_balance_of_earlier_movements()
     {
         var productId = fixture.ReserveProduct();
-        var ledger = await GetAllAsync($"/products/{productId}/movements?branchId={fixture.ReadOnlyStoreId}");
+        var ledger = await GetAllAsync($"/api/products/{productId}/movements?branchId={fixture.ReadOnlyStoreId}");
         var from = DateOnly.FromDateTime(ledger[ledger.Count / 3].OccurredAt.UtcDateTime);
         var to = DateOnly.FromDateTime(ledger[2 * ledger.Count / 3].OccurredAt.UtcDateTime);
 
-        var window = await GetAllAsync($"/products/{productId}/movements?branchId={fixture.ReadOnlyStoreId}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
+        var window = await GetAllAsync($"/api/products/{productId}/movements?branchId={fixture.ReadOnlyStoreId}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}");
 
         var expected = ledger.Where(m => DateOnly.FromDateTime(m.OccurredAt.UtcDateTime) >= from && DateOnly.FromDateTime(m.OccurredAt.UtcDateTime) <= to).ToList();
         // Same rows with the same balances: movements before the window still count toward the running balance.
@@ -59,7 +59,7 @@ public sealed class LedgerTests(InventoryFixture fixture)
     {
         var productId = fixture.ReserveProduct();
 
-        var ledger = await GetAllAsync($"/products/{productId}/movements");
+        var ledger = await GetAllAsync($"/api/products/{productId}/movements");
 
         await using var connection = await fixture.OpenConnectionAsync();
         var stock = (await connection.QueryAsync<(int BranchId, int OnHand)>(new CommandDefinition(
@@ -74,7 +74,7 @@ public sealed class LedgerTests(InventoryFixture fixture)
     [Fact]
     public async Task GetProductMovements_for_an_unknown_branch_returns_no_rows()
     {
-        var page = await (await _client.GetAsync("/products/1/movements?branchId=999999", Ct)).ShouldBeOkAsync<PagedResponse<ProductMovementItem>>();
+        var page = await (await _client.GetAsync("/api/products/1/movements?branchId=999999", Ct)).ShouldBeOkAsync<PagedResponse<ProductMovementItem>>();
 
         Assert.Equal(0, page.TotalCount);
     }
@@ -82,7 +82,7 @@ public sealed class LedgerTests(InventoryFixture fixture)
     [Fact]
     public async Task GetProductMovements_for_an_unknown_product_returns_not_found_problem()
     {
-        var response = await _client.GetAsync("/products/999999/movements", Ct);
+        var response = await _client.GetAsync("/api/products/999999/movements", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Product not found", problem.Title);
@@ -95,7 +95,7 @@ public sealed class LedgerTests(InventoryFixture fixture)
     [InlineData("branchId=0", "branchId")]
     public async Task GetProductMovements_with_invalid_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.GetAsync($"/products/1/movements?{query}", Ct);
+        var response = await _client.GetAsync($"/api/products/1/movements?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }
@@ -103,7 +103,7 @@ public sealed class LedgerTests(InventoryFixture fixture)
     [Fact]
     public async Task GetProductMovements_accepts_extreme_dates()
     {
-        var page = await (await _client.GetAsync("/products/1/movements?from=0001-01-01&to=9999-12-31&pageSize=1", Ct))
+        var page = await (await _client.GetAsync("/api/products/1/movements?from=0001-01-01&to=9999-12-31&pageSize=1", Ct))
             .ShouldBeOkAsync<PagedResponse<ProductMovementItem>>();
 
         Assert.True(page.TotalCount > 0);

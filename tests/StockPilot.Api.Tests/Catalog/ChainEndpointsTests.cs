@@ -12,7 +12,7 @@ public sealed class ChainEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetZones_returns_the_three_zones_with_their_branch_counts()
     {
-        var zones = await (await _client.GetAsync("/zones", Ct)).ShouldBeOkAsync<List<ZoneResponse>>();
+        var zones = await (await _client.GetAsync("/api/zones", Ct)).ShouldBeOkAsync<List<ZoneResponse>>();
 
         Assert.Equal(["CENTRAL", "NORTH", "SOUTH"], zones.Select(z => z.Code));
         Assert.Equal(12, zones.Sum(z => z.BranchCount));
@@ -21,7 +21,7 @@ public sealed class ChainEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetBranches_returns_every_branch_and_a_single_distribution_center()
     {
-        var branches = await (await _client.GetAsync("/branches", Ct)).ShouldBeOkAsync<List<BranchResponse>>();
+        var branches = await (await _client.GetAsync("/api/branches", Ct)).ShouldBeOkAsync<List<BranchResponse>>();
 
         Assert.Equal(12, branches.Count);
         var distributionCenter = Assert.Single(branches, b => b.IsDistributionCenter);
@@ -31,10 +31,10 @@ public sealed class ChainEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetBranches_filters_by_zone()
     {
-        var zones = await (await _client.GetAsync("/zones", Ct)).ShouldBeOkAsync<List<ZoneResponse>>();
+        var zones = await (await _client.GetAsync("/api/zones", Ct)).ShouldBeOkAsync<List<ZoneResponse>>();
         var south = zones.Single(z => z.Code == "SOUTH");
 
-        var branches = await (await _client.GetAsync($"/branches?zoneId={south.Id}", Ct)).ShouldBeOkAsync<List<BranchResponse>>();
+        var branches = await (await _client.GetAsync($"/api/branches?zoneId={south.Id}", Ct)).ShouldBeOkAsync<List<BranchResponse>>();
 
         Assert.Equal(south.BranchCount, branches.Count);
         Assert.All(branches, b => Assert.Equal(south.Id, b.ZoneId));
@@ -43,7 +43,7 @@ public sealed class ChainEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetBranches_with_invalid_zone_id_returns_validation_problem()
     {
-        var response = await _client.GetAsync("/branches?zoneId=0", Ct);
+        var response = await _client.GetAsync("/api/branches?zoneId=0", Ct);
 
         await response.ShouldBeValidationProblemAsync("zoneId");
     }
@@ -51,7 +51,7 @@ public sealed class ChainEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetSuppliers_returns_suppliers_with_lead_times_matching_their_origin()
     {
-        var suppliers = await (await _client.GetAsync("/suppliers", Ct)).ShouldBeOkAsync<List<SupplierResponse>>();
+        var suppliers = await (await _client.GetAsync("/api/suppliers", Ct)).ShouldBeOkAsync<List<SupplierResponse>>();
 
         Assert.Equal(6, suppliers.Count);
         Assert.Equal(["CN", "MX", "US"], suppliers.Select(s => s.Origin).Distinct().Order());
@@ -62,7 +62,7 @@ public sealed class ChainEndpointsTests(ApiFixture fixture)
     [Fact]
     public async Task GetProductLines_returns_lines_with_product_counts()
     {
-        var lines = await (await _client.GetAsync("/product-lines", Ct)).ShouldBeOkAsync<List<ProductLineResponse>>();
+        var lines = await (await _client.GetAsync("/api/product-lines", Ct)).ShouldBeOkAsync<List<ProductLineResponse>>();
 
         Assert.Equal(10, lines.Count);
         Assert.Equal(60, lines.Sum(l => l.ProductCount));

@@ -1,4 +1,5 @@
 using StockPilot.Api.Features.Abc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.Catalog;
 using StockPilot.Api.Features.Inventory;
 using StockPilot.Api.Features.PurchaseOrders;
@@ -11,6 +12,7 @@ var migrateOnly = args.Contains("--migrate");
 var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--migrate").ToArray());
 
 builder.Services.AddInfrastructure();
+builder.Services.AddSignIn(builder.Environment);
 
 var app = builder.Build();
 
@@ -25,10 +27,14 @@ if (migrateOnly || app.Configuration.GetValue<bool>("Database:MigrateOnStartup")
 
 app.UseInfrastructure();
 
-app.MapCatalogEndpoints();
-app.MapInventoryEndpoints();
-app.MapAbcEndpoints();
-app.MapReplenishmentEndpoints();
-app.MapPurchaseOrderEndpoints();
+// Everything under /api needs a session; the few anonymous endpoints say so themselves (see AuthEndpoints).
+var api = app.MapGroup(ApiRoutes.Prefix).RequireAuthorization().ProducesProblem(StatusCodes.Status401Unauthorized);
+
+api.MapAuthEndpoints();
+api.MapCatalogEndpoints();
+api.MapInventoryEndpoints();
+api.MapAbcEndpoints();
+api.MapReplenishmentEndpoints();
+api.MapPurchaseOrderEndpoints();
 
 app.Run();

@@ -17,7 +17,7 @@ public sealed class BranchStockTests(InventoryFixture fixture)
     [Fact]
     public async Task GetBranchStock_lists_every_product_of_the_branch_ordered_by_sku()
     {
-        var page = await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=100");
+        var page = await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=100");
 
         Assert.Equal(SeededProductCount, page.TotalCount);
         Assert.Equal(SeededProductCount, page.Items.Count);
@@ -38,7 +38,7 @@ public sealed class BranchStockTests(InventoryFixture fixture)
             "SELECT ProductId, OnHand FROM dbo.Stock WHERE BranchId = @branchId;", new { branchId = fixture.ReadOnlyStoreId }, cancellationToken: Ct)))
             .ToDictionary(r => r.ProductId, r => r.OnHand);
 
-        var page = await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=100");
+        var page = await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=100");
 
         Assert.Equal(expected, page.Items.ToDictionary(i => i.ProductId, i => i.OnHand));
     }
@@ -48,10 +48,10 @@ public sealed class BranchStockTests(InventoryFixture fixture)
     [InlineData(5)]
     public async Task GetBranchStock_below_qty_keeps_the_products_under_the_threshold(int belowQty)
     {
-        var all = await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=100");
+        var all = await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=100");
         var expected = all.Items.Where(i => i.OnHand < belowQty).Select(i => i.ProductId).ToList();
 
-        var page = await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?belowQty={belowQty}&pageSize=100");
+        var page = await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?belowQty={belowQty}&pageSize=100");
 
         Assert.Equal(expected.Count, page.TotalCount);
         Assert.Equal(expected, page.Items.Select(i => i.ProductId));
@@ -60,9 +60,9 @@ public sealed class BranchStockTests(InventoryFixture fixture)
     [Fact]
     public async Task GetBranchStock_search_matches_a_sku_prefix()
     {
-        var item = (await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=1")).Items.Single();
+        var item = (await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?pageSize=1")).Items.Single();
 
-        var page = await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?search={item.Sku}");
+        var page = await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?search={item.Sku}");
 
         Assert.Equal(item.ProductId, Assert.Single(page.Items).ProductId);
     }
@@ -73,7 +73,7 @@ public sealed class BranchStockTests(InventoryFixture fixture)
         var ids = new List<int>();
         for (var pageNumber = 1; pageNumber <= 3; pageNumber++)
         {
-            var page = await GetPageAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?page={pageNumber}&pageSize=25");
+            var page = await GetPageAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?page={pageNumber}&pageSize=25");
             ids.AddRange(page.Items.Select(i => i.ProductId));
         }
 
@@ -84,7 +84,7 @@ public sealed class BranchStockTests(InventoryFixture fixture)
     [Fact]
     public async Task GetBranchStock_for_an_unknown_branch_returns_not_found_problem()
     {
-        var response = await _client.GetAsync("/branches/999999/stock", Ct);
+        var response = await _client.GetAsync("/api/branches/999999/stock", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal("Branch not found", problem.Title);
@@ -96,7 +96,7 @@ public sealed class BranchStockTests(InventoryFixture fixture)
     [InlineData("pageSize=101", "pageSize")]
     public async Task GetBranchStock_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _client.GetAsync($"/branches/{fixture.ReadOnlyStoreId}/stock?{query}", Ct);
+        var response = await _client.GetAsync($"/api/branches/{fixture.ReadOnlyStoreId}/stock?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }

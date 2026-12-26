@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -34,6 +35,7 @@ public static class SuggestPurchaseOrders
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders/suggest", HandleAsync)
            .WithName("SuggestPurchaseOrders")
+           .RequirePolicy(AccessPolicies.Purchasing)
            .WithSummary("Draft purchase orders from purchase suggestions")
            .WithDescription(
                "Turns the branch's purchase targets with `suggestedQty` > 0 into Draft orders, one per supplier, " +

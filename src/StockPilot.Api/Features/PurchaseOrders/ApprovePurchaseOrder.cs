@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -10,6 +11,7 @@ public static class ApprovePurchaseOrder
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-orders/{id:int}/approve", HandleAsync)
            .WithName("ApprovePurchaseOrder")
+           .RequirePolicy(AccessPolicies.Approval)
            .WithSummary("Approve a draft")
            .WithDescription(
                "Draft → Approved. The order needs at least one line. Sets `approvedAt`, and `expectedDate` " +

@@ -1,6 +1,7 @@
 using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Inventory;
@@ -15,6 +16,7 @@ public static class RecordStockoutDays
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/stock/stockout-days", HandleAsync)
            .WithName("RecordStockoutDays")
+           .RequirePolicy(AccessPolicies.Warehousing)
            .WithSummary("Record stockout days of open stockouts")
            .WithDescription(
                "A stockout day is a UTC day an active product spent entirely at zero stock at a branch, as the seeder models " +

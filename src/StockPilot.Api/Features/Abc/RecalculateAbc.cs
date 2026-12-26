@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Abc;
@@ -43,6 +44,7 @@ public static class RecalculateAbc
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/abc/recalculate", HandleAsync)
            .WithName("RecalculateAbc")
+           .RequirePolicy(AccessPolicies.Purchasing)
            .WithSummary("Recalculate the ABC classification")
            .WithDescription(
                "Classifies every active product per branch, per zone and for the whole chain over the `periodDays` days ending on `asOf` " +

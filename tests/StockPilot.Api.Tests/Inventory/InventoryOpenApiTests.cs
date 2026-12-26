@@ -15,14 +15,14 @@ public sealed class InventoryOpenApiTests(InventoryFixture fixture)
         var paths = document.GetProperty("paths");
         foreach (var path in new[]
         {
-            "/branches/{id}/stock", "/products/{id}/movements", "/movements", "/stock/stockout-days",
-            "/transfers", "/transfers/{id}", "/transfers/{id}/ship", "/transfers/{id}/receive",
+            "/api/branches/{id}/stock", "/api/products/{id}/movements", "/api/movements", "/api/stock/stockout-days",
+            "/api/transfers", "/api/transfers/{id}", "/api/transfers/{id}/ship", "/api/transfers/{id}/receive",
         })
         {
             Assert.True(paths.TryGetProperty(path, out _), $"OpenAPI document is missing {path}.");
         }
 
-        var shipParameters = paths.GetProperty("/transfers/{id}/ship").GetProperty("post").GetProperty("parameters").EnumerateArray();
+        var shipParameters = paths.GetProperty("/api/transfers/{id}/ship").GetProperty("post").GetProperty("parameters").EnumerateArray();
         Assert.Contains(shipParameters, p => p.GetProperty("name").GetString() == "If-Match" && p.GetProperty("in").GetString() == "header");
     }
 }

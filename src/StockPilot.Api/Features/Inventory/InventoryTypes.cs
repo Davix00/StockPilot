@@ -13,7 +13,7 @@ public enum MovementType : byte
     Adjustment = 5,
 }
 
-/// <summary>The movement types a client posts directly. Transfers move stock through <c>/transfers</c>.</summary>
+/// <summary>The movement types a client posts directly. Transfers move stock through <c>/api/transfers</c>.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<DirectMovementType>))]
 public enum DirectMovementType : byte
 {

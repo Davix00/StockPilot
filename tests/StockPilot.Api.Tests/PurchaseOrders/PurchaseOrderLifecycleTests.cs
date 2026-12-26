@@ -36,7 +36,7 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await PurchaseOrderClient.ReadOrderAsync(response);
         var order = created.Order;
-        Assert.Equal($"/purchase-orders/{order.Id}", response.Headers.Location?.OriginalString);
+        Assert.Equal($"/api/purchase-orders/{order.Id}", response.Headers.Location?.OriginalString);
         Assert.Equal(PurchaseOrderStatus.Draft, order.Status);
         Assert.Equal(branchId, order.BranchId);
         Assert.Equal(Branch, order.BranchCode);
@@ -299,10 +299,10 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
     [Fact]
     public async Task GetPurchaseOrderById_for_an_unknown_id_returns_not_found_problem()
     {
-        var response = await _api.Http.GetAsync("/purchase-orders/999999", Ct);
+        var response = await _api.Http.GetAsync("/api/purchase-orders/999999", Ct);
 
         var problem = await response.ShouldBeProblemAsync(HttpStatusCode.NotFound);
-        Assert.Equal("GET /purchase-orders/999999", problem.Instance);
+        Assert.Equal("GET /api/purchase-orders/999999", problem.Instance);
     }
 
     [Fact]
@@ -314,8 +314,8 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
         var approved = await _api.CreateInStatusAsync(PurchaseOrderStatus.Approved, branchId, products[0], products[1]);
         var supplierId = products[0].SupplierId;
 
-        var approvedPage = await GetPageAsync($"/purchase-orders?status=Approved&supplierId={supplierId}&branchId={branchId}&pageSize=100");
-        var allPage = await GetPageAsync($"/purchase-orders?supplierId={supplierId}&branchId={branchId}&pageSize=100");
+        var approvedPage = await GetPageAsync($"/api/purchase-orders?status=Approved&supplierId={supplierId}&branchId={branchId}&pageSize=100");
+        var allPage = await GetPageAsync($"/api/purchase-orders?supplierId={supplierId}&branchId={branchId}&pageSize=100");
 
         var item = Assert.Single(approvedPage.Items, i => i.Id == approved.Order.Id);
         Assert.DoesNotContain(approvedPage.Items, i => i.Id == draft.Order.Id);
@@ -345,8 +345,8 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
             await _api.CreateDraftAsync(branchId, products[0]);
         }
 
-        var first = await GetPageAsync($"/purchase-orders?branchId={branchId}&page=1&pageSize=2");
-        var second = await GetPageAsync($"/purchase-orders?branchId={branchId}&page=2&pageSize=2");
+        var first = await GetPageAsync($"/api/purchase-orders?branchId={branchId}&page=1&pageSize=2");
+        var second = await GetPageAsync($"/api/purchase-orders?branchId={branchId}&page=2&pageSize=2");
 
         Assert.True(first.TotalCount >= 3);
         Assert.Equal(2, first.Items.Count);
@@ -363,7 +363,7 @@ public sealed class PurchaseOrderLifecycleTests(PurchaseOrderFixture fixture)
     [InlineData("branchId=0", "branchId")]
     public async Task GetPurchaseOrders_with_out_of_range_parameters_returns_validation_problem(string query, string field)
     {
-        var response = await _api.Http.GetAsync($"/purchase-orders?{query}", Ct);
+        var response = await _api.Http.GetAsync($"/api/purchase-orders?{query}", Ct);
 
         await response.ShouldBeValidationProblemAsync(field);
     }

@@ -27,7 +27,7 @@ public sealed class HostingTests(ApiFixture fixture)
 
         Assert.Equal("StockPilot API", document.GetProperty("info").GetProperty("title").GetString());
         var paths = document.GetProperty("paths");
-        foreach (var path in new[] { "/zones", "/branches", "/suppliers", "/product-lines", "/products", "/products/{id}" })
+        foreach (var path in new[] { "/api/zones", "/api/branches", "/api/suppliers", "/api/product-lines", "/api/products", "/api/products/{id}" })
         {
             Assert.True(paths.TryGetProperty(path, out _), $"OpenAPI document is missing {path}.");
         }

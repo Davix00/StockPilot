@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Dapper;
 using Microsoft.AspNetCore.Http.HttpResults;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.Replenishment;
@@ -52,11 +53,12 @@ public static class RecalculatePurchaseTargets
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPost("/purchase-targets/recalculate", HandleAsync)
            .WithName("RecalculatePurchaseTargets")
+           .RequirePolicy(AccessPolicies.Purchasing)
            .WithSummary("Recalculate purchase targets")
            .WithDescription(
                "Recalculates the purchase target of every active product in one branch (`branchId`) or in every branch, " +
                "as of `asOf` (default: today, UTC). It first records the stockout days of items still at zero stock, as " +
-               "POST /stock/stockout-days does. Demand is averaged over the last `demandDays` days excluding stockout days, " +
+               "POST /api/stock/stockout-days does. Demand is averaged over the last `demandDays` days excluding stockout days, " +
                "with spikes capped at the 95th percentile of the days with sales and a bounded trend factor. " +
                "Target = forecast x (supplier lead time + `reviewPeriodDays`) + safety stock by ABC class; " +
                "suggested = max(0, target - on hand - open transfers in - open purchase orders). A store's suggestion is what " +
@@ -64,7 +66,7 @@ public static class RecalculatePurchaseTargets
                "stores' forecasts, its standard deviation pools theirs (sqrt of the sum of variances) and its service level " +
                "comes from the chain-level ABC class; its position is its own stock, transfers to it and orders for it. " +
                "A run for the distribution center measures every store but stores only its targets; a store run leaves it as it was. " +
-               "Run POST /abc/recalculate first: safety stock depends on the ABC class.")
+               "Run POST /api/abc/recalculate first: safety stock depends on the ABC class.")
            .ProducesValidationProblem()
            .ProducesProblem(StatusCodes.Status404NotFound);
 

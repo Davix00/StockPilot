@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Infrastructure;
 
 namespace StockPilot.Api.Features.PurchaseOrders;
@@ -14,6 +15,7 @@ public static class ReplacePurchaseOrderLines
     public static void Map(IEndpointRouteBuilder app) =>
         app.MapPut("/purchase-orders/{id:int}/lines", HandleAsync)
            .WithName("ReplacePurchaseOrderLines")
+           .RequirePolicy(AccessPolicies.Purchasing)
            .WithSummary("Replace the lines of a draft")
            .WithDescription(
                "Replaces all lines of a Draft order: products not listed are removed, listed ones are added or " +
