@@ -74,7 +74,7 @@ public static class GetProductMovements
 
         WITH {Ledger}
         {query.Count}
-        OPTION (RECOMPILE);
+        {query.Option};
 
         WITH {Ledger},
         PageRows AS (
@@ -87,7 +87,7 @@ public static class GetProductMovements
         JOIN dbo.InventoryMovement AS m ON m.MovementId = l.MovementId
         JOIN dbo.Branch AS b ON b.BranchId = l.BranchId
         ORDER BY {query.OrderBy}
-        OPTION (RECOMPILE);
+        {query.Option};
         """;
 
     public static void Map(IEndpointRouteBuilder app) =>

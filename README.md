@@ -103,6 +103,40 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | | `POST /api/purchase-orders`, `PUT /api/purchase-orders/{id}/lines` | Manual drafts and line edits |
 | | `POST /api/purchase-orders/{id}/approve`, `/cancel`, `/receive` | Approve, cancel, receive goods (partial receipts allowed) |
 
+### Sort and filter by any column
+
+Every list takes `sort` and one filter per column, `f.<field>`. They combine with each other and with the endpoint's own parameters (AND), and every total of the response counts the filtered rows:
+
+```
+GET /api/purchase-targets?branchId=1&sort=-suggestedValue&f.product=valve relay&f.suggestedQty=>100&f.abcClass=AAA,AA
+```
+
+- **Sort.** `sort=field` ascending, `sort=-field` descending, one field. Rows without a value go last both ways. Ties end in a unique key, so the pages never repeat or lose a row. Without `sort`, each list keeps its own order.
+- **Text.** Contains, ignoring case and accents (`valvula` finds `Válvula`). Several words must all appear, in any order. `%`, `_` and `[` are plain characters.
+- **Numbers.** Digits the number contains; `$`, spaces and thousands separators are ignored. They are looked for in the exact number and in the number rounded to the decimals typed, because the screens round: `13.57` finds 13.5672 and `29,878` finds 29877.9. `3` also finds -3; `-3` only negatives, `+3` only positives. Also `>100`, `>=100`, `<5`, `<=5` and `10..20` (both ends included) on the exact value, and `=10`, which compares at the decimals typed. `cumulativeShare` and `targetProgress` are filtered in percentage points: `>80` is above 0.8, and a `%` is ignored.
+- **Dates.** `2026`, `2026-11`, `2026-11-30`, the same operators, and `2026-11-01..2026-11-30`. Days are UTC. Columns with a time also take instants with an offset, `2026-12-26T00:00:00-06:00..2026-12-27T00:00:00-06:00`; an instant that ends a range is not included. Escape the `+` of an offset as `%2B`.
+- **Fixed values.** Codes separated by commas: `Draft,Approved`, `AAA,AA`, `true`.
+- A row without a value matches no filter, and an empty filter is ignored. A filter takes up to 100 characters.
+- An unknown column or a filter that cannot be read is a 400: `unknown_sort`, `unknown_filter` or `invalid_filter`, with the `field` in `params`.
+
+The fields are the properties of the items, plus columns that show two data together, are searched in both and sort by the first: `product` (SKU and name), `supplier` and `branch` (code and name), `source` and `destination` (name and code).
+
+| List | Fields besides the properties of its items | Totals of the filtered rows |
+| --- | --- | --- |
+| `/api/purchase-targets` | `branch`, `product`, `supplier` | `totalCount`, `purchaseLines`, `purchaseValue`, `transferLines`, `transferValue` |
+| `/api/purchase-orders` | `supplier`, `branch` | `totalCount` |
+| `/api/branches/{id}/stock` | `product` | `totalCount`, `stockValue`, `skusInStock` |
+| `/api/movements` | `branch`, `product` | `totalCount` |
+| `/api/products/{id}/movements` | `branch` | `totalCount` |
+| `/api/transfers` | `source`, `destination` | `totalCount` |
+| `/api/products` | `product`, `supplier` | `totalCount` |
+| `/api/suppliers` | `supplier` | none: it returns the whole list, without pages |
+| `/api/abc` | `product`, and `branch` with `level=branch` | `totalCount` |
+
+With `level=zone`, `/api/abc` has no `branch`, `branchId`, `branchCode` or `zoneAbcClass` to sort or filter by. In `/api/movements`, `f.occurredAt` replaces the default 30 days. The balance of a product's ledger does not change with the filters: the rows left out still count.
+
+A request only picks columns from a list written in the code; what it types is always a query parameter and never becomes SQL. The comparisons name their collation, so they do not depend on the server's.
+
 In Development, the OpenAPI document is at `/openapi/v1.json` and the Scalar UI at `/scalar`.
 
 ### Sign-in and roles
@@ -181,6 +215,24 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 | `POST /api/transfers/suggest` | 11 stores, 2 in turn and 9 at once: 7,400 lines, 77,671 units, 1,928 lines short | 24–99 ms (rerun, nothing to add: 15–50 ms) |
 | `GET /api/transfers` | 20,000 generated transfers with 800,000 lines | 14 ms median of 20; 16 ms for 100 rows of one branch |
 
+**Sorting and filtering.** For every list, each column was sorted both ways and filtered with a common and a rare text; the slowest sort, the slowest filter and the slowest of their combinations were then repeated 40 times. Median / 95th percentile in ms:
+
+| List | Rows | No filter | Slowest sort | Slowest filter | Slowest together |
+| --- | --- | --- | --- | --- | --- |
+| `/api/purchase-targets` | 23,436 | 70 / 76 | 122 / 128 | 120 / 137 | 160 / 167 |
+| `/api/purchase-orders` | 5,025, 200,000 lines | 10 / 11 | 55 / 62 | 92 / 97 | 125 / 131 |
+| `/api/branches/1/stock` | 2,000 | 10 / 11 | 14 / 16 | 19 / 20 | 21 / 22 |
+| `/api/transfers` | 20,000, 800,000 lines | 12 / 13 | 107 / 110 | 172 / 244 | 190 / 197 |
+| `/api/products` | 2,000 | 5 / 6 | 10 / 11 | 15 / 16 | 17 / 18 |
+| `/api/suppliers` | 25 | 3 / 4 | 3 / 4 | 4 / 5 | 4 / 5 |
+| `/api/abc` | 21,483 | 49 / 57 | 58 / 70 | 72 / 85 | 80 / 104 |
+| `/api/products/{id}/movements` | 4,332 | 11 / 12 | 21 / 24 | 25 / 29 | 25 / 27 |
+| `/api/movements`, 30 days | 52,854 | 10 / 11 | 41 / 46 | 146 / 151 | 106 / 161 |
+| `/api/movements`, one year | 666,870 | 40 / 41 | 226 / 237 | 275 / 312 | 289 / 334 |
+| `/api/movements`, all two years | 1,287,420 | 24 / 25 | 358 / 379 | 480 / 505 | 561 / 927 |
+
+The orders and transfers are generated ones. No index was added: a contains filter reads every row of the range whatever the index, and the existing ones already hold most columns.
+
 The `GET` lists, the product stock and the dashboard were measured separately, after a first request that is not counted. The transfer suggestions ran on a fresh seed with nothing received from suppliers, so the DC is short on more lines than below. The other rows, except the seeder, come from one end-to-end run on a fresh seed:
 
 1. ABC and targets as of 2026-11-30, repeated for the timings.
@@ -251,7 +303,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 336 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 459 integration tests and runs in about 20 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
@@ -260,6 +312,7 @@ The suite has 336 integration tests and runs in about 20 seconds (longer on the 
 - The transfer suggestion tests cover two stores drawing on the same DC stock, several asking at once, repeats, shipping what was suggested, and reusing the units of a cancelled draft.
 - The access tests take the list of endpoints from the running app, call each one without a session and with every role, and fail when a new endpoint that changes data has no row in the role matrix.
 - The purchase order history tests check the events of a whole order, that a rejected or repeated request leaves none, that a change whose event cannot be written is undone, and what an upgraded database knows about its older orders.
+- The list tests read each list whole, sort and filter it in the test, and compare: every column in both directions, page by page, and every column with every kind of filter. Others cover accents, wildcards, rounding, time zones, totals, errors and SQL injection in the sort, the field and the value. A property of an item that is not a column of its list fails a test.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:

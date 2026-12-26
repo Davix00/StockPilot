@@ -167,8 +167,18 @@ public sealed class ListQuery(ListColumns list, string where, string orderBy, st
         """;
 
     /// <summary>
+    /// Closes both queries. RECOMPILE lets SQL Server drop the parameters that do not apply and pick the plan for these
+    /// filters. It cannot guess how many rows contain a text, so with a filter it also needs two hints:
+    /// - DISABLE_OPTIMIZER_ROWGOAL: otherwise it may expect to fill the page soon and walk the list in its order until it
+    ///   finds enough matches. A word found nowhere then reads the whole ledger row by row (2 s instead of 25 ms).
+    /// - MIN_GRANT_PERCENT: otherwise it may reserve memory for a few rows and finish the joins and the sort on disk.
+    /// </summary>
+    public string Option => filtered.Count > 0
+        ? "OPTION (RECOMPILE, USE HINT('DISABLE_OPTIMIZER_ROWGOAL'), MIN_GRANT_PERCENT = 1)"
+        : "OPTION (RECOMPILE)";
+
+    /// <summary>
     /// The totals and the page. The page finds its keys first and reads everything else for those rows only.
-    /// OPTION (RECOMPILE) lets SQL Server drop the parameters that do not apply and pick the plan for these filters.
     /// </summary>
     /// <param name="select">The columns of the response, with every join of the list at hand.</param>
     /// <param name="keyColumns">The primary key of the table.</param>
@@ -177,7 +187,7 @@ public sealed class ListQuery(ListColumns list, string where, string orderBy, st
         var alias = list.Table[(list.Table.LastIndexOf(' ') + 1)..];
         return $"""
             {Count}
-            OPTION (RECOMPILE);
+            {Option};
 
             WITH PageRows AS (
             SELECT {string.Join(", ", keyColumns.Select(column => $"{alias}.{column}"))}
@@ -188,7 +198,7 @@ public sealed class ListQuery(ListColumns list, string where, string orderBy, st
             JOIN {list.Table} ON {string.Join(" AND ", keyColumns.Select(column => $"{alias}.{column} = r.{column}"))}
             {string.Join('\n', list.Joins.Select(join => join.Sql))}
             ORDER BY {orderBy}
-            OPTION (RECOMPILE);
+            {Option};
             """;
     }
 
