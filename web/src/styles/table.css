@@ -1,0 +1,312 @@
+/* Sorting and filters, the same on every table. */
+.table-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-height: var(--control);
+  margin-bottom: var(--s2);
+}
+
+.table-bar:focus {
+  outline: none;
+}
+
+.table-bar .list-summary {
+  margin-right: auto;
+}
+
+.table-bar .list-summary button {
+  min-height: 24px;
+}
+
+button.sort {
+  position: relative;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  white-space: inherit;
+}
+
+button.sort:hover:not(:disabled) {
+  background: none;
+  color: var(--upright);
+  text-decoration: underline;
+}
+
+th[aria-sort] button.sort {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* In the padding of the cell, so that sorting never moves a column. */
+th[aria-sort] button.sort::after {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 1px);
+  font-size: 7px;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+th[aria-sort='ascending'] button.sort::after {
+  content: '▲';
+  content: '▲' / '';
+}
+
+th[aria-sort='descending'] button.sort::after {
+  content: '▼';
+  content: '▼' / '';
+}
+
+th.num[aria-sort] button.sort::after {
+  right: calc(100% + 1px);
+  left: auto;
+}
+
+.filters td {
+  height: 30px;
+  padding: 0 3px 4px;
+  font-size: var(--text-s);
+}
+
+.filters td > input,
+.filters .filter-drop > button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 5px;
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+
+.filters td > input:focus-visible,
+.filters .filter-drop > button:focus-visible {
+  outline-offset: 0;
+}
+
+.filters .num > input {
+  text-align: right;
+}
+
+.filters input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.filters .filter-drop > button {
+  position: relative;
+  padding-right: 14px;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.filters .filter-drop > button::after {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  content: '▾';
+  content: '▾' / '';
+  transform: translateY(-50%);
+}
+
+.filters .filter-drop > button > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* What is filtering, at a glance. */
+.filters .filter-drop > button.active,
+.filters td > input[value]:not([value='']) {
+  border-color: var(--upright);
+  background: var(--upright-soft);
+  color: var(--ink);
+}
+
+input[type='search'][aria-invalid],
+.filters .filter-drop > button.wrong {
+  border-color: var(--alert-ink);
+  background: var(--alert-soft);
+}
+
+.floating {
+  position: fixed;
+  inset: auto;
+  z-index: 10;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: var(--text-m);
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+
+.filter-hint {
+  padding: var(--s1) var(--s2);
+  font-size: var(--text-s);
+  pointer-events: none;
+}
+
+.filter-hint.wrong {
+  border-color: var(--alert-ink);
+  color: var(--alert-ink);
+}
+
+.filter-box {
+  max-height: min(340px, 60dvh);
+  overflow-y: auto;
+}
+
+.filter-options {
+  display: grid;
+  gap: 2px;
+}
+
+.filter-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 26px;
+  cursor: pointer;
+}
+
+.filter-options .count {
+  margin-left: auto;
+  padding-left: var(--s3);
+}
+
+.filter-days {
+  display: grid;
+  gap: var(--s2);
+}
+
+.filter-days label {
+  display: grid;
+  grid-template-columns: 3.5em 1fr;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* The panel: every column at once, for when the table has no room for them. */
+.modal.filter-panel {
+  width: min(480px, calc(100vw - 2 * var(--s2)));
+}
+
+.filter-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s2);
+}
+
+.filter-sort label:has(select) {
+  display: grid;
+  flex: 1;
+  gap: var(--s1);
+}
+
+.filter-fields {
+  display: grid;
+  gap: var(--s3);
+}
+
+.filter-fields h3 {
+  margin-bottom: var(--s1);
+}
+
+.filter-fields input[type='search'] {
+  width: 100%;
+}
+
+.filter-fields .filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s4);
+}
+
+.filter-whole .error {
+  margin-top: var(--s1);
+  color: var(--alert-ink);
+}
+
+.filter-panel .modal-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--s5));
+  padding-block: var(--s3);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.hidden-lines {
+  margin-top: var(--s2);
+}
+
+.targets .supplier {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A few short rows whose name is an ordinary link. */
+.targets.status-table tbody td {
+  height: var(--row);
+}
+
+.status-table a.row-link {
+  color: var(--upright);
+  text-decoration: underline;
+}
+
+.status-table .bar-cell {
+  width: 20%;
+}
+
+.open-filters {
+  display: none;
+}
+
+/* From the width that hides the first column that can be filtered. */
+@container list (max-width: 1399px) {
+  .open-filters.f4 {
+    display: block;
+  }
+}
+
+@container list (max-width: 1099px) {
+  .open-filters.f3 {
+    display: block;
+  }
+}
+
+@container list (max-width: 859px) {
+  .open-filters.f2 {
+    display: block;
+  }
+}
+
+@container list (max-width: 559px) {
+  .open-filters {
+    display: block;
+  }
+
+  .filters {
+    display: none;
+  }
+
+  /* With both buttons there is no room left beside them. */
+  .table-bar:has(> button + button) .list-summary {
+    flex-basis: 100%;
+  }
+}
