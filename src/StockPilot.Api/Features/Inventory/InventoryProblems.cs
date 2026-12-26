@@ -9,8 +9,8 @@ namespace StockPilot.Api.Features.Inventory;
 public sealed record StockShortage(int BranchId, int ProductId, string Sku, int OnHand, int Requested);
 
 /// <summary>
-/// Maps the business-rule errors raised by the Inventory stored procedures (THROW 51xxx, see the 1001 and 1002
-/// scripts) to RFC 9457 problem details. Anything else is unexpected and stays a 500.
+/// Maps the business-rule errors raised by the Inventory stored procedures (THROW 51xxx, see the 1001, 1002 and
+/// 1004 scripts) to RFC 9457 problem details. Anything else is unexpected and stays a 500.
 /// </summary>
 internal static class InventoryProblems
 {
@@ -21,9 +21,11 @@ internal static class InventoryProblems
     public const int InvalidArgument = 51010;
     public const int UnknownBranch = 51020;
     public const int UnknownProduct = 51021;
+    public const int BranchNotFound = 51022;
     public const int TransferNotFound = 51030;
     public const int TransferVersionMismatch = 51031;
     public const int InvalidTransferTransition = 51032;
+    public const int TransferSuggestionUnavailable = 51033;
 
     private const int MaxShortagesInDetail = 3;
 
@@ -39,9 +41,11 @@ internal static class InventoryProblems
             InvalidArgument => Problem(StatusCodes.Status400BadRequest, "Invalid request", error.Message),
             UnknownBranch => Problem(StatusCodes.Status422UnprocessableEntity, "Unknown branch", error.Message),
             UnknownProduct => Problem(StatusCodes.Status422UnprocessableEntity, "Unknown product", error.Message),
+            BranchNotFound => Problem(StatusCodes.Status404NotFound, "Branch not found", error.Message),
             TransferNotFound => Problem(StatusCodes.Status404NotFound, "Transfer not found", error.Message),
             TransferVersionMismatch => Problem(StatusCodes.Status412PreconditionFailed, "Transfer was modified", error.Message),
             InvalidTransferTransition => Problem(StatusCodes.Status409Conflict, "Invalid transfer status", error.Message),
+            TransferSuggestionUnavailable => Problem(StatusCodes.Status409Conflict, "Transfer not suggested", error.Message),
             _ => null,
         };
 
