@@ -46,7 +46,7 @@ Playwright drives the browser already installed: Edge on Windows, Chrome elsewhe
 | Package | Why |
 | --- | --- |
 | `react`, `react-dom` | The interface |
-| `react-router` | Routes, and the filters kept in the URL |
+| `react-router` | Routes, and the sort and the filters kept in the URL |
 | `@tanstack/react-query` | Server state: caching, cancelling and refreshing after a recalculation |
 | `@fontsource/barlow`, `@fontsource/barlow-condensed` | The typeface, served from this site instead of a third party |
 
@@ -59,7 +59,8 @@ src/api/        the HTTP client, the JSON shapes and every query
 src/auth/       session, roles and the sign-in page
 src/shell/      navigation, branch selector, product search, user menu
 src/features/   one folder per screen; plan/ is shared by Overview and What to buy
-src/ui/         formatting, dialog, states, theme
+src/table/      sorting and filters: the rules, the controls and the URL
+src/ui/         tables, formatting, dialog, states, theme
 src/i18n/       the Spanish and English texts, and the choice between them
 src/styles/     tokens first, then base, shell and screens
 mocks/          the in-memory API and its data
@@ -69,17 +70,31 @@ e2e/            Playwright tests
 
 - **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme and the language are kept in `localStorage`.
 - **Roles decide what a screen offers, not what is allowed.** `src/auth/roles.ts` hides the actions a role lacks. The API checks every call.
-- **The URL holds the state worth sharing:** branch, filters, page and the open calculation.
+- **The URL holds the state worth sharing:** branch, sort, filters, page and the open calculation.
 - **A change never overwrites somebody else's.** Orders are sent back with the version they were read at (`If-Match`). If the order changed meanwhile, the page reads it again, lists the differences and lays what was typed over the new lines.
 - **A store asks, the distribution center buys.** What to buy starts at the distribution center. For a store it shows transfer requests and does not offer to draft purchase orders.
 - **A suggestion is as old as its calculation.** When the stock, the transfers or the orders behind it changed since, the API says so. What to buy and the page of the product mark it “Old” and offer to recalculate; the calculation lists each figure then and now.
 - **What was not recorded is said, not guessed.** Orders older than the history lack some users and dates, and the history says so.
 - **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
 
+## Sorting and filters
+
+Every table sorts by its headers (ascending, descending, back to its usual order) and has a filter under each one. The step-by-step calculation and the summary of the ABC classes do not: their order is part of what they say.
+
+- **One set of rules.** `rules.ts` holds what the [README of the API](../README.md#sort-and-filter-by-any-column) describes. The API applies it to the paged lists, which also filter the pages not on screen. The browser applies it to the tables that arrive whole, and the mock API uses the same file.
+- **In the URL,** with the parameters of the API: `sort=-onHand&f.product=asp`. A page with several tables puts a name before them, as in `orders.sort`. Changing them goes back to the first page. The addresses from before (`q`, `out`, `below`, `status`, `type`, `from`, `to`, `class`, `lineId`, `supplierId`, `origin`) still work and are written the new way with the first change.
+- **Days are those of the reader.** The URL keeps `f.createdAt=2026-11-30`, and the API receives the moments when that day starts and ends here.
+- **A filter that cannot be read** says so at its column and leaves the rows as they were.
+- **On a phone** the filters move to a panel with every column, also those with no room in the table.
+- **In a table to type in** the filters only hide. The lines out of sight still count in the total and are saved or received, and the table says how many they are. A line with an error always shows, and the one being typed in never moves.
+- **Actions on everything say so.** Drafting the purchase orders takes every suggestion of the distribution center, whatever the list shows.
+
+A column sorts by the part it shows first: suppliers by name where there is only the name, products by SKU.
+
 ## Inventory and catalog
 
 - **Stock** belongs to a branch. With the whole chain selected the page offers the branches instead of a total.
-- **Movements** lists the ledger newest first. With one product and every type it adds the running balance. The API gives balances oldest first, so `balance.ts` works out which of its pages hold the rows on screen. Without dates the list ends on the last movement; a button goes back to the 30 days to the last sale.
+- **Movements** lists the ledger newest first. With one product it adds the running balance, as long as the rows are in order of date and no other column filters them; if not, it says why and offers to go back. The API gives balances oldest first, so `balance.ts` works out which of its pages hold the rows on screen. Without dates the list ends on the last movement; a button goes back to the 30 days to the last sale.
 - **Posting and creating by hand** share `features/lines`. The editor shows the stock each line leaves and warns before it goes negative. The API decides: when it refuses, the message names each short line and what was typed stays.
 - **Transfers** send the version the person saw when they decided. If someone changed the transfer meanwhile, the page says so and shows it as it is now. Shipping, receiving and cancelling ask first.
 - **Any change refreshes everything on screen** except the lists that no action changes (branches, suppliers, lines), because stock, documents and plan feed each other.
@@ -132,5 +147,7 @@ The palette comes from a parts warehouse. Pallet racking has blue uprights and o
 | Up, Down, Home, End | Move through the rows of a list; an open calculation follows |
 | Enter | Open the row; in a column of quantities, go to the next one; in a new line of a movement or a transfer, go back to the product search |
 | Up, Down in the quantities of an order | Go to the quantity above or below |
-| Escape | Close the calculation, a dialog or a menu |
+| Enter on a header | Sort by that column |
+| Enter in a filter | Apply it without waiting |
+| Escape | Close the calculation, a dialog, a list of values or a menu |
 | Left, Right | Read the sales chart day by day |
