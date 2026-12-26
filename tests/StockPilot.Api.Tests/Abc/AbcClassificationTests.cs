@@ -188,6 +188,45 @@ public sealed class AbcClassificationTests(AnalyticsFixture fixture)
     }
 
     [Fact]
+    public async Task Summaries_of_the_chain_and_a_zone_leave_the_distribution_center_out()
+    {
+        var s = await Scenario.CreateAsync(fixture);
+        var dc = await s.DistributionCenterIdAsync();
+        var dcZone = await s.ScalarAsync<int>("SELECT ZoneId FROM dbo.Branch WHERE BranchId = @dc;", new { dc });
+        var store = await s.AddBranchAsync();
+        // 100 units leave the distribution center and the store sells 40 of them: 40 sold, not 140.
+        var product = await s.AddProductAsync(await s.AddLineAsync(), await s.AddSupplierAsync("MX", 5), unitCost: 3m);
+        await s.ShipAsync(dc, product, SaleDay, 100);
+        await s.SellAsync(store, product, SaleDay, 40);
+
+        await s.ClassifyChainAsync();
+
+        var chain = await s.GetAsync<AbcSummaryResponse>("/api/abc/summary");
+        var zone = await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?zoneId={dcZone}");
+        var own = await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?branchId={dc}");
+        var activeProducts = await s.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Product WHERE IsActive = 1;");
+        var zoneStores = await s.ScalarAsync<int>("SELECT COUNT(*) FROM dbo.Branch WHERE ZoneId = @dcZone AND IsDistributionCenter = 0;", new { dcZone });
+
+        Assert.Equal(await s.StoreCountAsync() * activeProducts, chain.Products);
+        Assert.Equal(zoneStores * activeProducts, zone.Products);
+        // The same sales as the chain and zone classifications, which rank the stores' sales only.
+        Assert.Equal(await s.ScalarAsync<decimal>("SELECT SUM(SalesValue) FROM dbo.AbcChainClassification;"), chain.SalesValue);
+        Assert.Equal(await s.ScalarAsync<decimal>("SELECT SUM(SalesValue) FROM dbo.AbcZoneClassification WHERE ZoneId = @dcZone;", new { dcZone }), zone.SalesValue);
+        Assert.All(new[] { chain, zone }, summary =>
+        {
+            Assert.False(summary.IsDistributionCenter);
+            Assert.Equal(summary.Products, summary.Classes.Sum(c => c.Products));
+            Assert.Equal(1m, summary.Classes.Sum(c => c.ProductShare), 3);
+            Assert.Equal(1m, summary.Classes.Sum(c => c.SalesShare), 3);
+        });
+
+        // On its own it answers with its products and what it shipped, and says that it is the distribution center.
+        Assert.Equal((dc, true, activeProducts), (own.BranchId ?? 0, own.IsDistributionCenter, own.Products));
+        Assert.True(own.SalesQty >= 100 && own.SalesValue >= 300m, "The units shipped to the stores should count.");
+        Assert.False((await s.GetAsync<AbcSummaryResponse>($"/api/abc/summary?branchId={store}")).IsDistributionCenter);
+    }
+
+    [Fact]
     public async Task Summary_takes_a_branch_or_a_zone_that_exists()
     {
         using var client = fixture.CreateClient();
