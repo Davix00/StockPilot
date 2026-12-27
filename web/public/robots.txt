@@ -1,2 +1,13 @@
+# These only read a page that somebody shares, for its preview.
+User-agent: LinkedInBot
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+User-agent: WhatsApp
+User-agent: Slackbot
+User-agent: Slackbot-LinkExpanding
+User-agent: TelegramBot
+User-agent: Discordbot
+Disallow:
+
 User-agent: *
 Disallow: /

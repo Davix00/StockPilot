@@ -6,6 +6,7 @@ namespace StockPilot.Api.Infrastructure;
 public static class WebAppHosting
 {
     private const string IndexPath = "/index.html";
+    private const string SharedImagePath = "/og.png";
 
     // These answer for themselves: an unknown route below them is a 404 problem, never the web app's page.
     private static readonly PathString[] ServerPaths = [ApiRoutes.Prefix, "/health", "/openapi", "/scalar"];
@@ -37,6 +38,11 @@ public static class WebAppHosting
                 if (file.Context.Request.Path == IndexPath)
                 {
                     file.Context.Response.Headers[HeaderNames.CacheControl] = "no-cache";
+                }
+                else if (file.Context.Request.Path == SharedImagePath)
+                {
+                    // The picture of a shared link keeps its name when it changes, so a day at most.
+                    file.Context.Response.Headers[HeaderNames.CacheControl] = "public, max-age=86400";
                 }
             },
         });

@@ -17,6 +17,7 @@ public sealed class WebAppHostingTests : IDisposable
     public WebAppHostingTests(ApiFixture fixture)
     {
         File.WriteAllText(Path.Combine(_webRoot.FullName, "index.html"), Page);
+        File.WriteAllBytes(Path.Combine(_webRoot.FullName, "og.png"), [0x89, 0x50, 0x4E, 0x47]);
         File.WriteAllText(Path.Combine(_webRoot.CreateSubdirectory("assets").FullName, "app.js"), "// script");
         _host = fixture.Factory.WithWebHostBuilder(builder => builder.UseWebRoot(_webRoot.FullName));
         _client = _host.CreateClient();
@@ -47,6 +48,17 @@ public sealed class WebAppHostingTests : IDisposable
 
         Assert.Equal("// script", await response.Content.ReadAsStringAsync(Ct));
         Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task The_picture_of_a_shared_link_needs_no_session_and_is_kept_for_a_day()
+    {
+        var response = await _client.GetAsync("/og.png", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.Public);
+        Assert.Equal(TimeSpan.FromDays(1), response.Headers.CacheControl?.MaxAge);
     }
 
     [Theory]
