@@ -11,6 +11,22 @@ const LATE_MS = 150
 /** When the last bone that could be seen went away. Undefined at the start: the page comes from the bones of index.html. */
 let lastSeen: number | undefined
 
+/** For the element that has bones, or is one: whether they show at once, and until when they were seen. */
+export function useBones<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const element = ref.current
+    const since = performance.now()
+    // Bones that take over from others show at once: waiting again would be a blink.
+    const now = lastSeen === undefined || since - lastSeen < 50
+    if (now && element) element.dataset.now = ''
+    return () => {
+      if (now || performance.now() - since > LATE_MS) lastSeen = performance.now()
+    }
+  }, [])
+  return ref
+}
+
 interface BoneProps {
   /** In characters, or any length of CSS. */
   w: number | string
@@ -19,17 +35,7 @@ interface BoneProps {
 
 /** The place of one text or control. */
 export function Bone({ w, className }: BoneProps) {
-  const ref = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const bone = ref.current
-    const since = performance.now()
-    // Bones that take over from others show at once: waiting again would be a blink.
-    const now = lastSeen === undefined || since - lastSeen < 50
-    if (now && bone) bone.dataset.now = ''
-    return () => {
-      if (now || performance.now() - since > LATE_MS) lastSeen = performance.now()
-    }
-  }, [])
+  const ref = useBones<HTMLSpanElement>()
   return <span ref={ref} className={classes('bone', className)} aria-hidden="true" style={{ width: typeof w === 'number' ? `${w}ch` : w }} />
 }
 

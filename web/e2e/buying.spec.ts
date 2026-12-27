@@ -71,25 +71,37 @@ test('fits a 360 px phone, with the calculation as a full page', async ({ page }
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`has no WCAG AA violations in the ${colorScheme} theme`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme })
-    const check = (name: string) => expectAccessible(page, name)
-    await page.goto('/login')
-    await expect(page.getByRole('heading', { name: 'Demo accounts' })).toBeVisible()
-    await check('login')
-    await signInAs(page, 'Manager')
-    await check('overview without a plan')
-    await runPlan(page)
-    await check('overview')
-    await page.goto('/what-to-buy?calc=1-1735')
-    await expect(page.getByText(/^Buy 620 units/)).toBeVisible()
-    await check('distribution center calculation')
-    await page.goto('/what-to-buy?branchId=9&calc=9-1735')
-    await expect(page.getByText(/^Request 172 units/)).toBeVisible()
-    await check('store calculation')
-    await page.goto('/what-to-buy')
-    await page.getByRole('button', { name: 'Draft purchase orders' }).click()
-    await expect(page.getByText(/^This turns/)).toBeVisible()
-    await check('draft confirmation')
+  test.describe(`has no WCAG AA violations in the ${colorScheme} theme`, () => {
+    test.use({ colorScheme })
+
+    test('login and overview', async ({ page }) => {
+      await page.goto('/login')
+      await expect(page.getByRole('heading', { name: 'Demo accounts' })).toBeVisible()
+      await expectAccessible(page, 'login')
+      await signInAs(page, 'Manager')
+      await expectAccessible(page, 'overview without a plan')
+      await runPlan(page)
+      await expectAccessible(page, 'overview')
+    })
+
+    test('calculations', async ({ page }) => {
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      await page.goto('/what-to-buy?calc=1-1735')
+      await expect(page.getByText(/^Buy 620 units/)).toBeVisible()
+      await expectAccessible(page, 'distribution center calculation')
+      await page.goto('/what-to-buy?branchId=9&calc=9-1735')
+      await expect(page.getByText(/^Request 172 units/)).toBeVisible()
+      await expectAccessible(page, 'store calculation')
+    })
+
+    test('draft confirmation', async ({ page }) => {
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      await page.goto('/what-to-buy')
+      await page.getByRole('button', { name: 'Draft purchase orders' }).click()
+      await expect(page.getByText(/^This turns/)).toBeVisible()
+      await expectAccessible(page, 'draft confirmation')
+    })
   })
 }

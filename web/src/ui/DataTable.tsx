@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { useId, useState, type ReactNode } from 'react'
+import { memo, useId, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/client.ts'
 import type { Paged } from '../api/types.ts'
@@ -11,7 +11,7 @@ import { TableHead } from '../table/TableHead.tsx'
 import type { View } from '../table/view.ts'
 import { Pager } from './Pager.tsx'
 import { useRowNavigation } from './rowNavigation.ts'
-import { Bone, LoadingStatus } from './Skeleton.tsx'
+import { Bone, LoadingStatus, useBones } from './Skeleton.tsx'
 import { EmptyState, ProblemView } from './states.tsx'
 import { useMessages } from '../i18n/index.ts'
 
@@ -57,21 +57,26 @@ interface TableProps<T> {
 /** What a value of the column takes, more or less. */
 const boneOf = (column: HeadColumn<never>) => column.bone ?? (column.num ? 5 : column.kind === 'time' || column.kind === 'date' ? 11 : column.kind === 'list' ? 7 : 12)
 
-/** The rows of a table that is loading, under its real head. A row in two lines on a phone has them here as well. */
-export function BoneRows<T>({ columns, count, foot = false }: { columns: readonly Column<T>[]; count: number; foot?: boolean }) {
+/**
+ * The rows of a table that is loading, under its real head. A row in two lines on a phone has them here as well.
+ * They are hundreds of blocks, so they are plain elements, drawn once and not again with each answer that the page gets.
+ */
+const BoneRows = memo(function BoneRows({ cells, count, foot = false }: { cells: string; count: number; foot?: boolean }) {
+  const body = useBones<HTMLTableSectionElement>()
+  const columns = cells.split('|').map((cell) => cell.split(':'))
   return (
     <>
-      <tbody className="bones" aria-hidden="true">
+      <tbody ref={body} className="bones" aria-hidden="true">
         {Array.from({ length: count }, (_, row) => (
           <tr key={row}>
-            {columns.map((column, index) => (
-              <td key={index} className={classes(column.num && 'num', column.leaves && `p${column.leaves}`, column.main && 'product', column.className)}>
-                {column.main ? (
+            {columns.map(([width, className], index) => (
+              <td key={index} className={className || undefined}>
+                {width === 'main' ? (
                   <span className="row-link">
-                    <Bone w={9} /> <Bone w={18 + ((row * 7) % 11)} />
+                    <span className="bone" style={{ width: '9ch' }} /> <span className="bone" style={{ width: `${18 + ((row * 7) % 11)}ch` }} />
                   </span>
                 ) : (
-                  column.head && <Bone w={boneOf(column)} />
+                  width && <span className="bone" style={{ width: `${width}ch` }} />
                 )}
               </td>
             ))}
@@ -89,7 +94,16 @@ export function BoneRows<T>({ columns, count, foot = false }: { columns: readonl
       )}
     </>
   )
-}
+})
+
+/** The columns as `BoneRows` takes them: a text, which stays the same while they do. */
+const cellsOf = (columns: readonly Column<never>[]) =>
+  columns
+    .map((column) => {
+      const width = column.main ? 'main' : column.head ? boneOf(column) : ''
+      return `${width}:${classes(column.num && 'num', column.leaves && `p${column.leaves}`, column.main && 'product', column.className) ?? ''}`
+    })
+    .join('|')
 
 /** The table itself. One tab stop for all its rows; the arrows, Home and End move it. */
 function Rows<T>({ label, rows: loaded, bones = 25, foot, rowKey, columns, view, className, isSelected, stale = false, refused, footer, linkState, action }: TableProps<T> & { foot?: boolean }) {
@@ -112,7 +126,7 @@ function Rows<T>({ label, rows: loaded, bones = 25, foot, rowKey, columns, view,
     <div className={stale ? 'table-scroll stale' : 'table-scroll'} aria-busy={stale || !loaded}>
       <table className={classes('targets', !openRow && 'plain', className)} aria-label={label}>
         <TableHead columns={columns} view={view} refused={refused} />
-        {!loaded && <BoneRows columns={columns} count={bones} foot={foot} />}
+        {!loaded && <BoneRows cells={cellsOf(columns)} count={bones} foot={foot} />}
         <tbody {...navigation.body}>
           {rows.map((row) => {
             const key = String(rowKey(row))

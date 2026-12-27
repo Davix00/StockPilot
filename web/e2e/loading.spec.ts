@@ -97,33 +97,31 @@ for (const [width, height] of sizes) {
         }
       })
 
-      test('a list, a detail and the overview keep their shape while they load', async ({ page }) => {
-        await signInAs(page, 'Manager')
-        await runPlan(page)
-        for (const [path, address, places] of [
-          ['/', /\/api\/dashboard/, ['h1', '.figures', '.area-sales', '.area-plan', '.area-orders']],
-          ['/products', /\/api\/products\?/, ['h1', '.table-bar', 'thead', 'tbody tr']],
-          ['/abc', /\/api\/abc/, ['h1', '.toolbar', '.abc-classes h2']],
-          ['/products/1735', /\/api\/(products\/|movements)/, ['.shelf-label', '.facts', 'thead']],
-        ] as const) {
+      for (const [path, address, places] of [
+        ['/', /\/api\/dashboard/, ['h1', '.figures', '.area-sales', '.area-plan', '.area-orders']],
+        ['/products', /\/api\/products\?/, ['h1', '.table-bar', 'thead', 'tbody tr']],
+        ['/abc', /\/api\/abc/, ['h1', '.toolbar', '.abc-classes h2']],
+        ['/products/1735', /\/api\/(products\/|movements)/, ['.shelf-label', '.facts', 'thead']],
+      ] as const) {
+        test(`${path} keeps its shape while it loads`, async ({ page }) => {
+          await signInAs(page, 'Manager')
+          if (path === '/' || path === '/abc') await runPlan(page)
           const answer = await hold(page, address)
           await page.goto(path)
           await expect(page.locator('.bone').first()).toBeVisible()
-          const name = `${path} at ${width} px, ${colorScheme}`
           await expect(page.locator('main').getByRole('status').first()).toHaveText(/^Loading .*…$/)
           await expect(page.locator('.bones tr').first()).toBeAttached()
           const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-          expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), name).toEqual([])
+          expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
           const before = await boxes(page, [...places])
-          expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(width)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
           const shifts = await watchShifts(page)
           answer()
           await expect(page.locator('.bone')).toHaveCount(0)
-          expectSamePlaces(before, await boxes(page, [...places]), name, 21)
-          expect.soft(await shifts(), `${name}: shifts`).toBeLessThan(0.05)
-          await page.unroute(address)
-        }
-      })
+          expectSamePlaces(before, await boxes(page, [...places]), path, 21)
+          expect.soft(await shifts(), 'shifts').toBeLessThan(0.05)
+        })
+      }
     })
   }
 }

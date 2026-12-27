@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { draftOrders, expectAccessible, expectNoOverflow, runPlan, signInAs } from './session.ts'
 
 test('takes an order from the suggestion to the last receipt', async ({ page }) => {
@@ -79,35 +79,49 @@ test('reads the classes and filters the products by one', async ({ page }) => {
 })
 
 for (const [colorScheme, width] of [['light', 1280], ['dark', 360]] as const) {
-  test(`orders and ABC are accessible and fit ${width} px in the ${colorScheme} theme`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme })
-    await page.setViewportSize({ width, height: 800 })
-    const check = async (name: string) => {
+  test.describe(`accessible and fitting ${width} px in the ${colorScheme} theme`, () => {
+    test.use({ colorScheme, viewport: { width, height: 800 } })
+
+    const check = async (page: Page, name: string) => {
       await expectAccessible(page, name)
       await expectNoOverflow(page, width, name)
     }
-    await signInAs(page, 'Manager')
-    await runPlan(page)
-    await draftOrders(page)
-    await expect(page.getByRole('link', { name: 'PO-1', exact: true })).toBeVisible()
-    await check('orders')
-    await page.goto('/purchase-orders/1')
-    await page.getByRole('button', { name: 'Edit lines' }).click()
-    await page.getByRole('textbox', { name: /^Units of/ }).first().fill('0')
-    await check('editing')
-    await page.getByRole('button', { name: 'Discard changes' }).click()
-    await page.getByRole('button', { name: 'Approve', exact: true }).click()
-    await check('confirmation')
-    await page.getByRole('button', { name: 'Approve the order' }).click()
-    await page.getByRole('button', { name: 'Receive goods' }).click()
-    await check('receiving')
-    await page.goto('/purchase-orders/new?supplierId=6')
-    await expect(page.getByRole('combobox', { name: 'Add a product of this supplier' })).toBeVisible()
-    await check('new draft')
-    for (const path of ['/abc', '/abc?level=zone&class=AAA', '/abc?branchId=1']) {
-      await page.goto(path)
-      await expect(page.getByRole('heading', { level: 2 }).or(page.getByText(/sells nothing/)).last()).toBeVisible()
-      await check(path)
-    }
+
+    test('the orders and a new draft', async ({ page }) => {
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      await draftOrders(page)
+      await expect(page.getByRole('link', { name: 'PO-1', exact: true })).toBeVisible()
+      await check(page, 'orders')
+      await page.goto('/purchase-orders/new?supplierId=6')
+      await expect(page.getByRole('combobox', { name: 'Add a product of this supplier' })).toBeVisible()
+      await check(page, 'new draft')
+    })
+
+    test('an order that is edited, approved and received', async ({ page }) => {
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      await draftOrders(page)
+      await page.goto('/purchase-orders/1')
+      await page.getByRole('button', { name: 'Edit lines' }).click()
+      await page.getByRole('textbox', { name: /^Units of/ }).first().fill('0')
+      await check(page, 'editing')
+      await page.getByRole('button', { name: 'Discard changes' }).click()
+      await page.getByRole('button', { name: 'Approve', exact: true }).click()
+      await check(page, 'confirmation')
+      await page.getByRole('button', { name: 'Approve the order' }).click()
+      await page.getByRole('button', { name: 'Receive goods' }).click()
+      await check(page, 'receiving')
+    })
+
+    test('the ABC classes', async ({ page }) => {
+      await signInAs(page, 'Manager')
+      await runPlan(page)
+      for (const path of ['/abc', '/abc?level=zone&class=AAA', '/abc?branchId=1']) {
+        await page.goto(path)
+        await expect(page.getByRole('heading', { level: 2 }).or(page.getByText(/sells nothing/)).last()).toBeVisible()
+        await check(page, path)
+      }
+    })
   })
 }

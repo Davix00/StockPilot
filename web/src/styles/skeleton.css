@@ -11,7 +11,14 @@
   animation: appear 0s 0.15s both;
 }
 
-.bone[data-now] {
+/* Many together, as in a table, are one animation: hundreds would be a load for a phone. */
+.bones {
+  animation: appear 0s 0.15s both;
+}
+
+.bones .bone,
+.bone[data-now],
+.bones[data-now] {
   animation: none;
 }
 
@@ -86,24 +93,21 @@
   }
 }
 
+/* In a few steps, too small to be told apart: 60 pictures a second kept a machine without a graphics card busy. */
 @media (prefers-reduced-motion: no-preference) {
-  .bone {
+  .bone,
+  .bones {
     animation:
       appear 0s 0.15s both,
-      breathe 1.4s 0.15s ease-in-out infinite alternate;
+      breathe 1.4s 0.15s steps(8) infinite alternate;
   }
 
   .bone[data-now],
-  .bones {
-    animation: breathe 1.4s ease-in-out infinite alternate;
+  .bones[data-now] {
+    animation: breathe 1.4s steps(8) infinite alternate;
   }
 
-  /* Many together move as one: hundreds of animations would be a load for a phone. */
   .bones .bone {
-    animation: appear 0s 0.15s both;
-  }
-
-  .bones .bone[data-now] {
     animation: none;
   }
 }
