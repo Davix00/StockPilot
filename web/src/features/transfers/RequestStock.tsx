@@ -22,7 +22,9 @@ export function RequestStock({ store, onClose, onOpen }: RequestStockProps) {
   const texts = useMessages()
   const t = texts.transfers
   const { branches, dc } = useScope()
-  const [storeId, setStoreId] = useState<number | null>(store?.id ?? null)
+  const [picked, setPicked] = useState<number | null>(null)
+  // Not copied into the state: the branches, and with them the store, can arrive after the dialog opens.
+  const storeId = picked ?? store?.id ?? null
   const plan = useDashboard(storeId, storeId !== null)
   const suggest = useSuggestTransfer()
   const dcName = dc?.name ?? texts.common.distributionCenter
@@ -55,7 +57,7 @@ export function RequestStock({ store, onClose, onOpen }: RequestStockProps) {
         <div className="form-fields">
           <label>
             {t.store}
-            <BranchOptions branches={branches} value={storeId} onChange={setStoreId} except={dc?.id} />
+            <BranchOptions branches={branches} value={storeId} onChange={setPicked} except={dc?.id} />
           </label>
         </div>
       )}

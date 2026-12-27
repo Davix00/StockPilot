@@ -53,6 +53,42 @@ it('asks which store when the whole chain is selected', async () => {
   expect(await dialog.findByText(/^The plan of Nov 30, 2026 suggests/)).toBeVisible()
 })
 
+it('requests for the store of the address when the branches arrive after the dialog opens', async () => {
+  const { api, release, screen, user } = await renderApp({ path: '/transfers?branchId=9', role: 'Warehouse', slow: /\/branches$/ })
+  await user.click(await screen.findByRole('button', { name: 'Request suggested stock' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('Choose the store that needs the stock.')).toBeVisible()
+  release()
+  await waitFor(() => expect(dialog.getByRole('button', { name: 'Draft the transfer' })).toBeEnabled())
+  expect(dialog.queryByLabelText('Store')).toBeNull()
+  await user.click(dialog.getByRole('button', { name: 'Draft the transfer' }))
+  await screen.findByRole('dialog', { name: 'Transfer drafted' })
+  expect(api.calls).toContain('POST /transfers/suggest?branchId=9')
+})
+
+it('asks which store when the late branch is the distribution center', async () => {
+  const { release, screen, user } = await renderApp({ path: '/transfers?branchId=1', role: 'Warehouse', slow: /\/branches$/ })
+  await user.click(await screen.findByRole('button', { name: 'Request suggested stock' }))
+  release()
+  const dialog = within(await screen.findByRole('dialog'))
+  await dialog.findByRole('option', { name: /Houston Store/ })
+  expect(dialog.getByLabelText('Store')).toHaveValue('')
+  expect(dialog.getByRole('button', { name: 'Draft the transfer' })).toBeDisabled()
+})
+
+it('fills in both branches of a new transfer when they arrive after the dialog opens, and leaves what is chosen', async () => {
+  const { release, screen, user } = await renderApp({ path: '/transfers?branchId=9', role: 'Warehouse', slow: /\/branches$/ })
+  await user.click(await screen.findByRole('button', { name: 'New transfer' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  release()
+  await waitFor(() => expect(dialog.getByLabelText('From')).toHaveValue('1'))
+  expect(dialog.getByLabelText('To')).toHaveValue('9')
+  // The origin cannot be the destination too: choosing it empties the other.
+  await user.selectOptions(dialog.getByLabelText('From'), '9')
+  expect(dialog.getByLabelText('From')).toHaveValue('9')
+  expect(dialog.getByLabelText('To')).toHaveValue('')
+})
+
 it('needs a plan before it can request', async () => {
   const { screen, user } = await renderApp({ path: '/transfers?branchId=9', role: 'Warehouse', planned: false })
   await user.click(await screen.findByRole('button', { name: 'Request suggested stock' }))

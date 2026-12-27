@@ -26,10 +26,13 @@ export function PostMovement({ product, onClose, onSeen }: PostMovementProps) {
   const texts = useMessages()
   const t = texts.movements
   const scope = useScope()
-  const [branchId, setBranchId] = useState<number | null>(scope.branch?.id ?? null)
+  // What the user chose or wrote. The branch and the product of the page are not copied here: they can arrive after the dialog opens.
+  const [pickedBranch, setBranchId] = useState<number>()
+  const [written, setLines] = useState<DraftLine[]>()
+  const branchId = pickedBranch ?? scope.branch?.id ?? null
+  const lines = written ?? (product ? [{ product, qty: '' }] : [])
   const [type, setType] = useState<DirectMovementType>('Receipt')
   const [reference, setReference] = useState('')
-  const [lines, setLines] = useState<DraftLine[]>(product ? [{ product, qty: '' }] : [])
   const post = usePostMovements()
 
   const signedQty = type === 'Adjustment'

@@ -95,7 +95,7 @@ export function TransfersPage() {
         />
       </section>
       {dialog === 'new' && <NewTransfer onClose={() => setDialog(null)} onCreated={open} />}
-      {dialog === 'request' && <RequestStock store={branch} onClose={() => setDialog(null)} onOpen={open} />}
+      {dialog === 'request' && <RequestStock store={branch?.isDistributionCenter ? null : branch} onClose={() => setDialog(null)} onOpen={open} />}
     </div>
   )
 }

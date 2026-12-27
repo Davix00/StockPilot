@@ -12,9 +12,12 @@ export function NewTransfer({ onClose, onCreated }: { onClose: () => void; onCre
   const texts = useMessages()
   const t = texts.transfers
   const { branch, dc, branches } = useScope()
+  // Undefined until the user chooses. The usual branches are not copied into the state: they can arrive after the dialog opens.
+  const [pickedFrom, setFrom] = useState<number>()
+  const [pickedTo, setTo] = useState<number | null>()
   // Most transfers go from the distribution center to the store in use.
-  const [from, setFrom] = useState<number | null>(dc?.id ?? null)
-  const [to, setTo] = useState<number | null>(branch && !branch.isDistributionCenter ? branch.id : null)
+  const from = pickedFrom ?? dc?.id ?? null
+  const to = pickedTo === undefined ? (branch && !branch.isDistributionCenter ? branch.id : null) : pickedTo
   const [lines, setLines] = useState<DraftLine[]>([])
   const create = useCreateTransfer()
   const ready = readLines(lines, false)

@@ -53,6 +53,22 @@ it('posts a receipt and shows it in the ledger', async () => {
   await waitFor(() => expect(cellsOf(within(screen.getByRole('table')).getAllByRole('row')[2])).toContain('+5'))
 })
 
+it('fills in the branch and the product of the address when they arrive after the dialog opens', async () => {
+  const { release, screen, user } = await renderApp({
+    path: '/movements?branchId=9&productId=1735',
+    role: 'Warehouse',
+    slow: /\/(branches|products\/1735)$/,
+  })
+  await user.click(await screen.findByRole('button', { name: 'Post a movement' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByLabelText('Branch')).toHaveValue('')
+  release()
+  await user.type(await dialog.findByRole('textbox', { name: 'Quantity of ASP-61606' }), '5')
+  await waitFor(() => expect(dialog.getByLabelText('Branch')).toHaveValue('9'))
+  await user.click(dialog.getByRole('button', { name: 'Post 1 line' }))
+  expect(await screen.findByText('1 line posted at Houston Store as receipt.')).toBeVisible()
+})
+
 it('warns before stock goes negative, explains the refusal and keeps what was typed', async () => {
   const { api, screen, user } = await renderApp({ path: '/movements?branchId=9&productId=1735', role: 'Manager' })
   const onHand = api.inventory.onHand(9, 1735)

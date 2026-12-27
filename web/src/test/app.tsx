@@ -17,13 +17,18 @@ interface Options {
   planned?: boolean
   /** Purchase orders to start with. */
   orders?: MockApi['prepareOrders']
+  /** Addresses that get no answer until `release` is called. */
+  slow?: RegExp
 }
 
 /** The whole application over the mock API, at a path and as a role. */
-export async function renderApp({ path = '/', role = 'Buyer', planned = true, orders }: Options = {}) {
+export async function renderApp({ path = '/', role = 'Buyer', planned = true, orders, slow }: Options = {}) {
   const api = new MockApi()
   let cookie = ''
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
   const send = async (url: string, init: RequestInit = {}) => {
+    if (slow?.test(url)) await released
     const response = await api.handle(new Request(new URL(url, 'http://localhost'), { ...init, signal: null, headers: { ...init.headers, cookie } }))
     cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
     return response
@@ -46,5 +51,5 @@ export async function renderApp({ path = '/', role = 'Buyer', planned = true, or
     </QueryClientProvider>,
   )
   const location = () => router.state.location.pathname + router.state.location.search
-  return { api, location, router, user: userEvent.setup(), screen }
+  return { api, location, release, router, user: userEvent.setup(), screen }
 }
