@@ -10,8 +10,8 @@ type Step = 'abc' | 'targets'
 
 const steps: Step[] = ['abc', 'targets']
 
-/** Runs ABC and then the targets for the whole chain, as of the last day with a sale. */
-export function PlanRunner({ asOf, label, primary = false }: { asOf: string; label: string; primary?: boolean }) {
+/** Runs ABC and then the targets for the whole chain, as of the last day with a sale. It waits for that day, if it is not known yet. */
+export function PlanRunner({ asOf, label, primary = false }: { asOf: string | undefined; label: string; primary?: boolean }) {
   const { role } = useSession()
   const t = useMessages().plan
   const [step, setStep] = useState<Step>('abc')
@@ -21,7 +21,7 @@ export function PlanRunner({ asOf, label, primary = false }: { asOf: string; lab
 
   return (
     <div className="plan-runner">
-      <button type="button" className={primary ? 'primary' : ''} disabled={run.isPending} onClick={() => run.mutate(asOf)}>
+      <button type="button" className={primary ? 'primary' : ''} disabled={run.isPending || !asOf} onClick={() => asOf && run.mutate(asOf)}>
         {run.isPending ? t.calculating : label}
       </button>
       <div role="status">

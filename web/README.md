@@ -68,7 +68,7 @@ src/auth/       session, roles and the sign-in page
 src/shell/      navigation, branch selector, product search, user menu
 src/features/   one folder per screen; plan/ is shared by Overview and What to buy
 src/table/      sorting and filters: the rules, the controls and the URL
-src/ui/         tables, formatting, dialog, states, theme
+src/ui/         tables, formatting, dialog, states, skeletons, theme
 src/i18n/       the Spanish and English texts, and the choice between them
 src/styles/     tokens first, then base, shell and screens
 mocks/          the in-memory API and its data
@@ -77,7 +77,7 @@ e2e/            Playwright tests
 scripts/        the screenshots of the main README
 ```
 
-- **The session is a cookie the page cannot read.** Nothing about it is stored in the browser. Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. Only the theme and the language are kept in `localStorage`.
+- **The session is a cookie the page cannot read.** Any 401 forgets the user, shows the sign-in page and goes back to the same address afterwards. `localStorage` keeps the theme, the language and, for eight hours, the role of the last session, so that the page takes its shape before the API answers. It has no name and opens nothing: the API checks every call.
 - **Roles decide what a screen offers, not what is allowed.** `src/auth/roles.ts` hides the actions a role lacks. The API checks every call.
 - **The URL holds the state worth sharing:** branch, sort, filters, page and the open calculation.
 - **A change never overwrites somebody else's.** Orders are sent back with the version they were read at (`If-Match`). If the order changed meanwhile, the page reads it again, lists the differences and lays what was typed over the new lines.
@@ -85,6 +85,7 @@ scripts/        the screenshots of the main README
 - **A suggestion is as old as its calculation.** When the stock, the transfers or the orders behind it changed since, the API says so. What to buy and the page of the product mark it “Old” and offer to recalculate; the calculation lists each figure then and now.
 - **What was not recorded is said, not guessed.** Orders older than the history lack some users and dates, and the history says so.
 - **A sleeping demo is waited for, not reported as an error.** When the API answers that the database is waking up, the page says so, asks every few seconds and then sends again what was pending. A change that was cut halfway is not sent again: the page asks to check whether it was saved.
+- **A page has its shape before its data.** `index.html` carries a skeleton with its own styles: the sign-in page or, for whoever was signed in, the application. Then each screen draws its own markup with the texts it knows and a grey block (`src/ui/Skeleton.tsx`) for each value it waits for; a table gets rows of blocks when its `rows` are undefined. New data never goes back to blocks: the old stays, dimmed. The sizes in `index.html` repeat those of `src/styles`, and `e2e/loading.spec.ts` compares both. The server sends no Content-Security-Policy; one would need the hashes of the inline style and script.
 - **The mock API never reaches the build.** It is dev-server middleware loaded only in `mock` mode, and a lint rule rejects importing it from `src`. Its data is a sample taken from the API over the seeded database, so its totals are smaller than the real ones.
 
 ## Sorting and filters

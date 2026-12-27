@@ -5,7 +5,8 @@ import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { useScope } from '../../shell/scope.ts'
 import { LeaveGuard } from '../../ui/LeaveGuard.tsx'
-import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { Skeleton } from '../../ui/Skeleton.tsx'
+import { EmptyState, ProblemView } from '../../ui/states.tsx'
 import { applyEdits, toRequestLines, type LineEdits } from './lines.ts'
 import { LinesEditor } from './LinesEditor.tsx'
 import { useCreateOrder } from './queries.ts'
@@ -34,7 +35,22 @@ export function NewOrderPage() {
       ) : ready ? (
         <NewOrderForm />
       ) : (
-        <Loading label={t.loadingBranches} />
+        <Skeleton label={t.loadingBranches}>
+          <div className="toolbar fields">
+            <label>
+              {texts.fields.supplier}
+              <select disabled />
+            </label>
+            <label>
+              {t.deliverTo}
+              <select disabled />
+            </label>
+            <label>
+              {t.expectedOptional}
+              <input type="date" disabled />
+            </label>
+          </div>
+        </Skeleton>
       )}
     </div>
   )

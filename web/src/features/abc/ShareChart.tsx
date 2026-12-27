@@ -1,7 +1,37 @@
 import { moneyShort, percent } from '../../ui/format.ts'
 import type { Segment } from './classes.ts'
+import { Bone, BoneText } from '../../ui/Skeleton.tsx'
 import { useMessages } from '../../i18n/index.ts'
 import { className } from '../../ui/labels.ts'
+
+/** The two bars with their titles and labels, while the classes load. */
+export function ShareBones() {
+  const t = useMessages().abc
+  const labels = (
+    <div className="share-labels">
+      <Bone w="60%" />
+    </div>
+  )
+  const bar = (
+    <div className="share-bar">
+      <Bone w="100%" className="block" />
+    </div>
+  )
+  return (
+    <div className="share-chart" aria-hidden="true">
+      <p className="share-title">{t.products}</p>
+      {labels}
+      {bar}
+      <svg />
+      {bar}
+      {labels}
+      <p className="share-title">{t.salesAtCost}</p>
+      <p className="share-readout">
+        <BoneText chars={50} />
+      </p>
+    </div>
+  )
+}
 
 interface ShareChartProps {
   segments: Segment[]

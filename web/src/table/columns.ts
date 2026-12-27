@@ -21,6 +21,8 @@ export interface HeadColumn<T> extends Field<T> {
   onOptions?: (open: boolean) => void
   /** What a list or a range of dates says while nothing is chosen, if it is not "any". */
   anyText?: string
+  /** Characters that its values usually take, for the row that holds its place while it loads. */
+  bone?: number
 }
 
 export const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ') || undefined

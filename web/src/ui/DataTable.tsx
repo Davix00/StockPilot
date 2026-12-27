@@ -11,7 +11,8 @@ import { TableHead } from '../table/TableHead.tsx'
 import type { View } from '../table/view.ts'
 import { Pager } from './Pager.tsx'
 import { useRowNavigation } from './rowNavigation.ts'
-import { EmptyState, Loading, ProblemView } from './states.tsx'
+import { Bone, LoadingStatus } from './Skeleton.tsx'
+import { EmptyState, ProblemView } from './states.tsx'
 import { useMessages } from '../i18n/index.ts'
 
 export interface Column<T> extends HeadColumn<T> {
@@ -27,7 +28,10 @@ export interface Column<T> extends HeadColumn<T> {
 
 interface TableProps<T> {
   label: string
-  rows: readonly T[]
+  /** Undefined while they load. */
+  rows: readonly T[] | undefined
+  /** How many rows to hold the place of while they load. */
+  bones?: number
   rowKey: (row: T) => string | number
   columns: Column<T>[]
   view: View
@@ -50,8 +54,46 @@ interface TableProps<T> {
   }
 }
 
+/** What a value of the column takes, more or less. */
+const boneOf = (column: HeadColumn<never>) => column.bone ?? (column.num ? 5 : column.kind === 'time' || column.kind === 'date' ? 11 : column.kind === 'list' ? 7 : 12)
+
+/** The rows of a table that is loading, under its real head. A row in two lines on a phone has them here as well. */
+export function BoneRows<T>({ columns, count, foot = false }: { columns: readonly Column<T>[]; count: number; foot?: boolean }) {
+  return (
+    <>
+      <tbody className="bones" aria-hidden="true">
+        {Array.from({ length: count }, (_, row) => (
+          <tr key={row}>
+            {columns.map((column, index) => (
+              <td key={index} className={classes(column.num && 'num', column.leaves && `p${column.leaves}`, column.main && 'product', column.className)}>
+                {column.main ? (
+                  <span className="row-link">
+                    <Bone w={9} /> <Bone w={18 + ((row * 7) % 11)} />
+                  </span>
+                ) : (
+                  column.head && <Bone w={boneOf(column)} />
+                )}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+      {foot && (
+        <tfoot className="bones" aria-hidden="true">
+          <tr>
+            <td colSpan={columns.length}>
+              <Bone w={12} />
+            </td>
+          </tr>
+        </tfoot>
+      )}
+    </>
+  )
+}
+
 /** The table itself. One tab stop for all its rows; the arrows, Home and End move it. */
-function Rows<T>({ label, rows, rowKey, columns, view, className, isSelected, stale = false, refused, footer, linkState, action }: TableProps<T>) {
+function Rows<T>({ label, rows: loaded, bones = 25, foot, rowKey, columns, view, className, isSelected, stale = false, refused, footer, linkState, action }: TableProps<T> & { foot?: boolean }) {
+  const rows = loaded ?? []
   const navigate = useNavigate()
   const ownId = useId()
   const navigation = useRowNavigation(
@@ -67,9 +109,10 @@ function Rows<T>({ label, rows, rowKey, columns, view, className, isSelected, st
   const openRow = action?.open ?? (address && ((row: T) => void navigate(address(row), { state: linkState })))
 
   return (
-    <div className={stale ? 'table-scroll stale' : 'table-scroll'} aria-busy={stale}>
+    <div className={stale ? 'table-scroll stale' : 'table-scroll'} aria-busy={stale || !loaded}>
       <table className={classes('targets', !openRow && 'plain', className)} aria-label={label}>
         <TableHead columns={columns} view={view} refused={refused} />
+        {!loaded && <BoneRows columns={columns} count={bones} foot={foot} />}
         <tbody {...navigation.body}>
           {rows.map((row) => {
             const key = String(rowKey(row))
@@ -118,17 +161,20 @@ interface DataTableProps<T> extends Omit<TableProps<T>, 'footer'> {
   footer?: (rows: readonly T[], filtered: boolean) => ReactNode
   /** Goes over the table, in place of the count of rows. */
   summary?: ReactNode
+  /** Said while the rows load. */
+  loading?: string
   /** In a box of limited height that scrolls. */
   scrolls?: boolean
 }
 
 /** A table that is here in full: sorted and filtered in the browser, by the same rules as the API. */
-export function DataTable<T>({ rows, columns, view, footer, summary, scrolls = false, ...table }: DataTableProps<T>) {
-  const shown = applyView(rows, columns, view)
-  const content = <Rows {...table} rows={shown} columns={columns} view={view} footer={footer?.(shown, view.count > 0)} />
+export function DataTable<T>({ rows, columns, view, footer, summary, loading, scrolls = false, ...table }: DataTableProps<T>) {
+  const shown = rows && applyView(rows, columns, view)
+  const content = <Rows {...table} rows={shown} columns={columns} view={view} foot={footer !== undefined} footer={shown && footer?.(shown, view.count > 0)} />
   return (
     <div className="table-box">
-      <TableBar columns={columns} view={view} shown={shown.length} total={rows.length}>
+      {!rows && loading && <LoadingStatus label={loading} />}
+      <TableBar columns={columns} view={view} shown={shown?.length} total={rows?.length} loading={!rows}>
         {summary}
       </TableBar>
       {scrolls ? (
@@ -138,7 +184,7 @@ export function DataTable<T>({ rows, columns, view, footer, summary, scrolls = f
       ) : (
         content
       )}
-      {shown.length === 0 && rows.length > 0 && <NoMatches view={view} />}
+      {shown?.length === 0 && rows && rows.length > 0 && <NoMatches view={view} />}
     </div>
   )
 }
@@ -147,6 +193,8 @@ interface PagedTableProps<T> extends Omit<TableProps<T>, 'rows' | 'stale' | 'ref
   query: UseQueryResult<Paged<T>>
   page: number
   loading: string
+  /** Something else that the page needs has not arrived: the table goes on loading. */
+  waiting?: boolean
   /** What to say when there is nothing at all. */
   empty: ReactNode
   /** What to say when the filters leave nothing. */
@@ -167,7 +215,7 @@ function refusedFilter<T>(error: Error | null, columns: readonly Column<T>[]) {
 }
 
 /** A page of a list with every state it can be in. The API sorts and filters it, and the page lives in the URL. */
-export function PagedTable<T>({ query, page, loading, empty, noMatches, summary, pageParam = 'page', onPage, firstOnly = false, ...table }: PagedTableProps<T>) {
+export function PagedTable<T>({ query, page, loading, waiting = false, empty, noMatches, summary, pageParam = 'page', onPage, firstOnly = false, ...table }: PagedTableProps<T>) {
   const updateParams = useUpdateParams()
   const texts = useMessages()
   const t = texts.common
@@ -177,22 +225,22 @@ export function PagedTable<T>({ query, page, loading, empty, noMatches, summary,
   if (query.data && query.data !== last) setLast(query.data)
   // A filter that the API cannot read is told at its column, over the rows there were.
   const refused = last ? refusedFilter(query.error, columns) : null
-  const { data, error } = refused ? { data: last, error: null } : query
+  const { data, error } = waiting ? { data: undefined, error: null } : refused ? { data: last, error: null } : query
   const filtered = view.count > 0
   if (!filtered && !error && data?.totalCount === 0) return empty
   const goTo = (next: number) => updateParams({ ...onPage, [pageParam]: next === 1 ? null : String(next) })
   // The head stays through every state: whoever is typing a filter must not lose the field.
+  const pending = !data && !error
   return (
     <div className="table-box">
-      <TableBar columns={columns} view={view} shown={error ? undefined : data?.totalCount} refused={refused}>
+      {pending && <LoadingStatus label={loading} />}
+      <TableBar columns={columns} view={view} shown={error ? undefined : data?.totalCount} loading={pending} refused={refused}>
         {summary}
       </TableBar>
-      <Rows {...table} rows={error ? [] : (data?.items ?? [])} stale={isPlaceholderData} refused={refused} />
+      <Rows {...table} rows={error ? [] : data?.items} stale={isPlaceholderData} refused={refused} />
       {error ? (
         <ProblemView error={error} onRetry={refetch} />
-      ) : !data ? (
-        <Loading label={loading} />
-      ) : data.items.length > 0 ? (
+      ) : !data ? null : data.items.length > 0 ? (
         firstOnly ? (
           data.totalCount > data.items.length && <p className="muted hint">{texts.table.firstOf(data.items.length, data.totalCount)}</p>
         ) : (

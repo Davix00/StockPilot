@@ -13,10 +13,11 @@ import { dateTime, int } from '../../ui/format.ts'
 import { transferCode } from '../../ui/labels.ts'
 import { Modal } from '../../ui/Modal.tsx'
 import { positive } from '../../ui/params.ts'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone, BoneControl, BoneText, LoadingStatus } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { StockProblem } from '../lines/StockProblem.tsx'
 import { TransferTag } from './TransferTag.tsx'
-import { pageTitle, useMessages } from '../../i18n/index.ts'
+import { pageTitle, useMessages, type Messages } from '../../i18n/index.ts'
 
 export function TransferPage() {
   const id = positive(useParams().id)
@@ -34,10 +35,63 @@ function TransferView({ id }: { id: number }) {
         <Link to={linkTo('/transfers')}>{t.title}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label={t.loadingOne} />}
+      {!data && !error && <TransferBones id={id} />}
       {data && <TransferDocument transfer={data.data} etag={data.etag} />}
     </div>
   )
+}
+
+/** The document of a transfer whose lines, branches and stage are not here yet. */
+function TransferBones({ id }: { id: number }) {
+  const texts = useMessages()
+  const t = texts.transfers
+  const { role } = useSession()
+  const columns = lineColumns(texts, () => '')
+  const view = useUrlView({ columns })
+  return (
+    <>
+      <LoadingStatus label={t.loadingOne} />
+      <header className="page-head order-head">
+        <h1>
+          {transferCode(id)} <Bone w={5} />
+        </h1>
+        <p>
+          <Bone w={16} /> <Bone w={16} />
+        </p>
+        {can(role, 'requestStock') && (
+          <div className="toolbar-actions">
+            <BoneControl w={14} />
+          </div>
+        )}
+      </header>
+      <ol className="progress" aria-label={t.progress} aria-busy="true">
+        {[t.stageDrafted, t.shipped, t.received].map((label) => (
+          <Stage key={label} label={label} at={undefined} />
+        ))}
+      </ol>
+      <section aria-label={texts.fields.lines}>
+        <DataTable label={texts.fields.lines} summary={<BoneText chars={30} />} rows={undefined} bones={5} rowKey={(line) => line.productId} columns={columns} view={view} />
+      </section>
+    </>
+  )
+}
+
+function lineColumns(texts: Messages, to: (line: Transfer['lines'][number]) => string): Column<Transfer['lines'][number]>[] {
+  return [
+    {
+      head: texts.fields.product,
+      field: 'product',
+      value: (line) => `${line.sku} ${line.name}`,
+      main: true,
+      to,
+      cell: (line) => (
+        <>
+          <span className="sku">{line.sku}</span> <span className="name">{line.name}</span>
+        </>
+      ),
+    },
+    { head: texts.fields.units, field: 'qty', kind: 'number', value: (line) => line.qty, num: true, cell: (line) => int(line.qty) },
+  ]
 }
 
 function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string }) {
@@ -56,21 +110,7 @@ function TransferDocument({ transfer, etag }: { transfer: Transfer; etag: string
   if (transfer.status === 'Draft' && can(role, 'moveStock')) steps.push('ship')
   if (transfer.status === 'InTransit' && can(role, 'moveStock')) steps.push('receive')
 
-  const columns: Column<Transfer['lines'][number]>[] = [
-    {
-      head: texts.fields.product,
-      field: 'product',
-      value: (line) => `${line.sku} ${line.name}`,
-      main: true,
-      to: (line) => linkTo(`/products/${line.productId}`),
-      cell: (line) => (
-        <>
-          <span className="sku">{line.sku}</span> <span className="name">{line.name}</span>
-        </>
-      ),
-    },
-    { head: texts.fields.units, field: 'qty', kind: 'number', value: (line) => line.qty, num: true, cell: (line) => int(line.qty) },
-  ]
+  const columns = lineColumns(texts, (line) => linkTo(`/products/${line.productId}`))
   const view = useUrlView({ columns })
   const units = transfer.lines.reduce((sum, line) => sum + line.qty, 0)
   const size = t.size(units, transfer.lines.length)
@@ -175,11 +215,11 @@ function AfterCancel({ transfer, fromDc }: { transfer: Transfer; fromDc: boolean
   )
 }
 
-function Stage({ label, at }: { label: string; at: string | null }) {
+function Stage({ label, at }: { label: string; at: string | null | undefined }) {
   const t = useMessages().transfers
   return (
     <li className={at ? 'done' : undefined}>
-      <strong>{label}</strong> <span>{at ? dateTime(at) : t.notYet}</span>
+      <strong>{label}</strong> <span>{at === undefined ? <Bone w={16} /> : at ? dateTime(at) : t.notYet}</span>
     </li>
   )
 }

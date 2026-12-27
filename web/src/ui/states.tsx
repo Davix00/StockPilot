@@ -3,12 +3,6 @@ import { ApiError } from '../api/client.ts'
 import { useMessages } from '../i18n/index.ts'
 import { problemText } from '../i18n/problems.ts'
 
-export const Loading = ({ label }: { label: string }) => (
-  <p className="state loading" role="status">
-    {label}…
-  </p>
-)
-
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="state">

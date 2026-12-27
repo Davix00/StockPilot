@@ -330,24 +330,12 @@ tfoot td {
   line-height: 1;
 }
 
-/* Loading, empty and error states. */
+/* Empty and error states. */
 .state {
   display: grid;
   gap: var(--s2);
   justify-items: start;
   padding: var(--s5) 0;
-}
-
-.loading {
-  color: var(--ink-2);
-  /* A fast answer should not flash a message. */
-  animation: appear 0s 0.25s both;
-}
-
-@keyframes appear {
-  from {
-    visibility: hidden;
-  }
 }
 
 .problem {
@@ -398,7 +386,12 @@ tfoot td {
   margin-top: var(--s3);
 }
 
-.modal > ul {
+.modal-text > * + * {
+  margin-top: var(--s3);
+}
+
+.modal > ul,
+.modal-text > ul {
   display: grid;
   gap: var(--s1);
   padding-left: 1.2em;

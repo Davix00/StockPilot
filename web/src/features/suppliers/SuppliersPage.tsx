@@ -5,7 +5,8 @@ import { renamed, useUrlView } from '../../table/view.ts'
 import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { int } from '../../ui/format.ts'
 import { country } from '../../ui/labels.ts'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { pageTitle, useMessages } from '../../i18n/index.ts'
 
 export function SuppliersPage() {
@@ -51,13 +52,12 @@ export function SuppliersPage() {
       <title>{pageTitle(t.suppliers)}</title>
       <header className="page-head">
         <h1>{t.suppliers}</h1>
-        <p className="muted">{data && t.supplierCount(data.length)}</p>
+        <p className="muted">{data ? t.supplierCount(data.length) : !error && <Bone w={12} />}</p>
       </header>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label={t.loadingSuppliers} />}
-      {data && (
+      {(data || !error) && (
         <section aria-label={t.suppliers}>
-          <DataTable label={t.suppliers} rows={data} rowKey={(row) => row.id} columns={columns} view={view} />
+          <DataTable label={t.suppliers} rows={data} loading={t.loadingSuppliers} rowKey={(row) => row.id} columns={columns} view={view} />
         </section>
       )}
     </div>

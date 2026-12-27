@@ -4,11 +4,413 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>StockPilot</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <!--
+      What is seen until the application starts: the shape of the sign-in page or, for whoever was signed in a while ago,
+      of the application. It has no text but the name, so it serves both languages, and it asks the server for nothing.
+      Its sizes repeat those of src/styles; e2e/loading.spec.ts compares them with the real pages.
+    -->
+    <style>
+      body {
+        margin: 0;
+        --fp-ground: #e8ebed;
+        --fp-surface: #fff;
+        --fp-head: #f3f5f6;
+        --fp-line: #ccd3d8;
+        --fp-strong: #75818b;
+        --fp-ink: #16212b;
+        --fp-beam: #d4540a;
+        --fp-label: #fff;
+        --fp-row: 28px;
+        --fp-control: 30px;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']) body {
+          --fp-ground: #10161b;
+          --fp-surface: #192129;
+          --fp-head: #202a33;
+          --fp-line: #34414c;
+          --fp-strong: #74838f;
+          --fp-ink: #e4eaee;
+          --fp-beam: #ee8237;
+          --fp-label: #dfe3e2;
+        }
+      }
+      html[data-theme='dark'] body {
+        --fp-ground: #10161b;
+        --fp-surface: #192129;
+        --fp-head: #202a33;
+        --fp-line: #34414c;
+        --fp-strong: #74838f;
+        --fp-ink: #e4eaee;
+        --fp-beam: #ee8237;
+        --fp-label: #dfe3e2;
+      }
+      @media (pointer: coarse) {
+        body {
+          --fp-row: 40px;
+          --fp-control: 40px;
+        }
+      }
+      .fp,
+      .fp * {
+        box-sizing: border-box;
+      }
+      .fp {
+        min-height: 100vh;
+        min-height: 100dvh;
+        background: var(--fp-ground);
+        color: var(--fp-ink);
+      }
+      .fp i {
+        display: flex;
+        align-items: center;
+      }
+      .fp b {
+        display: block;
+        flex: none;
+        max-width: 100%;
+        height: 10px;
+        border-radius: 2px;
+        background: rgb(128 140 150 / 0.3);
+      }
+      .fp .fp-control {
+        height: var(--fp-control);
+      }
+      .fp-brand {
+        padding: 3px 8px 5px;
+        border-bottom: 4px solid var(--fp-beam);
+        background: var(--fp-label);
+        color: #16212b;
+        font: 600 17px/20px 'Arial Narrow', 'Segoe UI', sans-serif;
+        text-align: center;
+        white-space: nowrap;
+      }
+      .fp-login {
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) minmax(0, 620px);
+        gap: 40px 72px;
+        place-content: center;
+        align-items: start;
+        padding: 24px 16px;
+      }
+      .fp-form,
+      .fp-demo {
+        display: grid;
+        gap: 12px;
+      }
+      .fp-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 60px;
+        margin-bottom: 12px;
+      }
+      .fp-top .fp-brand {
+        padding: 6px 12px 9px;
+        border: 1px solid var(--fp-strong);
+        border-bottom: 8px solid var(--fp-beam);
+        width: 152px;
+        font-size: 28px;
+        line-height: 36px;
+      }
+      .fp-form .fp-field {
+        height: 38px;
+        margin-top: -8px;
+        border: 1px solid var(--fp-strong);
+        border-radius: 2px;
+        background: var(--fp-surface);
+      }
+      .fp-form b.fp-submit {
+        height: 38px;
+      }
+      .fp-rack {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        row-gap: 24px;
+      }
+      .fp-shelf {
+        display: grid;
+        padding: 0 12px 9px;
+        border-bottom: 3px solid var(--fp-beam);
+        background: linear-gradient(var(--fp-beam), var(--fp-beam)) bottom / 100% 26px no-repeat;
+      }
+      .fp-label {
+        display: grid;
+        gap: 12px;
+        align-content: start;
+        min-height: 118px;
+        padding: 12px;
+        border: 1px solid var(--fp-strong);
+        border-radius: 2px;
+        background: var(--fp-label);
+      }
+      .fp-app {
+        display: none;
+        grid-template: auto minmax(0, 1fr) / 184px minmax(0, 1fr);
+      }
+      html[data-first] .fp-login {
+        display: none;
+      }
+      html[data-first] .fp-app {
+        display: grid;
+      }
+      .fp-bar {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 49px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--fp-strong);
+        background: var(--fp-surface);
+      }
+      .fp-bar > :first-child {
+        width: 156px;
+      }
+      .fp-user {
+        margin-left: auto;
+      }
+      .fp-side {
+        padding: 12px 0;
+        border-right: 1px solid var(--fp-line);
+      }
+      .fp-nav,
+      .fp-group {
+        height: var(--fp-row);
+        padding: 0 16px;
+      }
+      .fp-group {
+        height: 21px;
+        margin-top: 16px;
+      }
+      .fp-page {
+        padding: 16px 24px;
+      }
+      .fp-title {
+        height: 26px;
+        margin-bottom: 12px;
+        gap: 16px;
+      }
+      .fp-panel,
+      .fp-figures {
+        border: 1px solid var(--fp-line);
+        background: var(--fp-surface);
+      }
+      .fp-list,
+      html[data-first='list'] .fp-overview {
+        display: none;
+      }
+      html[data-first='list'] .fp-list {
+        display: block;
+      }
+      .fp-list > i {
+        height: var(--fp-control);
+        margin-bottom: 8px;
+      }
+      .fp-head {
+        height: calc(var(--fp-row) + 30px);
+        border-bottom: 1px solid var(--fp-strong);
+        background: var(--fp-head);
+      }
+      .fp-rows {
+        display: flex;
+        gap: 24px;
+        height: calc(var(--fp-row) * 20);
+        padding: 0 8px;
+      }
+      .fp-rows b {
+        height: 100%;
+        background: repeating-linear-gradient(transparent 0 calc(50% / 20 - 5px), rgb(128 140 150 / 0.3) 0 calc(50% / 20 + 5px), transparent 0 5%);
+      }
+      .fp-overview {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+        gap: 16px;
+      }
+      .fp-figures {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .fp-figures div {
+        display: grid;
+        align-content: space-evenly;
+        height: 70px;
+        padding: 0 16px;
+      }
+      .fp-figures div + div {
+        border-left: 1px solid var(--fp-line);
+      }
+      .fp-panel > b {
+        margin: 17px 16px;
+      }
+      .fp-chart {
+        height: 480px;
+      }
+      .fp-panel > b.fp-bars {
+        height: 300px;
+        margin: 90px 16px 0 64px;
+        border-radius: 0;
+        background: repeating-linear-gradient(90deg, rgb(128 140 150 / 0.3) 0 10px, transparent 0 14px);
+      }
+      .fp-plan {
+        height: 250px;
+      }
+      @media (max-width: 1099px) {
+        .fp-overview {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fp-plan {
+          order: 1;
+        }
+        .fp-chart {
+          order: 2;
+        }
+      }
+      @media (max-width: 859px) {
+        .fp-login {
+          grid-template-columns: minmax(0, 420px);
+          place-content: start center;
+        }
+        .fp-app {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fp-side {
+          display: none;
+        }
+        .fp-bar {
+          flex-wrap: wrap;
+          gap: 8px;
+          height: auto;
+          padding: 8px 12px;
+        }
+        .fp-bar > :first-child {
+          width: auto;
+        }
+        .fp-bar .fp-wide {
+          order: 1;
+          flex: 1 1 140px;
+        }
+        .fp-page {
+          padding: 12px;
+        }
+        .fp-title b + b {
+          display: none;
+        }
+      }
+      @media (max-width: 639px) {
+        .fp-figures {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 559px) {
+        .fp-head {
+          height: 41px;
+        }
+        .fp-rows {
+          height: 960px;
+        }
+      }
+      @media (max-width: 479px) {
+        .fp-rack {
+          grid-template-columns: 1fr;
+          row-gap: 12px;
+        }
+        .fp-label {
+          min-height: 0;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .fp-page,
+        .fp-form b,
+        .fp-label b {
+          animation: fp-breathe 1.4s ease-in-out infinite alternate;
+        }
+      }
+      @keyframes fp-breathe {
+        to {
+          opacity: 0.55;
+        }
+      }
+      @media (forced-colors: active) {
+        .fp b {
+          forced-color-adjust: none;
+          background-color: GrayText;
+        }
+      }
+    </style>
+    <script>
+      // The theme that was chosen, and whether this browser had a session a while ago: see ui/theme.ts and auth/lastSession.ts.
+      try {
+        const page = document.documentElement.dataset
+        const theme = localStorage.getItem('stockpilot.theme')
+        if (theme === 'light' || theme === 'dark') page.theme = theme
+        const seen = Number((localStorage.getItem('stockpilot.session') || '').split(' ')[1])
+        if (Date.now() - seen < 8 * 3600000 && location.pathname !== '/login') page.first = location.pathname === '/' ? 'overview' : 'list'
+      } catch {
+        // Without storage it is the sign-in page.
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="fp" aria-hidden="true">
+        <div class="fp fp-login">
+          <div class="fp-form">
+            <div class="fp-top"><span class="fp-brand">StockPilot</span><b class="fp-control" style="width: 148px"></b></div>
+            <i style="height: 26px"><b style="width: 90px; height: 16px"></b></i>
+            <i style="height: 20px"><b style="width: 290px"></b></i>
+            <i style="height: 20px"><b style="width: 70px"></b></i>
+            <div class="fp-field"></div>
+            <i style="height: 20px"><b style="width: 64px"></b></i>
+            <div class="fp-field"></div>
+            <b class="fp-submit"></b>
+          </div>
+          <div class="fp-demo">
+            <i style="height: 22px"><b style="width: 110px; height: 13px"></b></i>
+            <i style="height: 41px"><b style="width: 90%"></b></i>
+            <div class="fp-rack">
+              <div class="fp-shelf"><div class="fp-label"><b style="width:90px;height:20px"></b><b style="width:92%"></b><b style="width:60%"></b><b style="width:70px"></b></div></div>
+              <div class="fp-shelf"><div class="fp-label"><b style="width:90px;height:20px"></b><b style="width:92%"></b><b style="width:60%"></b><b style="width:70px"></b></div></div>
+              <div class="fp-shelf"><div class="fp-label"><b style="width:90px;height:20px"></b><b style="width:92%"></b><b style="width:60%"></b><b style="width:70px"></b></div></div>
+              <div class="fp-shelf"><div class="fp-label"><b style="width:90px;height:20px"></b><b style="width:92%"></b><b style="width:60%"></b><b style="width:70px"></b></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="fp fp-app">
+          <div class="fp-bar">
+            <span><span class="fp-brand" style="display: inline-block">StockPilot</span></span>
+            <b class="fp-control fp-wide" style="width: 230px"></b>
+            <b class="fp-control fp-wide" style="width: 380px"></b>
+            <b class="fp-control fp-user" style="width: 210px"></b>
+          </div>
+          <div class="fp-side">
+            <i class="fp-nav"><b style="width:60px"></b></i>
+            <i class="fp-group"><b style="width:66px"></b></i><i class="fp-nav"><b style="width:78px"></b></i><i class="fp-nav"><b style="width:104px"></b></i>
+            <i class="fp-group"><b style="width:58px"></b></i><i class="fp-nav"><b style="width:36px"></b></i><i class="fp-nav"><b style="width:76px"></b></i><i class="fp-nav"><b style="width:62px"></b></i>
+            <i class="fp-group"><b style="width:50px"></b></i><i class="fp-nav"><b style="width:84px"></b></i>
+            <i class="fp-group"><b style="width:48px"></b></i><i class="fp-nav"><b style="width:56px"></b></i><i class="fp-nav"><b style="width:62px"></b></i><i class="fp-nav"><b style="width:58px"></b></i>
+          </div>
+          <div class="fp-page">
+            <i class="fp-title"><b style="width: 150px; height: 16px"></b><b style="width: 340px"></b></i>
+            <div class="fp-overview">
+              <div class="fp-figures"><div><b style="width:60%"></b><b style="width:45%;height:20px"></b></div><div><b style="width:60%"></b><b style="width:45%;height:20px"></b></div><div><b style="width:60%"></b><b style="width:45%;height:20px"></b></div><div><b style="width:60%"></b><b style="width:45%;height:20px"></b></div></div>
+              <div class="fp-panel fp-chart"><b style="width: 90px"></b><b class="fp-bars"></b></div>
+              <div class="fp-panel fp-plan"><b style="width: 110px"></b><b style="width: 200px"></b><b style="width: 240px"></b></div>
+            </div>
+            <div class="fp-list">
+              <i><b style="width: 80px"></b></i>
+              <div class="fp-panel">
+                <div class="fp-head"></div>
+                <div class="fp-rows"><b style="flex:1 1 60%"></b><b style="flex:0 1 12%"></b><b style="flex:0 1 9%"></b><b style="flex:0 1 9%"></b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

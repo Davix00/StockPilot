@@ -9,6 +9,7 @@ import { renamed, useUrlView } from '../../table/view.ts'
 import { PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { date, dateTime, int, money } from '../../ui/format.ts'
 import { positive, readPage } from '../../ui/params.ts'
+import { Bone } from '../../ui/Skeleton.tsx'
 import { EmptyState } from '../../ui/states.tsx'
 import { useOrderCounts, useOrders } from './queries.ts'
 import { statuses } from './status.ts'
@@ -23,7 +24,7 @@ export function OrdersPage() {
   const texts = useMessages()
   const { fields, orders: t } = texts
   const { role } = useSession()
-  const { branch, dc, ready } = useScope()
+  const { branch, dc, ready, single } = useScope()
   const [params] = useSearchParams()
   const { search } = useLocation()
   const updateParams = useUpdateParams()
@@ -91,7 +92,7 @@ export function OrdersPage() {
       <title>{pageTitle(t.title)}</title>
       <header className="page-head">
         <h1>{t.title}</h1>
-        <p className="muted">{isStore ? t.deliveredTo(branch.name, dc?.name ?? texts.common.distributionCenter) : view.sort ? '' : t.newestFirst}</p>
+        <p className="muted">{single && !branch ? <Bone w={36} /> : isStore ? t.deliveredTo(branch.name, dc?.name ?? texts.common.distributionCenter) : view.sort ? '' : t.newestFirst}</p>
         {can(role, 'draftOrders') && (
           <div className="toolbar-actions">
             <Link className="button primary" to={`/purchase-orders/new${newOrder && `?${newOrder}`}`}>

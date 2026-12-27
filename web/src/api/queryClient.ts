@@ -1,11 +1,15 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
+import { rememberRole } from '../auth/lastSession.ts'
 import { ApiError } from './client.ts'
 import { sessionKey } from './queries.ts'
 
 /** Any 401 means the session ended: forgetting it sends the person to the login page and back afterwards. */
 export function createQueryClient() {
   const forgetSession = (error: Error) => {
-    if (error instanceof ApiError && error.status === 401) client.setQueryData(sessionKey, null)
+    if (error instanceof ApiError && error.status === 401) {
+      rememberRole(null)
+      client.setQueryData(sessionKey, null)
+    }
   }
 
   const client: QueryClient = new QueryClient({

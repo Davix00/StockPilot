@@ -7,25 +7,39 @@ import { useUrlView } from '../../table/view.ts'
 import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { useWidth } from '../../ui/hooks.ts'
 import { ticksUpTo, weeklyAverage } from './chart.ts'
+import { Bone } from '../../ui/Skeleton.tsx'
 import { useMessages } from '../../i18n/index.ts'
 
 type Measure = 'value' | 'units'
 
 const margin = { top: 12, right: 4, bottom: 22, left: 48 }
 
-export function SalesChart({ days }: { days: DailySales[] }) {
+/** Bars of any height, where the chart will be. */
+const PlotBones = () => (
+  <div className="bone-plot bones" aria-hidden="true">
+    <div>
+      {Array.from({ length: 30 }, (_, i) => (
+        <span key={i} style={{ height: `${45 + ((i * 17) % 40)}%` }}>
+          <Bone w="100%" className="block" />
+        </span>
+      ))}
+    </div>
+  </div>
+)
+
+/** Without days while they load. */
+export function SalesChart({ days }: { days: DailySales[] | undefined }) {
   const texts = useMessages()
   const t = texts.overview
   const [measure, setMeasure] = useState<Measure>('value')
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const asTable = params.get('sales') === 'table'
-  const average = weeklyAverage(days, measure)
   const format = measure === 'value' ? money : int
-  const first = days[0]
-  const last = days.at(-1)
+  const first = days?.[0]
+  const last = days?.at(-1)
 
-  if (!first || !last || days.every((day) => day.units === 0)) {
+  if (days && (!first || !last || days.every((day) => day.units === 0))) {
     return <p className="muted">{t.noSalesInPeriod(days.length)}</p>
   }
 
@@ -55,11 +69,13 @@ export function SalesChart({ days }: { days: DailySales[] }) {
       </div>
       {asTable ? (
         <SalesTable days={days} />
+      ) : !days || !first || !last ? (
+        <PlotBones />
       ) : (
         <Plot
           key={measure}
           days={days}
-          average={average}
+          average={weeklyAverage(days, measure)}
           measure={measure}
           format={format}
           label={t.chartLabel(date(first.date), date(last.date))}
@@ -69,7 +85,7 @@ export function SalesChart({ days }: { days: DailySales[] }) {
   )
 }
 
-function SalesTable({ days }: { days: DailySales[] }) {
+function SalesTable({ days }: { days: DailySales[] | undefined }) {
   const texts = useMessages()
   const t = texts.overview
   const columns: Column<DailySales>[] = [
@@ -78,7 +94,7 @@ function SalesTable({ days }: { days: DailySales[] }) {
     { head: t.valueAtCost, field: 'value', kind: 'number', value: (row) => row.value, num: true, cell: (row) => money(row.value) },
   ]
   const view = useUrlView({ columns, prefix: 'sales' })
-  return <DataTable label={t.salesTable} rows={days.toReversed()} rowKey={(row) => row.date} columns={columns} view={view} scrolls />
+  return <DataTable label={t.salesTable} rows={days?.toReversed()} rowKey={(row) => row.date} columns={columns} view={view} scrolls />
 }
 
 interface PlotProps {

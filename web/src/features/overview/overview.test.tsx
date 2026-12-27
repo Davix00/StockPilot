@@ -1,6 +1,6 @@
 import { within } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { renderApp } from '../../test/app.tsx'
+import { loaded, renderApp } from '../../test/app.tsx'
 
 it('shows the figures as of the last movement', async () => {
   const { screen } = await renderApp()
@@ -11,7 +11,8 @@ it('shows the figures as of the last movement', async () => {
 
 it('tells the purchases of the distribution center from the requests of the stores', async () => {
   const { screen } = await renderApp()
-  const buy = (await screen.findByText('To buy from suppliers')).closest('div')
+  await loaded()
+  const buy = screen.getByText('To buy from suppliers').closest('div')
   const request = screen.getByText('To request from the distribution center').closest('div')
   expect(buy).toHaveTextContent('60 lines')
   expect(request).toHaveTextContent('65 lines')

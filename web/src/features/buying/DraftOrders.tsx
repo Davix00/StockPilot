@@ -5,7 +5,8 @@ import { useLocalView } from '../../table/view.ts'
 import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { int, money, moneyShort } from '../../ui/format.ts'
 import { Modal } from '../../ui/Modal.tsx'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { BoneText, Skeleton } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { PlanRunner } from '../plan/PlanRunner.tsx'
 import { useMessages } from '../../i18n/index.ts'
 import { orderCode } from '../../ui/labels.ts'
@@ -38,7 +39,18 @@ export function DraftOrders({ dc, asOf, filtered, onClose }: DraftOrdersProps) {
       {plan.error ? (
         <ProblemView error={plan.error} onRetry={plan.refetch} />
       ) : !plan.data ? (
-        <Loading label={t.counting} />
+        <Skeleton label={t.counting} inDialog className="modal-text">
+          <p>
+            <BoneText chars={120} />
+          </p>
+          <ul aria-hidden="true">
+            {[t.always, t.skipping, t.notSent].map((text) => (
+              <li key={text}>
+                <BoneText chars={text.length} />
+              </li>
+            ))}
+          </ul>
+        </Skeleton>
       ) : lines === 0 ? (
         <p>{t.nothing(dc.name)}</p>
       ) : (

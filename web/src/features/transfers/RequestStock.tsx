@@ -6,7 +6,8 @@ import { useScope } from '../../shell/scope.ts'
 import { date, moneyShort } from '../../ui/format.ts'
 import { transferCode } from '../../ui/labels.ts'
 import { Modal } from '../../ui/Modal.tsx'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { BoneText, Skeleton } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { BranchOptions } from '../lines/BranchOptions.tsx'
 import { useMessages } from '../../i18n/index.ts'
 
@@ -66,7 +67,18 @@ export function RequestStock({ store, onClose, onOpen }: RequestStockProps) {
       ) : plan.error ? (
         <ProblemView error={plan.error} onRetry={plan.refetch} />
       ) : !current ? (
-        <Loading label={t.readingPlan} />
+        <Skeleton label={t.readingPlan} inDialog className="modal-text">
+          <p>
+            <BoneText chars={85} />
+          </p>
+          <ul aria-hidden="true">
+            {t.requestNotes(dcName).map((note) => (
+              <li key={note}>
+                <BoneText chars={note.length} />
+              </li>
+            ))}
+          </ul>
+        </Skeleton>
       ) : current.planAsOf === null ? (
         <p>{t.noPlan}</p>
       ) : (

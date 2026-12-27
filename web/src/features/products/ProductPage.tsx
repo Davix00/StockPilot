@@ -7,7 +7,8 @@ import { DataTable, PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { date, int, unitPrice } from '../../ui/format.ts'
 import { className, country } from '../../ui/labels.ts'
 import { positive } from '../../ui/params.ts'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone, BoneText, BoneTitle, LoadingStatus } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { abcClasses } from '../abc/types.ts'
 import { movementColumns } from '../movements/MovementTable.tsx'
@@ -35,12 +36,10 @@ function ProductView({ id }: { id: number }) {
         <Link to={linkTo('/products')}>{t.products}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!product && !error && <Loading label={t.loadingProduct} />}
-      {product && (
+      {!product && !error && <LoadingStatus label={t.loadingProduct} />}
+      {(product || !error) && (
         <>
-          <h1 className="visually-hidden">
-            {product.sku} {product.name}
-          </h1>
+          <h1 className="visually-hidden">{product ? `${product.sku} ${product.name}` : texts.fields.product}</h1>
           <div className="product-page">
             <Facts product={product} />
             <Stock productId={id} />
@@ -52,34 +51,34 @@ function ProductView({ id }: { id: number }) {
   )
 }
 
-function Facts({ product }: { product: ProductDetails }) {
+function Facts({ product }: { product: ProductDetails | undefined }) {
   const texts = useMessages()
   const t = texts.catalog
   const linkTo = useLinkTo()
   return (
-    <section className="panel" aria-label={t.productData}>
+    <section className="panel" aria-label={t.productData} aria-busy={!product}>
       <div className="shelf-label">
-        <span className="shelf-code">{product.sku}</span>
-        <span>{product.name}</span>
-        <span className="shelf-meta">{product.isActive ? unitPrice(product.unitCost) : t.discontinued}</span>
+        <span className="shelf-code">{product?.sku ?? <Bone w={8} />}</span>
+        <span>{product?.name ?? <Bone w={26} />}</span>
+        <span className="shelf-meta">{!product ? <Bone w={8} /> : product.isActive ? unitPrice(product.unitCost) : t.discontinued}</span>
       </div>
       <dl className="facts">
         <dt>{texts.fields.line}</dt>
         <dd>
-          <Link to={linkTo('/products', { lineId: product.lineId })}>{product.lineName}</Link>
+          {product ? <Link to={linkTo('/products', { lineId: product.lineId })}>{product.lineName}</Link> : <Bone w={14} />}
         </dd>
         <dt>{texts.fields.supplier}</dt>
         <dd>
-          <Link to={linkTo(`/suppliers/${product.supplierId}`)}>{product.supplierName}</Link>
+          {product ? <Link to={linkTo(`/suppliers/${product.supplierId}`)}>{product.supplierName}</Link> : <Bone w={16} />}
         </dd>
         <dt>{texts.fields.origin}</dt>
-        <dd>{country(product.supplierOrigin)}</dd>
+        <dd>{product ? country(product.supplierOrigin) : <Bone w={9} />}</dd>
         <dt>{texts.fields.leadTime}</dt>
-        <dd>{texts.common.days(product.supplierLeadTimeDays)}</dd>
+        <dd>{product ? texts.common.days(product.supplierLeadTimeDays) : <Bone w={6} />}</dd>
         <dt>{texts.fields.unitCost}</dt>
-        <dd>{unitPrice(product.unitCost)}</dd>
+        <dd>{product ? unitPrice(product.unitCost) : <Bone w={6} />}</dd>
         <dt>{t.since}</dt>
-        <dd>{date(product.createdAt)}</dd>
+        <dd>{product ? date(product.createdAt) : <Bone w={11} />}</dd>
       </dl>
     </section>
   )
@@ -88,7 +87,7 @@ function Facts({ product }: { product: ProductDetails }) {
 function Stock({ productId }: { productId: number }) {
   const texts = useMessages()
   const t = texts.catalog
-  const { branch, dc } = useScope()
+  const { branch, branches, dc } = useScope()
   const { data, error, refetch } = useProductStock(productId)
   const planned = data?.some((row) => row.target !== null)
   const changed = data?.filter((row) => row.positionChanged).length ?? 0
@@ -142,15 +141,16 @@ function Stock({ productId }: { productId: number }) {
     <section className="panel" aria-labelledby="stock-title">
       <h2 id="stock-title">{t.stockByBranch}</h2>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!rows && !error && <Loading label={t.loadingStock} />}
       <OutdatedPlan changed={changed > 0}>
         {t.outdated(changed)}
       </OutdatedPlan>
-      {rows && (
+      {(rows || !error) && (
         <>
           <DataTable
             label={t.stockByBranch}
             rows={rows}
+            loading={t.loadingStock}
+            bones={branches.length || 13}
             rowKey={(row) => row.branchId}
             isSelected={(row) => row.branchId === branch?.id}
             columns={columns}
@@ -173,7 +173,7 @@ function Stock({ productId }: { productId: number }) {
             }}
           />
           <p className="muted">
-            {planned ? t.planned(dc?.name ?? null) : t.notPlanned}
+            {!rows ? <BoneText chars={t.planned(null).length} /> : planned ? t.planned(dc?.name ?? null) : t.notPlanned}
           </p>
         </>
       )}
@@ -184,18 +184,19 @@ function Stock({ productId }: { productId: number }) {
 function Recent({ productId }: { productId: number }) {
   const texts = useMessages()
   const t = texts.catalog
-  const { branch, ready } = useScope()
+  const { branch, ready, single } = useScope()
   const linkTo = useLinkTo()
   const branchId = branch?.id ?? null
-  const columns = movementColumns(texts, { showBranch: branch === null, productTo: null })
+  const columns = movementColumns(texts, { showBranch: !single, productTo: null })
   const view = useUrlView({ columns, prefix: 'recent' })
   const recent = useMovements({ ...view.query, branchId, productId, from: LEDGER_START, page: 1, pageSize: RECENT }, ready)
   return (
     <section className="panel area-recent" aria-labelledby="recent-title">
-      <h2 id="recent-title">{branch ? t.recentAt(branch.name) : t.recent}</h2>
+      <h2 id="recent-title">{branch ? t.recentAt(branch.name) : single ? <BoneTitle chars={30}>{t.recent}</BoneTitle> : t.recent}</h2>
       <PagedTable
         label={t.recent}
         query={recent}
+        bones={RECENT}
         page={1}
         firstOnly
         loading={texts.movements.loading}

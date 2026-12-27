@@ -1,6 +1,6 @@
 import { waitFor, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import { renderApp } from '../../test/app.tsx'
+import { loaded, renderApp } from '../../test/app.tsx'
 
 it('lists the products of a line', async () => {
   const { api, location, screen, user } = await renderApp({ path: '/products' })
@@ -12,7 +12,8 @@ it('lists the products of a line', async () => {
 
 it('shows a product with its stock by branch and a way to each calculation', async () => {
   const { location, screen, user } = await renderApp({ path: '/products/1735?branchId=9' })
-  const stock = within(await screen.findByRole('table', { name: 'Stock by branch' }))
+  await loaded()
+  const stock = within(screen.getByRole('table', { name: 'Stock by branch' }))
   const rows = stock.getAllByRole('row')
   expect(rows).toHaveLength(15)
   expect(rows[2]).toHaveTextContent('Dallas Distribution Center')
@@ -67,7 +68,8 @@ it('filters the suppliers by origin and opens one with its products', async () =
 
 it('groups the branches by zone with their figures', async () => {
   const { location, screen, user } = await renderApp({ path: '/branches' })
-  const table = within(await screen.findByRole('table', { name: 'Branches by zone' }))
+  await loaded()
+  const table = within(screen.getByRole('table', { name: 'Branches by zone' }))
   expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['North Texas', 'Central Texas', 'South Texas'])
   expect(table.getAllByRole('row')).toHaveLength(17)
   await user.click(table.getByRole('link', { name: 'HOU Houston Store' }))

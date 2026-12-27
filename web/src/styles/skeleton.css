@@ -1,0 +1,129 @@
+/* The blocks that hold the place of what is loading. index.html has the ones of the first paint. */
+.bone {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.7em;
+  border-radius: var(--radius);
+  /* From the text around it, so that it works on any surface, the paper of the labels included. */
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  vertical-align: middle;
+  /* A fast answer should not flash. */
+  animation: appear 0s 0.15s both;
+}
+
+.bone[data-now] {
+  animation: none;
+}
+
+.bone.control {
+  height: var(--control);
+}
+
+.bone.block {
+  display: block;
+  height: auto;
+}
+
+/* In a flex container they lose the height of the line. */
+.targets .row-link > .bone {
+  flex: 0 1 auto;
+  margin-block: 0.375em;
+}
+
+.targets.plain tbody.bones tr:hover > *,
+.targets tbody.bones tr:hover > * {
+  background: none;
+}
+
+.targets tbody.bones tr {
+  cursor: auto;
+}
+
+.bone-step {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.bone-step p {
+  display: flex;
+  justify-content: space-between;
+}
+
+.share-bar .bone.block {
+  flex: 1;
+}
+
+.level .bone.block {
+  height: 100%;
+}
+
+.bone-plot {
+  container-type: inline-size;
+}
+
+/* As high as the chart: see Plot in SalesChart.tsx. */
+.bone-plot > div {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  height: 384px;
+  padding: 12px 4px 22px 48px;
+}
+
+.bone-plot span {
+  flex: 1;
+}
+
+.bone-plot .bone {
+  height: 100%;
+}
+
+@container (max-width: 599px) {
+  .bone-plot > div {
+    height: 232px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bone {
+    animation:
+      appear 0s 0.15s both,
+      breathe 1.4s 0.15s ease-in-out infinite alternate;
+  }
+
+  .bone[data-now],
+  .bones {
+    animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+
+  /* Many together move as one: hundreds of animations would be a load for a phone. */
+  .bones .bone {
+    animation: appear 0s 0.15s both;
+  }
+
+  .bones .bone[data-now] {
+    animation: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* These modes take every background away. */
+@media (forced-colors: active) {
+  .bone {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+}

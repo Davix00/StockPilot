@@ -9,7 +9,8 @@ import { PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { date, dayOf, int, money } from '../../ui/format.ts'
 import { country, orderCode } from '../../ui/labels.ts'
 import { positive, readPage } from '../../ui/params.ts'
-import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone, BoneTitle, LoadingStatus } from '../../ui/Skeleton.tsx'
+import { EmptyState, ProblemView } from '../../ui/states.tsx'
 import { statuses } from '../orders/status.ts'
 import { StatusTag } from '../orders/StatusTag.tsx'
 import { productColumns } from '../products/productColumns.tsx'
@@ -33,13 +34,13 @@ export function SupplierPage() {
         <Link to={linkTo('/suppliers')}>{t.suppliers}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label={t.loadingSupplier} />}
-      {supplier && <SupplierView key={supplier.id} supplier={supplier} />}
+      {!data && !error && <LoadingStatus label={t.loadingSupplier} />}
+      {(supplier || !error) && <SupplierView key={id} id={id} supplier={supplier} />}
     </div>
   )
 }
 
-function SupplierView({ supplier }: { supplier: Supplier }) {
+function SupplierView({ id, supplier }: { id: number; supplier: Supplier | undefined }) {
   const texts = useMessages()
   const t = texts.catalog
   const linkTo = useLinkTo()
@@ -75,17 +76,17 @@ function SupplierView({ supplier }: { supplier: Supplier }) {
   ]
   const ordersView = useUrlView({ columns: orderColumns, prefix: 'orders' })
   const ordersPage = readPage(params, 'orders.page')
-  const orders = useOpenOrders(supplier.id, { ...ordersView.query, page: ordersPage, pageSize: ORDERS_SIZE })
+  const orders = useOpenOrders(id, { ...ordersView.query, page: ordersPage, pageSize: ORDERS_SIZE })
   const columns = productColumns(texts, (row) => linkTo(`/products/${row.id}`), { supplier: false })
   const view = useUrlView({ columns })
-  const products = useProducts({ ...view.query, supplierId: supplier.id, page, pageSize: PAGE_SIZE })
+  const products = useProducts({ ...view.query, supplierId: id, page, pageSize: PAGE_SIZE })
 
   return (
     <>
       <header className="page-head">
-        <h1>{supplier.name}</h1>
+        <h1>{supplier?.name ?? <BoneTitle chars={18}>{texts.fields.supplier}</BoneTitle>}</h1>
         <p className="muted">
-          {t.quotes(<span className="sku">{supplier.code}</span>, country(supplier.origin), supplier.leadTimeDays)}
+          {supplier ? t.quotes(<span className="sku">{supplier.code}</span>, country(supplier.origin), supplier.leadTimeDays) : <Bone w={42} />}
         </p>
       </header>
       <div className="stack">
@@ -94,6 +95,7 @@ function SupplierView({ supplier }: { supplier: Supplier }) {
           <PagedTable
             label={t.openOrders}
             query={orders}
+            bones={3}
             page={ordersPage}
             pageParam="orders.page"
             loading={texts.orders.loading}

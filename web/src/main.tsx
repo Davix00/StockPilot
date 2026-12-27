@@ -15,6 +15,7 @@ import './styles/inventory.css'
 import './styles/orders.css'
 import './styles/abc.css'
 import './styles/table.css'
+import './styles/skeleton.css'
 import { applyLanguage } from './i18n/language.ts'
 import { applyTheme } from './ui/theme.ts'
 

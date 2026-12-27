@@ -129,7 +129,7 @@ export const es: Messages = {
     submitting: 'Entrando…',
     demoTitle: 'Cuentas de demostración',
     demoHelp: 'Elige un rol para entrar con un clic. Todos los datos son ficticios.',
-    checking: 'Verificando tu sesión',
+    loadingDemo: 'Cargando las cuentas de demostración',
     wrongTitle: 'El usuario o la contraseña no son correctos.',
     wrongHint: 'Revísalos e intenta de nuevo.',
     limitTitle: 'Demasiados intentos.',

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import type { Versioned } from '../../api/client.ts'
+import { can } from '../../auth/roles.ts'
 import { useSession } from '../../auth/session.ts'
 import { NotFound } from '../../shell/pages.tsx'
 import { useUrlView } from '../../table/view.ts'
@@ -8,7 +9,9 @@ import { DataTable, type Column } from '../../ui/DataTable.tsx'
 import { int, money, unitPrice } from '../../ui/format.ts'
 import { LeaveGuard } from '../../ui/LeaveGuard.tsx'
 import { Modal } from '../../ui/Modal.tsx'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { Figures } from '../../ui/Figures.tsx'
+import { Bone, BoneControl, BoneText, LoadingStatus } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { History } from './History.tsx'
 import { applyEdits, describeChanges, receiptLines, toRequestLines, type LineEdits } from './lines.ts'
 import { LinesEditor } from './LinesEditor.tsx'
@@ -43,9 +46,62 @@ function OrderScreen({ id }: { id: number }) {
         <Link to={back}>{t.title}</Link>
       </p>
       {error && <ProblemView error={error} onRetry={refetch} />}
-      {!data && !error && <Loading label={t.loadingOne(id)} />}
+      {!data && !error && <OrderBones id={id} />}
       {data && <OrderBody current={data} />}
     </div>
+  )
+}
+
+/** The document of an order that is loading: what the address says and the place of the rest. */
+function OrderBones({ id }: { id: number }) {
+  const texts = useMessages()
+  const t = texts.orders
+  const { role } = useSession()
+  const acts = can(role, 'draftOrders') || can(role, 'receiveOrders')
+  return (
+    <>
+      <LoadingStatus label={t.loadingOne(id)} />
+      <header className="page-head order-head">
+        <h1>
+          {orderCode(id)} <Bone w={6} />
+        </h1>
+        <p>
+          <Bone w={18} /> <Bone w={20} />
+        </p>
+        {acts && (
+          <div className="toolbar-actions">
+            <BoneControl w={13} />
+          </div>
+        )}
+      </header>
+      <Figures
+        items={[
+          [t.orderValue, undefined],
+          [t.unitsOrdered, undefined],
+          [t.unitsReceived, undefined],
+          [t.unitsPending, undefined],
+        ]}
+      />
+      <div className="order-body">
+        <section className="list" aria-labelledby="lines-title">
+          <h2 id="lines-title">{texts.fields.lines}</h2>
+          <LinesTable />
+        </section>
+        <section className="panel history" aria-labelledby="history-title" aria-busy="true">
+          <h2 id="history-title">{t.history}</h2>
+          <ol aria-hidden="true">
+            {[0, 1].map((event) => (
+              <li key={event}>
+                <BoneText chars={24} />
+                <span className="when">
+                  <Bone w={18} />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </>
   )
 }
 
@@ -163,24 +219,14 @@ function OrderBody({ current }: { current: Versioned<Order> }) {
       </p>
       {overtaken && <Overtaken before={base.data} after={order} working={working} open={mode !== null} onDismiss={mode ? undefined : stop} />}
 
-      <dl className="figures">
-        <div>
-          <dt>{t.orderValue}</dt>
-          <dd>{money(order.totals.orderedValue)}</dd>
-        </div>
-        <div>
-          <dt>{t.unitsOrdered}</dt>
-          <dd>{int(order.totals.orderedQty)}</dd>
-        </div>
-        <div>
-          <dt>{t.unitsReceived}</dt>
-          <dd>{int(order.totals.receivedQty)}</dd>
-        </div>
-        <div>
-          <dt>{t.unitsPending}</dt>
-          <dd>{order.status === 'Cancelled' ? 0 : int(order.totals.outstandingQty)}</dd>
-        </div>
-      </dl>
+      <Figures
+        items={[
+          [t.orderValue, money(order.totals.orderedValue)],
+          [t.unitsOrdered, int(order.totals.orderedQty)],
+          [t.unitsReceived, int(order.totals.receivedQty)],
+          [t.unitsPending, order.status === 'Cancelled' ? 0 : int(order.totals.outstandingQty)],
+        ]}
+      />
 
       <div className="order-body">
         <section className="list" aria-labelledby="lines-title">
@@ -302,10 +348,10 @@ function Overtaken({ before, after, working, open, onDismiss }: OvertakenProps) 
   )
 }
 
-function LinesTable({ order }: { order: Order }) {
+function LinesTable({ order }: { order?: Order }) {
   const texts = useMessages()
   const { fields, orders: t } = texts
-  const pending = (line: OrderLine) => (order.status === 'Cancelled' ? 0 : line.outstandingQty)
+  const pending = (line: OrderLine) => (order?.status === 'Cancelled' ? 0 : line.outstandingQty)
   const columns: Column<OrderLine>[] = [
     {
       head: fields.product,
@@ -326,12 +372,13 @@ function LinesTable({ order }: { order: Order }) {
     { head: fields.value, field: 'lineValue', kind: 'number', value: (line) => line.lineValue, num: true, cell: (line) => money(line.lineValue) },
   ]
   const view = useUrlView({ columns })
-  if (order.lines.length === 0) return <p className="muted">{t.noLines}</p>
+  if (order?.lines.length === 0) return <p className="muted">{t.noLines}</p>
   return (
     <DataTable
       label={fields.lines}
       className="lines"
-      rows={order.lines}
+      rows={order?.lines}
+      bones={8}
       rowKey={(line) => line.productId}
       columns={columns}
       view={view}

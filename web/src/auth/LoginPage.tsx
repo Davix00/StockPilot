@@ -4,6 +4,8 @@ import { Navigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client.ts'
 import { sessionQuery, useDemoAccounts, useNextReset, useSignIn } from '../api/queries.ts'
 import { timeOf } from '../ui/format.ts'
+import { Bone, BoneText, Skeleton } from '../ui/Skeleton.tsx'
+import { ProblemView } from '../ui/states.tsx'
 import { Brand } from '../ui/tags.tsx'
 import { safeReturnTo } from './session.ts'
 import { LanguageSwitch } from '../i18n/LanguageSwitch.tsx'
@@ -20,12 +22,45 @@ function signInError(error: Error, t: Messages['login']) {
   return { title: t.failedTitle, hint: t.failedHint }
 }
 
+/** As many shelves as roles. */
+function DemoBones() {
+  const texts = useMessages()
+  const t = texts.login
+  return (
+    <Skeleton className="demo" label={t.loadingDemo}>
+      <h2 aria-hidden="true">
+        <Bone w={12} />
+      </h2>
+      <p className="muted">
+        <BoneText chars={125} />
+      </p>
+      <ul className="rack" aria-hidden="true">
+        {Object.values(texts.roles.summary).map((summary) => (
+          <li key={summary}>
+            <div className="shelf-label">
+              <span className="shelf-code">
+                <Bone w={7} />
+              </span>
+              <span>
+                <BoneText chars={summary.length} />
+              </span>
+              <span className="muted">
+                <Bone w={10} />
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Skeleton>
+  )
+}
+
 export function LoginPage() {
   const texts = useMessages()
   const t = texts.login
   const [params] = useSearchParams()
-  const { data: session } = useQuery(sessionQuery)
-  const { data: accounts = [] } = useDemoAccounts()
+  const { data: session, error: sessionError, refetch } = useQuery(sessionQuery)
+  const { data: accounts = [], isPending: loadingAccounts } = useDemoAccounts()
   const nextReset = useNextReset()
   const signIn = useSignIn()
   const password = useRef<HTMLInputElement>(null)
@@ -53,6 +88,7 @@ export function LoginPage() {
         <h1>{t.title}</h1>
         <p className="muted">{t.tagline}</p>
         {params.has('returnTo') && !problem && <p role="status">{t.returning}</p>}
+        {session === undefined && sessionError && !problem && <ProblemView error={sessionError} onRetry={refetch} />}
         <form onSubmit={submit}>
           <label>
             {t.userName}
@@ -77,6 +113,7 @@ export function LoginPage() {
           </button>
         </form>
       </section>
+      {loadingAccounts && <DemoBones />}
       {accounts.length > 0 && (
         <section className="demo" aria-labelledby="demo-title">
           <h2 id="demo-title">{t.demoTitle}</h2>

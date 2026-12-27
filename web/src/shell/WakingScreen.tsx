@@ -7,7 +7,10 @@ import { Brand } from '../ui/tags.tsx'
 /** Resuming usually takes less than a minute. After this long the visitor deserves another explanation. */
 const SLOW_MS = 90_000
 
-/** Covers the page while the database of the demo is not available. What was asked for continues by itself afterwards. */
+/**
+ * Goes over the page while the database of the demo is not available. While it wakes up the page is left in sight, with
+ * the place of what is coming, and what was asked for continues by itself afterwards.
+ */
 export function WakingScreen() {
   const database = useDatabase()
   return database.status === 'ready' ? null : <Cover key={database.status} since={database.status === 'waking' ? database.since : null} />
@@ -33,12 +36,12 @@ function Cover({ since }: { since: number | null }) {
   }, [since])
 
   return (
-    <dialog ref={ref} className="waking" aria-labelledby="waking-title" onCancel={(event) => event.preventDefault()}>
+    <dialog ref={ref} className={since === null ? 'waking paused' : 'waking'} aria-labelledby="waking-title" onCancel={(event) => event.preventDefault()}>
       <div className="login-top">
-        <Brand />
+        {since === null ? <Brand /> : <h1 id="waking-title">{t.wakingTitle}</h1>}
         <LanguageSwitch />
       </div>
-      <h1 id="waking-title">{since === null ? t.monthTitle : t.wakingTitle}</h1>
+      {since === null && <h1 id="waking-title">{t.monthTitle}</h1>}
       <div role="status">
         <p>{since === null ? t.month : t.waking}</p>
         {slow && <p>{t.wakingSlow}</p>}

@@ -11,11 +11,12 @@ import { PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { positive, readPage } from '../../ui/params.ts'
 import { date, dayMonth, int, money, moneyShort, percent, percentColumn } from '../../ui/format.ts'
 import { useRowNavigation } from '../../ui/rowNavigation.ts'
-import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone, BoneText, BoneTitle, LoadingStatus } from '../../ui/Skeleton.tsx'
+import { EmptyState, ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { segments, serviceLevels } from './classes.ts'
 import { useAbcRows, useAbcSummary, useRunAbc, useZones } from './queries.ts'
-import { ShareChart } from './ShareChart.tsx'
+import { ShareBones, ShareChart } from './ShareChart.tsx'
 import { abcClasses, type AbcClass, type AbcRow, type AbcSummary } from './types.ts'
 import { pageTitle, useMessages, type Messages } from '../../i18n/index.ts'
 import { className } from '../../ui/labels.ts'
@@ -27,7 +28,7 @@ const ONLY_BY_BRANCH = ['branch', 'zoneAbcClass']
 export function AbcPage() {
   const texts = useMessages()
   const t = texts.abc
-  const { branch, ready } = useScope()
+  const { branch, ready, single } = useScope()
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const zones = useZones()
@@ -37,7 +38,7 @@ export function AbcPage() {
   const zone = level === 'zone' ? (zones.data?.find((z) => String(z.id) === params.get('zoneId')) ?? zones.data?.[0] ?? null) : null
   const lineId = positive(params.get('lineId'))
   const page = readPage(params)
-  const columns = rankingColumns(texts, { byZone: level === 'zone', showBranch: level === 'branch' && branch === null })
+  const columns = rankingColumns(texts, { byZone: level === 'zone', showBranch: level === 'branch' && !single })
   const view = useUrlView({
     columns,
     older: allOlder(renamed({ class: 'abcClass' }), chosenById('lineId', 'lineName', (id) => lines.data?.find((line) => String(line.id) === id)?.name)),
@@ -54,6 +55,8 @@ export function AbcPage() {
   const rows = useAbcRows({ ...view.query, level, ...scope, lineId, page, pageSize: PAGE_SIZE }, settled && ranked && !sellsNothing)
 
   const error = summary.error ?? zones.error
+  // Until the zones or the branches arrive there is no name for the headings.
+  const naming = level === 'zone' ? zone === null : single && branch === null
   const place = level === 'zone' ? (zone?.name ?? '') : (branch?.name ?? t.theChain)
 
   return (
@@ -61,7 +64,7 @@ export function AbcPage() {
       <title>{pageTitle(t.pageTitle)}</title>
       <header className="page-head">
         <h1>{t.title}</h1>
-        <p className="muted">{t.subtitle(data?.periodStart ? dayMonth(data.periodStart) : null, data?.periodEnd ? date(data.periodEnd) : null)}</p>
+        <p className="muted">{!data && !error ? <BoneText chars={80} /> : t.subtitle(data?.periodStart ? dayMonth(data.periodStart) : null, data?.periodEnd ? date(data.periodEnd) : null)}</p>
       </header>
 
       <div className="toolbar">
@@ -87,14 +90,12 @@ export function AbcPage() {
           </label>
         )}
         {level === 'zone' && branch && <span className="muted">{t.branchIgnored}</span>}
-        {ranked && <AbcRunner label={t.recalculate} />}
+        {(ranked || (!data && !error)) && <AbcRunner label={t.recalculate} />}
       </div>
 
       {error ? (
         <ProblemView error={error} onRetry={() => Promise.all([summary.refetch(), zones.refetch()])} />
-      ) : !data ? (
-        <Loading label={t.loading} />
-      ) : !ranked ? (
+      ) : data && !ranked ? (
         <NeverRanked />
       ) : sellsNothing ? (
         <EmptyState title={t.sellsNothingTitle(branch.name)}>
@@ -105,9 +106,10 @@ export function AbcPage() {
         </EmptyState>
       ) : (
         <>
-          <Classes data={data} place={place} single={scope.branchId !== null} chosen={abcClass} onChoose={(next) => view.setFilter('abcClass', next === abcClass ? '' : next)} />
+          {!data && <LoadingStatus label={t.loading} />}
+          <Classes data={data} place={place} single={level === 'branch' && single} chosen={abcClass} onChoose={(next) => view.setFilter('abcClass', next === abcClass ? '' : next)} />
           <section className="abc-list" aria-labelledby="ranking-title">
-            <h2 id="ranking-title">{level === 'zone' ? t.productsOfZone(place) : t.productsOf(branch ? place : null)}</h2>
+            <h2 id="ranking-title">{naming ? <BoneTitle chars={26}>{t.products}</BoneTitle> : level === 'zone' ? t.productsOfZone(place) : t.productsOf(branch ? place : null)}</h2>
             <PagedTable
               label={level === 'zone' ? t.productsOfZone(place) : t.productsOf(branch ? place : null)}
               className="ranking"
@@ -133,13 +135,13 @@ export function AbcPage() {
 function AbcRunner({ label, primary = false }: { label: string; primary?: boolean }) {
   const { role } = useSession()
   const t = useMessages().abc
-  const { data } = useDashboard(null)
+  const { data, isPending } = useDashboard(null)
   const run = useRunAbc()
   const asOf = data?.asOf
-  if (!can(role, 'runPlan') || !asOf) return null
+  if (!can(role, 'runPlan') || (!asOf && !isPending)) return null
   return (
     <div className="toolbar-actions plan-runner">
-      <button type="button" className={primary ? 'primary' : ''} disabled={run.isPending} onClick={() => run.mutate(asOf)}>
+      <button type="button" className={primary ? 'primary' : ''} disabled={run.isPending || !asOf} onClick={() => asOf && run.mutate(asOf)}>
         {run.isPending ? t.ranking : label}
       </button>
       <div role="status">
@@ -173,7 +175,8 @@ function NeverRanked() {
 }
 
 interface ClassesProps {
-  data: AbcSummary
+  /** Undefined while it loads. */
+  data: AbcSummary | undefined
   place: string
   /** One branch, where a product counts once. */
   single: boolean
@@ -185,25 +188,32 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
   const texts = useMessages()
   const t = texts.abc
   const [active, setActive] = useState<string | null>(null)
-  const top = data.classes.find((row) => row.abcClass === 'AAA')
-  const parts = segments(data)
+  // The classes are always the same; only what is in them has to arrive.
+  const rows = data?.classes ?? abcClasses.map((abcClass) => ({ abcClass, products: undefined, salesQty: undefined, salesValue: undefined }))
+  const top = data?.classes.find((row) => row.abcClass === 'AAA')
+  const figure = (value: number | undefined, format: (n: number) => string) => (value === undefined ? <Bone w={5} /> : format(value))
   const navigation = useRowNavigation(
     'class',
-    data.classes.map((row) => row.abcClass),
+    rows.map((row) => row.abcClass),
     chosen,
   )
   return (
-    <section className="panel abc-classes" aria-labelledby="classes-title">
+    <section className="panel abc-classes" aria-labelledby="classes-title" aria-busy={!data}>
       <h2 id="classes-title">
-        {top && data.salesValue > 0
-          ? t.headline(percent(top.products / data.products), percent(top.salesValue / data.salesValue), place)
-          : t.nothingSold(place)}
+        {!data ? (
+          <BoneTitle chars={52}>{texts.shell.pages.abc}</BoneTitle>
+        ) : top && data.salesValue > 0 ? (
+          t.headline(percent(top.products / data.products), percent(top.salesValue / data.salesValue), place)
+        ) : (
+          t.nothingSold(place)
+        )}
       </h2>
       {!single && (
         <p className="muted">{t.addedUp}</p>
       )}
       <div className="abc-top">
-        {data.salesValue > 0 && <ShareChart segments={parts} active={active} onActive={setActive} onChoose={onChoose} />}
+        {!data && <ShareBones />}
+        {data && data.salesValue > 0 && <ShareChart segments={segments(data)} active={active} onActive={setActive} onChoose={onChoose} />}
         <div className="class-table">
           <table>
             <thead>
@@ -217,7 +227,7 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
               </tr>
             </thead>
             <tbody {...navigation.body} onPointerLeave={() => setActive(null)}>
-              {data.classes.map((row) => {
+              {rows.map((row) => {
                 const abcClass = row.abcClass as AbcClass
                 const link = navigation.row(row.abcClass)
                 return (
@@ -227,6 +237,7 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
                         type="button"
                         className="row-link"
                         aria-pressed={chosen === row.abcClass}
+                        disabled={!data}
                         {...link}
                         onFocus={() => {
                           link.onFocus()
@@ -240,9 +251,9 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
                       </button>
                     </th>
                     <td className="c2">{t.rules[abcClass]}</td>
-                    <td className="num">{int(row.products)}</td>
-                    <td className="num c1">{int(row.salesQty)}</td>
-                    <td className="num">{moneyShort(row.salesValue)}</td>
+                    <td className="num">{figure(row.products, int)}</td>
+                    <td className="num c1">{figure(row.salesQty, int)}</td>
+                    <td className="num">{figure(row.salesValue, moneyShort)}</td>
                     <td className="num">{percent(serviceLevels[abcClass])}</td>
                   </tr>
                 )
@@ -252,9 +263,9 @@ function Classes({ data, place, single, chosen, onChoose }: ClassesProps) {
               <tr>
                 <th scope="row">{texts.common.total}</th>
                 <td className="c2" />
-                <td className="num">{int(data.products)}</td>
-                <td className="num c1">{int(data.salesQty)}</td>
-                <td className="num">{moneyShort(data.salesValue)}</td>
+                <td className="num">{figure(data?.products, int)}</td>
+                <td className="num c1">{figure(data?.salesQty, int)}</td>
+                <td className="num">{figure(data?.salesValue, moneyShort)}</td>
                 <td />
               </tr>
             </tfoot>

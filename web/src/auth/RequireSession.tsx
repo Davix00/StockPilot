@@ -1,18 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { sessionQuery } from '../api/queries.ts'
-import { Loading, ProblemView } from '../ui/states.tsx'
+import type { Session } from '../api/types.ts'
+import { ProblemView } from '../ui/states.tsx'
+import { lastRole } from './lastSession.ts'
 import { SessionContext } from './session.ts'
-import { useMessages } from '../i18n/index.ts'
+
+/** Stands in for a session that is being checked. */
+function expected(): Session | null {
+  const role = lastRole()
+  return role && { role, userName: '', displayName: '' }
+}
 
 export function RequireSession() {
-  const { data: session, error, refetch } = useQuery(sessionQuery)
+  const { data, error, refetch } = useQuery(sessionQuery)
   const location = useLocation()
-  const t = useMessages()
+  // Whoever was here a while ago gets the page at once, loading its data; anyone else, the sign-in page, which goes back by itself if there was a session.
+  const [guess] = useState(expected)
 
-  if (session === undefined) {
-    return <main className="standalone">{error ? <ProblemView error={error} onRetry={refetch} /> : <Loading label={t.login.checking} />}</main>
+  if (data === undefined && error) {
+    return (
+      <main className="standalone">
+        <ProblemView error={error} onRetry={refetch} />
+      </main>
+    )
   }
+  const session = data === undefined ? guess : data
   if (session === null) {
     const here = location.pathname + location.search
     return <Navigate to={here === '/' ? '/login' : `/login?returnTo=${encodeURIComponent(here)}`} replace />

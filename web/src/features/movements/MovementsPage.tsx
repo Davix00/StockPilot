@@ -10,6 +10,7 @@ import { useUrlView, type OlderLinks } from '../../table/view.ts'
 import { PagedTable } from '../../ui/DataTable.tsx'
 import { date, DAY_MS, dayMonth, toDay } from '../../ui/format.ts'
 import { isoDate, positive, readPage } from '../../ui/params.ts'
+import { BoneControl, BoneText } from '../../ui/Skeleton.tsx'
 import { EmptyState, ProblemView } from '../../ui/states.tsx'
 import { balancePages } from './balance.ts'
 import { movementColumns } from './MovementTable.tsx'
@@ -32,7 +33,7 @@ export function MovementsPage() {
   const texts = useMessages()
   const t = texts.movements
   const { role } = useSession()
-  const { branch, ready } = useScope()
+  const { branch, ready, single } = useScope()
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const linkTo = useLinkTo()
@@ -43,7 +44,7 @@ export function MovementsPage() {
   const page = readPage(params)
 
   const show = {
-    showBranch: branch === null,
+    showBranch: !single,
     productTo:
       productId === null
         ? (row: Movement) => linkTo('/movements', { productId: row.productId, ...(chosenDays && { 'f.occurredAt': chosenDays }) })
@@ -54,7 +55,9 @@ export function MovementsPage() {
   const movements = useMovements({ ...view.query, branchId, productId, page, pageSize: PAGE_SIZE }, ready)
   const product = useProduct(productId)
   const list = movements.data
-  const lastSale = useDashboard(null).data?.asOf
+  const chain = useDashboard(null)
+  const lastSale = chain.data?.asOf
+  const pending = !list && !movements.error
   // Without a filter on the date the API lists 30 days, and says which.
   const days = chosenDays ? readDays(chosenDays) : list && { from: list.from, to: list.to }
   const from = days?.from ?? ''
@@ -86,7 +89,7 @@ export function MovementsPage() {
       <title>{pageTitle(t.title)}</title>
       <header className="page-head">
         <h1>{t.title}</h1>
-        <p className="muted">{t.subtitle(branch?.name ?? null, from && date(from), to && date(to))}</p>
+        <p className="muted">{(single && !branch) || (pending && !days) ? <BoneText chars={75} /> : t.subtitle(branch?.name ?? null, from && date(from), to && date(to))}</p>
         {can(role, 'moveStock') && (
           <div className="toolbar-actions">
             <button type="button" className="primary" onClick={() => setPosting(true)}>
@@ -111,6 +114,7 @@ export function MovementsPage() {
         <button type="button" disabled={!chosenDays} onClick={() => setDates({ from: null, to: null })}>
           {t.latest}
         </button>
+        {chain.isPending && <BoneControl w={26} />}
         {lastSale && (
           <button
             type="button"
@@ -120,6 +124,7 @@ export function MovementsPage() {
             {t.toLastSale(date(lastSale))}
           </button>
         )}
+        {pending && !days && <BoneControl w={14} />}
         {to && (
           <button type="button" disabled={from === daysBefore(to, 364)} onClick={() => setDates({ from: daysBefore(to, 364), to })}>
             {t.pastYear}

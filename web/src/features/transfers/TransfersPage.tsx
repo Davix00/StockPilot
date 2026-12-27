@@ -9,6 +9,7 @@ import { PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { dayOf, int } from '../../ui/format.ts'
 import { transferCode, transferStatuses } from '../../ui/labels.ts'
 import { readPage } from '../../ui/params.ts'
+import { Bone } from '../../ui/Skeleton.tsx'
 import { EmptyState } from '../../ui/states.tsx'
 import { NewTransfer } from './NewTransfer.tsx'
 import { RequestStock } from './RequestStock.tsx'
@@ -21,7 +22,7 @@ export function TransfersPage() {
   const texts = useMessages()
   const t = texts.transfers
   const { role } = useSession()
-  const { branch, dc, ready } = useScope()
+  const { branch, dc, ready, single } = useScope()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const linkTo = useLinkTo()
@@ -64,7 +65,7 @@ export function TransfersPage() {
       <title>{pageTitle(t.title)}</title>
       <header className="page-head">
         <h1>{t.title}</h1>
-        <p className="muted">{branch ? t.ofBranch(branch.name) : t.ofChain}</p>
+        <p className="muted">{branch ? t.ofBranch(branch.name) : single ? <Bone w={36} /> : t.ofChain}</p>
         <div className="toolbar-actions">
           {can(role, 'moveStock') && (
             <button type="button" onClick={() => setDialog('new')}>

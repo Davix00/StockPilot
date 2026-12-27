@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useSession, useSignOut } from '../auth/session.ts'
+import { Bone } from '../ui/Skeleton.tsx'
 import { setTheme, useTheme, type Theme } from '../ui/theme.ts'
 import { useMessages } from '../i18n/index.ts'
 import { problemText } from '../i18n/problems.ts'
@@ -27,8 +28,8 @@ export function UserMenu() {
         button.current?.focus()
       }}
     >
-      <button ref={button} type="button" className="user-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="user-name">{session.displayName}</span>
+      <button ref={button} type="button" className="user-button" aria-expanded={open} disabled={!session.userName} onClick={() => setOpen(!open)}>
+        <span className="user-name">{session.displayName || <Bone w={10} />}</span>
         <span className="role-tag">{role}</span>
       </button>
       {open && (

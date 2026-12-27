@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { useMessages } from '../i18n/index.ts'
+import { Bone } from '../ui/Skeleton.tsx'
 import { Modal } from '../ui/Modal.tsx'
 import { canFilter, type HeadColumn } from './columns.ts'
 import { FilterField } from './FilterField.tsx'
@@ -13,6 +14,7 @@ interface TableBarProps<T> {
   shown: number | undefined
   /** All the rows, when the whole table is at hand. */
   total?: number
+  loading?: boolean
   /** The filter that the API could not read. */
   refused?: string | null
   /** What the page says about the rows. */
@@ -20,7 +22,7 @@ interface TableBarProps<T> {
 }
 
 /** Over a table: how many rows there are, the way back to all of them and, on phones, the way to the filters. */
-export function TableBar<T>({ columns, view, shown, total, refused, children }: TableBarProps<T>) {
+export function TableBar<T>({ columns, view, shown, total, loading = false, refused, children }: TableBarProps<T>) {
   const texts = useMessages()
   const t = texts.table
   const [open, setOpen] = useState(false)
@@ -38,6 +40,7 @@ export function TableBar<T>({ columns, view, shown, total, refused, children }: 
     <div className="table-bar" ref={bar} tabIndex={-1}>
       <p className="list-summary">
         {children}{' '}
+        {loading && !children && <Bone w={9} />}
         <span className={children ? undefined : 'muted'} aria-live="polite">
           {shown !== undefined && (!filtered ? !children && t.rows(shown) : total === undefined ? t.matching(shown) : t.rowsOf(shown, total))}
         </span>

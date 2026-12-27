@@ -6,6 +6,8 @@ import type { Branch } from '../api/types.ts'
 /** What the branch selector points at. `branch` is null for the whole chain and while the branches load. */
 export interface Scope {
   ready: boolean
+  /** Whether it is one branch. Known before the branches, and `branch`, arrive. */
+  single: boolean
   branch: Branch | null
   dc: Branch | null
   branches: Branch[]
@@ -22,14 +24,20 @@ export function resolveScope(param: string | null, pathname: string, branches: B
   return null
 }
 
+/** Whether the address asks for one branch, whichever it is. */
+export const asksForOne = (param: string | null, pathname: string) => (param === null ? pathname === '/what-to-buy' : param !== 'all')
+
 export function useScope(): Scope {
   const { data } = useBranches()
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const branches = data ?? []
+  const param = params.get('branchId')
+  const branch = resolveScope(param, pathname, branches)
   return {
     ready: data !== undefined,
-    branch: resolveScope(params.get('branchId'), pathname, branches),
+    single: data ? branch !== null : asksForOne(param, pathname),
+    branch,
     dc: branches.find((b) => b.isDistributionCenter) ?? null,
     branches,
   }

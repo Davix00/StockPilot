@@ -5,9 +5,10 @@ import { classes, type HeadColumn } from '../../table/columns.ts'
 import { applyView } from '../../table/rules.ts'
 import { NoMatches, TableBar } from '../../table/TableBar.tsx'
 import { TableHead } from '../../table/TableHead.tsx'
-import { useUrlView } from '../../table/view.ts'
+import { useUrlView, type View } from '../../table/view.ts'
 import { int, money } from '../../ui/format.ts'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone, LoadingStatus } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { groupByZone } from './zones.ts'
 import { useMessages } from '../../i18n/index.ts'
 
@@ -20,6 +21,47 @@ interface BranchesByZoneProps {
 }
 
 type Row = ReturnType<typeof groupByZone>[number]['rows'][number]
+
+/** Three zones of four branches; how many there are is not known yet. */
+function ZoneBones({ columns, view }: { columns: HeadColumn<Row>[]; view: View }) {
+  const t = useMessages().catalog
+  const cells = (name: number) => (
+    <>
+      <td>
+        <span className="row-link">
+          <Bone w={name} />
+        </span>
+      </td>
+      <td className="p1">{name > 12 && <Bone w={14} />}</td>
+      <td className="num">
+        <Bone w={9} />
+      </td>
+      <td className="bar-cell p1" />
+      <td className="num">
+        <Bone w={3} />
+      </td>
+    </>
+  )
+  return (
+    <div className="table-box">
+      <LoadingStatus label={t.loadingBranches} />
+      <TableBar columns={columns} view={view} shown={undefined} loading />
+      <div className="table-scroll" aria-busy="true">
+        <table className="targets plain branch-table zones" aria-label={t.branchesByZone}>
+          <TableHead columns={columns} view={view} />
+          {[0, 1, 2].map((zone) => (
+            <tbody key={zone} className="bones" aria-hidden="true">
+              <tr className="zone">{cells(9)}</tr>
+              {[18, 23, 16, 21].map((name) => (
+                <tr key={name}>{cells(name)}</tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </div>
+  )
+}
 
 /** The branches of each zone with the value of their stock and what is missing from the shelf. */
 export function BranchesByZone({ branches, to, stockoutsTo, selected }: BranchesByZoneProps) {
@@ -35,7 +77,7 @@ export function BranchesByZone({ branches, to, stockoutsTo, selected }: Branches
   ]
   const view = useUrlView({ columns })
   if (error) return <ProblemView error={error} onRetry={refetch} />
-  if (!data || branches.length === 0) return <Loading label={t.loadingBranches} />
+  if (!data || branches.length === 0) return <ZoneBones columns={columns} view={view} />
 
   const all = groupByZone(branches, data.branches).flatMap((zone) => zone.rows)
   const shown = applyView(all, columns, view)

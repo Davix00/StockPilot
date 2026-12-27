@@ -6,7 +6,8 @@ import { useUrlView, type OlderLinks } from '../../table/view.ts'
 import { PagedTable, type Column } from '../../ui/DataTable.tsx'
 import { dateTime, int, moneyShort, money, unitPrice } from '../../ui/format.ts'
 import { positive, readPage } from '../../ui/params.ts'
-import { EmptyState, Loading } from '../../ui/states.tsx'
+import { BoneText } from '../../ui/Skeleton.tsx'
+import { EmptyState } from '../../ui/states.tsx'
 import { BranchesByZone } from '../branches/BranchesByZone.tsx'
 import { pageTitle, useMessages } from '../../i18n/index.ts'
 
@@ -24,7 +25,7 @@ const older: OlderLinks = {
 export function StockPage() {
   const texts = useMessages()
   const t = texts.stock
-  const { branch, branches, ready } = useScope()
+  const { branch, branches, single } = useScope()
   const [params] = useSearchParams()
   const linkTo = useLinkTo()
 
@@ -62,17 +63,15 @@ export function StockPage() {
       <title>{pageTitle(t.title)}</title>
       <header className="page-head">
         <h1>{t.title}</h1>
-        <p className="muted">{branch ? t.atBranch(branch.name) : ready ? t.chooseBranch : ''}</p>
+        <p className="muted">{branch ? t.atBranch(branch.name) : single ? <BoneText chars={55} /> : t.chooseBranch}</p>
       </header>
 
-      {!ready ? (
-        <Loading label={t.loadingBranches} />
-      ) : !branch ? (
+      {!single ? (
         <BranchesByZone branches={branches} to={(b) => `/stock?branchId=${b.id}`} stockoutsTo={(b) => `/stock?branchId=${b.id}&out=1`} />
       ) : (
         <section aria-label={t.title}>
           <PagedTable
-            label={t.table(branch.name)}
+            label={branch ? t.table(branch.name) : t.title}
             query={stock}
             page={page}
             loading={t.loading}
@@ -87,7 +86,9 @@ export function StockPage() {
                       {view.filters.onHand === '=0' && ` ${t.atZero}`}
                     </>
                   )
-                : summary.data && t.summary(moneyShort(summary.data.inventoryValue), summary.data.skusInStock, summary.data.openStockouts)
+                : summary.data
+                  ? t.summary(moneyShort(summary.data.inventoryValue), summary.data.skusInStock, summary.data.openStockouts)
+                  : !summary.error && <BoneText chars={65} />
             }
             empty={
               <EmptyState title={t.noneTitle}>

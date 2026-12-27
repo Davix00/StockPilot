@@ -1,11 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import { demoAccounts, MockApi } from '../../mocks/server.ts'
 import { createQueryClient } from '../api/queryClient.ts'
 import type { Role } from '../api/types.ts'
+import { rememberRole } from '../auth/lastSession.ts'
 import { routes } from '../routes.tsx'
 import { WakingScreen } from '../shell/WakingScreen.tsx'
 
@@ -19,10 +20,15 @@ interface Options {
   orders?: MockApi['prepareOrders']
   /** Addresses that get no answer until `release` is called. */
   slow?: RegExp
+  /** Whether this browser remembers the role, as it does after signing in. */
+  remembered?: boolean
 }
 
+/** Once every part of the page has its data. */
+export const loaded = () => waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull())
+
 /** The whole application over the mock API, at a path and as a role. */
-export async function renderApp({ path = '/', role = 'Buyer', planned = true, orders, slow }: Options = {}) {
+export async function renderApp({ path = '/', role = 'Buyer', planned = true, orders, slow, remembered = true }: Options = {}) {
   const api = new MockApi()
   let cookie = ''
   let release = () => {}
@@ -41,6 +47,8 @@ export async function renderApp({ path = '/', role = 'Buyer', planned = true, or
     const account = demoAccounts.find((a) => a.role === role)
     await send('/api/auth/login', { method: 'POST', body: JSON.stringify(account) })
   }
+  // As the sign-in page leaves it.
+  rememberRole(remembered ? role : null)
   api.calls.length = 0
 
   const router = createMemoryRouter(routes, { initialEntries: [path] })

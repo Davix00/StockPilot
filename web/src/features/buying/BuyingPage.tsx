@@ -10,7 +10,8 @@ import { PagedTable } from '../../ui/DataTable.tsx'
 import { date, moneyShort } from '../../ui/format.ts'
 import { useMediaQuery } from '../../ui/hooks.ts'
 import { Modal } from '../../ui/Modal.tsx'
-import { EmptyState, Loading, ProblemView } from '../../ui/states.tsx'
+import { BoneText } from '../../ui/Skeleton.tsx'
+import { EmptyState, ProblemView } from '../../ui/states.tsx'
 import { OutdatedPlan } from '../plan/OutdatedPlan.tsx'
 import { NoPlan, PlanRunner } from '../plan/PlanRunner.tsx'
 import { Calculation } from './Calculation.tsx'
@@ -23,7 +24,7 @@ export function BuyingPage() {
   const texts = useMessages()
   const t = texts.buying
   const { role } = useSession()
-  const { branch, dc, ready } = useScope()
+  const { branch, dc, ready, single } = useScope()
   const [params] = useSearchParams()
   const updateParams = useUpdateParams()
   const { supplierId, onlySuggested, page, calc } = readFilters(params)
@@ -32,7 +33,7 @@ export function BuyingPage() {
 
   const suppliers = useSuppliers()
   const summary = useDashboard(branch?.id ?? null, ready)
-  const columns = targetColumns(texts, { ofDc: branch?.isDistributionCenter ?? false, showBranch: branch === null })
+  const columns = targetColumns(texts, { ofDc: branch?.isDistributionCenter ?? (single && !params.has('branchId')), showBranch: !single })
   const view = useUrlView({
     columns,
     older: chosenById('supplierId', 'supplier', (id) => suppliers.data?.find((s) => String(s.id) === id)?.code),
@@ -69,23 +70,25 @@ export function BuyingPage() {
       <header className="page-head">
         <h1>{t.title}</h1>
         <p className="muted">
-          {isStore
-            ? t.forStore(branch.name, dc?.name ?? texts.common.distributionCenter)
-            : branch
-              ? t.forDc(branch.name)
-              : t.forChain}
+          {!ready && single ? (
+            <BoneText chars={70} />
+          ) : isStore ? (
+            t.forStore(branch.name, dc?.name ?? texts.common.distributionCenter)
+          ) : branch ? (
+            t.forDc(branch.name)
+          ) : (
+            t.forChain
+          )}
         </p>
       </header>
 
       {summary.error ? (
         <ProblemView error={summary.error} onRetry={summary.refetch} />
-      ) : !summary.data ? (
-        <Loading label={t.loading} />
-      ) : asOf === null ? (
+      ) : summary.data && asOf === null ? (
         <EmptyState title={t.noSalesTitle}>
           <p>{t.noSales}</p>
         </EmptyState>
-      ) : planAsOf === null ? (
+      ) : asOf !== null && planAsOf === null ? (
         <NoPlan asOf={asOf} />
       ) : (
         <>
@@ -99,9 +102,9 @@ export function BuyingPage() {
               {t.onlySuggested}
             </label>
             <div className="toolbar-actions">
-              <PlanRunner asOf={asOf} label={texts.plan.recalculate} />
+              <PlanRunner asOf={asOf ?? undefined} label={texts.plan.recalculate} />
               {can(role, 'draftOrders') && !isStore && (
-                <button type="button" className="primary" onClick={() => setDrafting(true)}>
+                <button type="button" className="primary" disabled={!asOf || !dc} onClick={() => setDrafting(true)}>
                   {view.count > 0 ? t.draftAllOrders : t.draftOrders}
                 </button>
               )}
@@ -119,6 +122,7 @@ export function BuyingPage() {
                 query={targets}
                 page={page}
                 loading={t.loadingTargets}
+                waiting={!summary.data}
                 view={view}
                 columns={columns}
                 rowKey={calcParam}
@@ -126,13 +130,15 @@ export function BuyingPage() {
                 action={{ id: 'target', open: openCalc, selected: calc && calcParam(calc), follow: !narrow }}
                 onPage={{ calc: null }}
                 summary={
-                  list && (
+                  list && planAsOf ? (
                     <>
                       {!isStore && <>{t.toBuy(moneyShort(list.purchaseValue), list.purchaseLines)} </>}
                       {!branch?.isDistributionCenter && <>{t.toRequest(moneyShort(list.transferValue), list.transferLines)} </>}
                       {t.planOf(date(planAsOf))}
                       {view.count > 0 && ` ${t.filteredTotals}`}
                     </>
+                  ) : (
+                    !targets.error && <BoneText chars={single ? 55 : 95} />
                   )
                 }
                 empty={

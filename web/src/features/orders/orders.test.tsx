@@ -2,7 +2,7 @@ import { waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { MockOrders } from '../../../mocks/purchase-orders.ts'
 import type { PurchaseOrderStatus } from '../../api/types.ts'
-import { renderApp } from '../../test/app.tsx'
+import { loaded, renderApp } from '../../test/app.tsx'
 
 const buyer = { displayName: 'Ben Castillo' }
 
@@ -138,7 +138,8 @@ describe('an order', () => {
         })
       },
     })
-    const history = within(await screen.findByRole('region', { name: 'History' }))
+    await loaded()
+    const history = within(screen.getByRole('region', { name: 'History' }))
     expect(history.getByText('20 units on 4 lines')).toBeVisible()
     expect(history.getByText('ASP-61606')).not.toBeVisible()
     await user.click(history.getByText('Lines received'))
@@ -305,7 +306,8 @@ describe('an order', () => {
 describe('a new draft', () => {
   it('takes a supplier, a branch and products of that supplier, and opens the order', async () => {
     const { api, location, screen, user } = await renderApp({ path: '/purchase-orders/new?branchId=9' })
-    expect(await screen.findByLabelText('Deliver to')).toHaveValue('9')
+    await loaded()
+    expect(screen.getByLabelText('Deliver to')).toHaveValue('9')
     await screen.findByRole('option', { name: /^Folded Crane/ })
     await user.selectOptions(screen.getByLabelText('Supplier'), '6')
     await user.click(screen.getByRole('combobox', { name: 'Add a product of this supplier' }))

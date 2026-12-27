@@ -188,15 +188,29 @@
 
 .waking {
   width: min(480px, calc(100vw - 2 * var(--s4)));
-  margin: auto;
-  padding: var(--s5);
+  /* Under the top bar, over the page that is coming. */
+  margin: calc(48px + var(--s4)) auto auto;
+  padding: var(--s4) var(--s5) var(--s5);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
+  box-shadow: var(--shadow);
 }
 
-/* Opaque: what is behind is not ready. */
+.waking .login-top {
+  margin-bottom: 0;
+}
+
 .waking::backdrop {
+  background: color-mix(in srgb, var(--ground) 30%, transparent);
+}
+
+/* Until next month: nothing is coming, so nothing is left in sight. */
+.waking.paused {
+  margin: auto;
+}
+
+.waking.paused::backdrop {
   background: var(--ground);
 }
 

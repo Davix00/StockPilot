@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { renderApp } from '../test/app.tsx'
+import { loaded, renderApp } from '../test/app.tsx'
 
 async function signIn(app: Awaited<ReturnType<typeof renderApp>>, userName: string, password: string) {
   await app.user.clear(await app.screen.findByLabelText('User name'))
@@ -47,6 +47,7 @@ it('hides the demo accounts when the API offers none', async () => {
 it('goes back to sign in when the session ends, and then returns', async () => {
   const app = await renderApp({ path: '/what-to-buy?branchId=1' })
   await app.screen.findByRole('table')
+  await loaded()
   app.api.expireSessions()
   await app.user.click(app.screen.getByRole('checkbox', { name: 'Only suggested' }))
   await app.screen.findByText('Sign in to go back to the page you were on.')

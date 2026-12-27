@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { useExplanation } from '../../api/queries.ts'
 import type { Position, TargetExplanation } from '../../api/types.ts'
 import { date, dateRanges, dayMonth, dec2, dec4, int, money, percent, unitPrice } from '../../ui/format.ts'
-import { Loading, ProblemView } from '../../ui/states.tsx'
+import { Bone, BoneText, Skeleton } from '../../ui/Skeleton.tsx'
+import { ProblemView } from '../../ui/states.tsx'
 import { ClassTag } from '../../ui/tags.tsx'
 import { LevelBar } from './LevelBar.tsx'
 import { explainTrend, windowDays, type DayKind } from './trend.ts'
@@ -19,7 +20,7 @@ export function Calculation({ branchId, productId, onOpenStore }: CalculationPro
   const t = useMessages().calculation
   const { data, error, isPlaceholderData, refetch } = useExplanation(branchId, productId)
   if (error) return <ProblemView error={error} onRetry={refetch} />
-  if (!data) return <Loading label={t.loading} />
+  if (!data) return <CalculationBones />
   return (
     <div className={isPlaceholderData ? 'calc stale' : 'calc'} aria-busy={isPlaceholderData}>
       <Answer target={data} />
@@ -29,6 +30,50 @@ export function Calculation({ branchId, productId, onOpenStore }: CalculationPro
       </ol>
       <p className="muted">{t.run(data.runId, date(data.calculatedAt), date(data.asOfDate))}</p>
     </div>
+  )
+}
+
+/** The label, the answer and the steps, whose number and length depend on the branch. */
+function CalculationBones() {
+  const t = useMessages().calculation
+  return (
+    <Skeleton className="calc" label={t.loading} inDialog>
+      <div className="answer">
+        <div className="shelf-label">
+          <span className="shelf-code">
+            <Bone w={8} />
+          </span>
+          <Bone w={26} />
+          <span className="shelf-meta">
+            <Bone w={30} />
+          </span>
+        </div>
+        <p className="verdict">
+          <Bone w={30} />
+        </p>
+        <p>
+          <Bone w={34} />
+        </p>
+        <div className="level">
+          <Bone w="100%" className="block" />
+        </div>
+        <p>
+          <BoneText chars={60} />
+        </p>
+      </div>
+      <div className="steps">
+        {[5, 4, 3, 4].map((lines, step) => (
+          <div key={step} className="bone-step">
+            <Bone w={24} />
+            {Array.from({ length: lines }, (_, line) => (
+              <p key={line}>
+                <Bone w={22 + ((line * 5) % 9)} /> <Bone w={6} />
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Skeleton>
   )
 }
 

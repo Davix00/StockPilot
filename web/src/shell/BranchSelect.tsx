@@ -3,7 +3,7 @@ import { useScope, useUpdateParams } from './scope.ts'
 import { useMessages } from '../i18n/index.ts'
 
 export function BranchSelect() {
-  const { branch, dc, branches, ready } = useScope()
+  const { branch, dc, branches, ready, single } = useScope()
   const updateParams = useUpdateParams()
   const t = useMessages()
   const navigate = useNavigate()
@@ -23,7 +23,7 @@ export function BranchSelect() {
           else updateParams({ branchId: value, page: null, calc: null })
         }}
       >
-        <option value="all">{t.common.wholeChain}</option>
+        <option value="all">{ready || !single ? t.common.wholeChain : ''}</option>
         {dc && (
           <option value={dc.id}>
             {dc.code} {dc.name}

@@ -241,7 +241,7 @@ export const en = {
     submitting: 'Signing in…',
     demoTitle: 'Demo accounts',
     demoHelp: 'Pick a role to sign in with one click. All the data is fictional.',
-    checking: 'Checking your session',
+    loadingDemo: 'Loading the demo accounts',
     wrongTitle: 'The user name or the password is not correct.',
     wrongHint: 'Check both and try again.',
     limitTitle: 'Too many attempts.',

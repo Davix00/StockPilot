@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { rememberRole } from '../auth/lastSession.ts'
 import { ApiError, api } from './client.ts'
 import type {
   AbcRun,
@@ -21,9 +22,14 @@ export const sessionQuery = queryOptions({
   queryKey: sessionKey,
   queryFn: async ({ signal }): Promise<Session | null> => {
     try {
-      return await api.get<Session>('/auth/me', undefined, signal)
+      const session = await api.get<Session>('/auth/me', undefined, signal)
+      rememberRole(session.role)
+      return session
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return null
+      if (error instanceof ApiError && error.status === 401) {
+        rememberRole(null)
+        return null
+      }
       throw error
     }
   },
@@ -52,6 +58,7 @@ export function useSignIn() {
     meta: { signIn: true },
     mutationFn: (credentials: { userName: string; password: string }) => api.post<Session>('/auth/login', undefined, credentials),
     onSuccess: (session) => {
+      rememberRole(session.role)
       clearBusinessData(client)
       client.setQueryData(sessionKey, session)
     },
