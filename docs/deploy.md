@@ -153,6 +153,8 @@ The 60 minutes come from the answer of Azure, not from the page of the free offe
 
 **No cache for the API.** Its answers say `no-store`, and `vercel.json` turns off the cache of what it passes on. The page is checked on each visit; the files with a hash in their name are kept for a year. A test compares these headers with those that the API sends with its copy of the web app.
 
+**A host that compresses.** Vercel compresses the answers of the API and marks their `ETag` as weak (`W/`). The API refuses a weak version in `If-Match`, so the web app takes the mark off. Any other host must let `ETag` and `If-Match` through: one that removes or rewrites them breaks every change to an order or a transfer. After moving the hosting, save the lines of an order and ship a transfer.
+
 The keys of the session cookies are in the database, so a restart signs nobody out.
 
 **Limits.** They are in [`appsettings.Demo.json`](../src/StockPilot.Api/appsettings.Demo.json): per address, 300 reads and 30 changes a minute and 300 changes a day; for everybody, 200 documents, 200 lines in each and 20,000 movements until the data goes back; 64 KB per request. The counts per address are in the memory of the one replica, so they start again when it sleeps.

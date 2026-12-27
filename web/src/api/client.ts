@@ -60,6 +60,12 @@ export interface Versioned<T> {
   etag: string
 }
 
+/**
+ * The version of a document, always as the API wrote it. A proxy that compresses the answer marks its tag as weak (`W/`),
+ * because the bytes are others. The API refuses a weak one in If-Match, and rightly; but the version is still the same.
+ */
+const versionOf = (response: Response) => (response.headers.get('ETag') ?? '').replace(/^W\//, '')
+
 /** More than once, the wait does not help this call. */
 const MAX_WAKINGS = 2
 
@@ -116,7 +122,7 @@ async function send<T>(method: Method, url: string, { body, signal, etag }: Requ
   }
   if (response.ok) answered()
   if (!response.ok) throw new ApiError(response.status, await readProblem(response))
-  const version = response.headers.get('ETag') ?? ''
+  const version = versionOf(response)
   if (response.status === 204) return { data: undefined as T, etag: version }
   try {
     return { data: (await response.json()) as T, etag: version }

@@ -28,6 +28,20 @@ it('joins validation messages into the detail', async () => {
   expect(problemText(await failure()).detail).toBe('Page is too small.')
 })
 
+it.each(['"0000000000007D23"', 'W/"0000000000007D23"'])('sends back the version as the API wrote it, when it arrives as %s', async (tag) => {
+  const sent: (string | null)[] = []
+  vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers).get('If-Match'))
+    return new Response('{}', { headers: { ETag: tag } })
+  })
+  const read = await api.getVersioned('/purchase-orders/33')
+  const saved = await api.change('PUT', '/purchase-orders/33/lines', read.etag, {})
+  await api.change('POST', '/transfers/7/ship', saved.etag)
+  expect(sent).toEqual([null, '"0000000000007D23"', '"0000000000007D23"'])
+  // The page takes another version for a change of somebody else.
+  expect(saved.etag).toBe(read.etag)
+})
+
 it('survives an error without a JSON body', async () => {
   answer('<html>Bad gateway</html>', { status: 502 })
   expect(problemText(await failure()).title).toBe('The server answered with an error (502)')
