@@ -29,6 +29,8 @@ export const draftOrders = async (page: Page) => {
   await page.getByRole('button', { name: await say(page, 'Draft the orders', 'Generar los borradores') }).click()
   await page.getByRole('link', { name: await say(page, 'Open the drafts in Purchase orders', 'Ver los borradores en Órdenes de compra') }).click()
   await expect(page).toHaveURL('/purchase-orders?status=Draft&branchId=1')
+  // The address changes a moment before the screen, and the dialog that goes away has links to the same orders.
+  await expect(page.getByRole('heading', { level: 1, name: await say(page, 'Purchase orders', 'Órdenes de compra') })).toBeVisible()
 }
 
 export const expectAccessible = async (page: Page, name: string) => {
