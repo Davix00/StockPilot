@@ -10,13 +10,18 @@ What you do by hand, once:
 
 1. Create an [Azure account](https://azure.microsoft.com/pricing/purchase-options/azure-account). The scripts need the Owner role on the subscription, which is what its creator has.
 2. Merge to `main`. The CI workflow tests the images and publishes them as `ghcr.io/<owner>/<repository>/app` and `/tools`.
-3. Make both packages public, so that Azure can download them without a password: on GitHub, open each package, **Package settings**, **Change visibility**. [This cannot be undone](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). The images hold the compiled code and fictional data settings, no secrets.
+   The first push of each new package can answer `denied`, and the next one works: run the failed job again, once per package.
+3. Nothing to do for a public repository: its packages are public from the start, so Azure downloads them without a password. If the repository is private, make both public by hand (**Package settings**, **Change visibility**), which [cannot be undone](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). The images hold the compiled code and fictional data settings, no secrets.
 4. Open the [Cloud Shell](https://learn.microsoft.com/azure/cloud-shell/overview) of the Azure portal (Bash), which is already signed in, and run:
 
    ```bash
    git clone https://github.com/<owner>/<repository>.git && cd <repository>
    ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=<owner>/<repository> infra/deploy.sh
    ```
+
+   Use the Cloud Shell, Linux or WSL: Git Bash on Windows does not work, because the scripts need `jq` and the Azure CLI there ends its lines with CRLF.
+
+   Everything goes to `eastus2` unless you add `LOCATION=`. Some subscriptions cannot create SQL servers in some regions; `eastus2` refused one and `LOCATION=centralus` worked. Give the same `LOCATION` every time you run it. To change region after a failed attempt, first delete the resource group (`az group delete -n stockpilot-demo`), because a group cannot move.
 
    If the repository is private, add `GITHUB_SUBJECT=` with the text that the `deploy` job of the CI workflow printed.
 5. On GitHub, under **Settings > Secrets and variables > Actions > Variables**, create the four variables that the script prints. They are identifiers, not secrets. From then on, every merge to `main` updates the demo.
@@ -57,17 +62,30 @@ These are estimates, not measurements on Azure.
 | | Database | Container |
 | --- | --- | --- |
 | Uses while awake and idle | 0.683 vCore: a third of its [minimum of 2.05 GB](https://learn.microsoft.com/azure/azure-sql/database/resource-limits-vcore-single-databases), which is [more than the 0.5 vCore minimum](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-billing) | 0.25 vCPU and 0.5 GiB |
-| Free time awake per month | 100,000 / 0.683 = 146,000 s, **about 40 hours** | 180,000 / 0.25 = 720,000 s, **200 hours** |
-| Goes to sleep | 15 minutes after the last use, [the shortest there is](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume), and 1 to 10 more to pause | [5 minutes](https://learn.microsoft.com/azure/container-apps/scale-app) after the last request |
-| A visit of 10 minutes, alone | 27 to 36 minutes awake | 15 minutes awake |
-| Visits a month, each one alone | **70 to 90** | 800 |
+| Free time awake per month | 100,000 / 0.683 = 146,341 s, **about 40 hours** | 180,000 / 0.25 = 720,000 s, **200 hours** |
+| Goes to sleep | 60 minutes after the last use, [plus 1 to 10 to pause](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume) | [5 minutes](https://learn.microsoft.com/azure/container-apps/scale-app) after the last request |
+| A visit of 10 minutes, alone | 72 to 81 minutes awake | 15 minutes awake |
+| Visits a month, each one alone | **30 to 33** | 800 |
 
-- The database is the limit. Visits at the same time or one after another share the time awake, so ten people in one hour cost little more than one. Three separate visits a day are the most it stands for a whole month.
+The arithmetic of the database:
+
+```
+billed while idle    2.05 GB / 3                                    = 0.683 vCore
+free time awake      100,000 vCore s / 0.683 = 146,341 s            = 2,439 min = 40.6 h
+one visit alone      10 min + 1 min until the app disconnects
+                     + 60 min of delay + 1 to 10 min to pause       = 72 to 81 min
+visits a month       2,439 / 81 to 2,439 / 72                       = 30 to 33
+cost of one visit    72 to 81 min x 60 x 0.683                      = 2,950 to 3,320 vCore s, 3% of the month
+```
+
+The 60 minutes come from the answer of Azure, not from the page of the free offer. [That page](https://learn.microsoft.com/azure/azure-sql/database/free-offer) (October 2026) gives 100,000 vCore seconds and a fixed delay of 15 minutes, but the deployment of December 2026 refused 15: `Only default value for auto pause delay is allowed for Free Limit database with auto pause exhaustion behavior`. The [default of a General Purpose serverless database](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume) is 60. If the database turns out to pause after 15, a visit takes 27 to 36 minutes and the month stands 67 to 90.
+
+- The database is the limit. Visits at the same time or one after another share the time awake, so ten people in one hour cost less than twice one alone. One separate visit a day is the most it stands for a whole month.
 - Heavy work counts for more than 0.683 while it lasts, up to 2 vCores: a calculation of the plan takes seconds, a full load some minutes.
-- Each deployment wakes the database for its migrations: about 1,000 vCore seconds, 1% of the month.
-- An alert arrives when less than 20,000 vCore seconds are left.
+- Each deployment wakes the database for its migrations: about 63 to 72 minutes awake, so 2,600 to 2,950 vCore seconds, 3% of the month and as much as a visit. Group the merges to `main`.
+- An alert arrives when less than 20,000 vCore seconds are left: 8 hours awake, or 6 separate visits.
 - The data takes about 0.25 GB.
-- The container goes over its free amount only if something keeps asking for pages for more than 200 hours in a month, for example a monitoring service or a crawler (`robots.txt` asks them not to). Awake the whole month: 477,000 vCPU seconds and 954,000 GiB seconds over the free amount, at 0.000024 and 0.000003 USD ([prices of East US 2](https://azure.microsoft.com/pricing/details/container-apps/), December 2026), about 14 USD. **Do not point an uptime monitor at the demo.**
+- The container goes over its free amount only if something keeps asking for pages for more than 200 hours in a month, for example a monitoring service or a crawler (`robots.txt` asks them not to). Awake the whole month: 477,000 vCPU seconds and 954,000 GiB seconds over the free amount, at 0.000024 and 0.000003 USD ([prices of East US 2 and Central US](https://azure.microsoft.com/pricing/details/container-apps/), December 2026), about 14 USD. **Do not point an uptime monitor at the demo.**
 - The budget is 1 USD a month and warns at 0.10 USD and when Azure forecasts 1 USD. Cost data arrives hours late.
 - A new account with free credit has a [spending limit](https://learn.microsoft.com/azure/cost-management-billing/manage/spending-limit) that does stop everything. A pay-as-you-go subscription has none.
 
@@ -92,9 +110,9 @@ These are estimates, not measurements on Azure.
 
 ## Not tested on Azure yet
 
-There was no account when this was written. The images and the permissions are tested in CI against SQL Server, and these are not tested anywhere:
+This was written before the first deployment, in December 2026, which accepted everything in `main.bicep` except the pause delay, since corrected. The images and the permissions are tested in CI against SQL Server. These still have to be confirmed on Azure:
 
-- deploying `main.bicep`, and whether the roles given to GitHub are enough;
+- the delay with which the free database really pauses, and whether the roles given to GitHub are enough;
 - the sign-in with managed identities and `CREATE USER ... TYPE = E`, which SQL Server on a PC does not accept;
 - the real resume of the database: its time and its errors;
 - the error of a month that ran out, whose number is not documented. The app looks for 42119 and for the words "monthly free amount"; if Azure sends something else, visitors see "this is taking longer than usual";

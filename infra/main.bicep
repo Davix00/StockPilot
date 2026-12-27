@@ -112,7 +112,9 @@ resource database 'Microsoft.Sql/servers/databases@2023-08-01' = {
     // choice, BillOverUsage, charges for the rest and cannot be undone.
     useFreeLimit: true
     freeLimitExhaustionBehavior: 'AutoPause'
-    autoPauseDelay: 15
+    // The default, 60 minutes. With the free limit and AutoPause, Azure refuses any other value (ProvisioningDisabled:
+    // "Only default value for auto pause delay is allowed").
+    autoPauseDelay: 60
     minCapacity: json('0.5')
     maxSizeBytes: 34359738368
     requestedBackupStorageRedundancy: 'Local'

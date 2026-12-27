@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Creates or updates the public demo in Azure. Made for the Cloud Shell of the Azure portal, which is already signed in.
+# Elsewhere it needs Linux or WSL, with the Azure CLI and jq; Git Bash on Windows does not work.
 # Running it again is safe: it keeps the data, the images in use and the date of the budget.
 #
 #   ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=owner/name infra/deploy.sh
 #
 # Optional: LOCATION (eastus2), RESOURCE_GROUP (stockpilot-demo), IMAGE_TAG (latest) and, when the repository is
-# private, GITHUB_SUBJECT with the text that the "Deploy" job of the CI workflow prints.
+# private, GITHUB_SUBJECT with the text that the "Deploy" job of the CI workflow prints. Use the same LOCATION every time.
 set -euo pipefail
 
 : "${ALERT_EMAIL:?Set ALERT_EMAIL to the address that receives the alerts.}"

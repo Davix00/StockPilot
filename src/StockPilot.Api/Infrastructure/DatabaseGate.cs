@@ -15,7 +15,7 @@ public sealed class DatabaseGate(SqlConnectionFactory db, DemoReset reset, IConf
     /// <summary>The database pauses when nobody uses it, as the serverless databases of Azure SQL do.</summary>
     public const string SleepsKey = "Database:Sleeps";
 
-    /// <summary>Shorter than the 15 minutes without connections after which Azure pauses the database.</summary>
+    /// <summary>Shorter than the 60 minutes without connections after which Azure pauses the database.</summary>
     private static readonly TimeSpan TrustedFor = TimeSpan.FromMinutes(5);
 
     /// <summary>A paused database refuses at once and starts to resume; this limits an attempt that gets no answer.</summary>
