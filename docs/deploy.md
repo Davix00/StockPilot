@@ -1,12 +1,20 @@
-# The public demo on Azure's free amounts
+# The public demo on free plans
 
-One container (the API and the web app) on [Azure Container Apps](https://learn.microsoft.com/azure/container-apps/billing), with 0 to 1 replicas, and one database on the [free offer of Azure SQL](https://learn.microsoft.com/azure/azure-sql/database/free-offer). Both sleep when nobody uses them. The files are the [`Dockerfile`](../Dockerfile), [`infra/`](../infra) and the `image` and `deploy` jobs of [`ci.yml`](../.github/workflows/ci.yml).
+| Part | Where it is | Sleeps |
+| --- | --- | --- |
+| The web app, at the address of the demo | [Vercel](https://vercel.com/docs/plans/hobby), built from `web/` as [`web/vercel.json`](../web/vercel.json) says | No |
+| The API | One container on Azure Container Apps, with a copy of the web app inside | Yes |
+| The database | Azure SQL | Yes |
+
+Vercel passes `/api/*` on to the container, so the browser sees a single address: the session cookie stays `SameSite=Strict` and there is no CORS. The page and the pictures of a shared link never wait for Azure. The container's own address works too, with everything in it, and does not need Vercel.
+
+One container on [Azure Container Apps](https://learn.microsoft.com/azure/container-apps/billing), with 0 to 1 replicas, and one database on the [free offer of Azure SQL](https://learn.microsoft.com/azure/azure-sql/database/free-offer). The files are the [`Dockerfile`](../Dockerfile), [`infra/`](../infra) and the `image` and `deploy` jobs of [`ci.yml`](../.github/workflows/ci.yml).
 
 > **Cost.** The database cannot cost anything: when its free amount runs out, it stops until the next month. The container can: Container Apps has no such stop and bills what goes over its free amount. With one replica of this size that is about 14 USD in a month in which it never sleeps. The budget sends an email; it does not stop anything. See [Costs](#costs).
 
 ## Put it online
 
-What you do by hand, once:
+First Azure, which is a complete demo by itself; then, if you want, [the web app on Vercel](#the-web-app-on-vercel). What you do by hand, once:
 
 1. Create an [Azure account](https://azure.microsoft.com/pricing/purchase-options/azure-account). The scripts need the Owner role on the subscription, which is what its creator has.
 2. Merge to `main`. The CI workflow tests the images and publishes them as `ghcr.io/<owner>/<repository>/app` and `/tools`.
@@ -32,54 +40,59 @@ What you do by hand, once:
 - runs the job that creates the tables, loads the data and gives the app its permissions;
 - opens the demo, signs in and reads data, and prints the address.
 
-Running it again is safe. It keeps the data, the versions in use and [your own domain](#your-own-domain), and puts the resources back as the file describes them.
+Running it again is safe. It keeps the data, the versions in use, the [secret shared with Vercel](#the-web-app-on-vercel) and any domain the app has, and puts the resources back as the file describes them.
 
 ## Look after it
 
 | To | Do |
 | --- | --- |
 | Load the data from zero | `RESOURCE_GROUP=stockpilot-demo infra/run-tools.sh --reload` in the Cloud Shell |
-| Check that it works | `infra/check-demo.sh https://<address>` |
+| Check that it works | `infra/check-demo.sh https://<address>`, with the address of the web app or that of the container |
 | See what the app logs | `az containerapp logs show -g stockpilot-demo -n stockpilot --follow`, while it is awake. [Logs are not stored](https://learn.microsoft.com/azure/container-apps/log-options), because storing them is billed |
 | See how much free database time is left | The metric **Free amount remaining** of the database, in the portal |
 | Stop it | `az rest --method post --url "$(az containerapp show -g stockpilot-demo -n stockpilot --query id -o tsv)/stop?api-version=2024-03-01"`. [Stopped](https://learn.microsoft.com/rest/api/resource-manager/containerapps/container-apps/stop), nobody can wake it. The same with `/start` opens it again. Do not use `az containerapp ingress disable`: it deletes the domain of the app |
 | Go back to an earlier version | `az containerapp update -g stockpilot-demo -n stockpilot --image ghcr.io/<owner>/<repository>/app:<commit>`. The database is not taken back |
 | Remove everything | `az group delete -n stockpilot-demo` |
 
-## Your own domain
+## The web app on Vercel
 
-Optional, by hand and once, after the first deployment. For `demo.example.com`:
+Once, after the demo works at the address of the container. Nothing changes for visitors until step 5.
 
-1. Ask for the two values that the records need:
-
-   ```bash
-   az containerapp show -g stockpilot-demo -n stockpilot -o tsv \
-     --query '[properties.configuration.ingress.fqdn, properties.customDomainVerificationId]'
-   ```
-
-2. Create the [records](https://learn.microsoft.com/azure/container-apps/custom-domains-managed-certificates) where the domain is managed:
-
-   | Type | Name | Value |
-   | --- | --- | --- |
-   | CNAME | `demo` | The first value, the generated address. It must point there directly: a proxy or another CNAME in between blocks the certificate |
-   | TXT | `asuid.demo` | The second value, which proves that the domain is yours |
-   | CAA, only if `example.com` already has CAA records | `@` | `0 issue "digicert.com"`, the authority that issues the certificate. Keep the ones there are |
-
-3. Add the name and then ask for its free certificate. The order matters: Azure only issues one for a name that the app already has.
+1. **Create the secret** that tells the API which requests come through Vercel (see [Behind the proxies](#choices)), and give it to the container first:
 
    ```bash
-   az containerapp hostname add -g stockpilot-demo -n stockpilot --hostname demo.example.com
-   az containerapp hostname bind -g stockpilot-demo -n stockpilot --hostname demo.example.com \
-     --environment stockpilot --validation-method CNAME
+   export PROXY_SECRET=$(openssl rand -hex 32)
+   ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=<owner>/<repository> LOCATION=<the same as before> infra/deploy.sh
+   echo "$PROXY_SECRET"   # for step 3; do not keep it anywhere else
    ```
 
-**The certificate renews by itself only while the records stay and the app can be reached** from the internet. Leave all of them in place after the domain works. A stopped app cannot renew it; one that is only asleep should, because the check wakes it up like any other request.
+   The container keeps it as its secret `proxy-secret` and reads it as `Hosting__ProxySecret`. Later runs of `deploy.sh` without the variable keep it. The version of the API that is online must already know that setting.
+2. **Check the address of the container** in `routes` of `web/vercel.json`. It changes if the environment of Container Apps is created again.
+3. **Create the project** on Vercel from the GitHub repository, with `web` as its **Root Directory**; the file says the rest. Before the first deployment add the [environment variable](https://vercel.com/docs/environment-variables) `PROXY_SECRET`, for **Production** only and of the type that cannot be read again. A new value needs a new deployment.
+4. **Try it** at the `vercel.app` address of the project: `infra/check-demo.sh https://<project>.vercel.app`.
+5. **Move the domain.** For `demo.example.com`:
+   - If `example.com` has CAA records, add `0 issue "letsencrypt.org"`, [the authority that Vercel uses](https://vercel.com/docs/domains/troubleshooting).
+   - Some hours before, lower the TTL of the record to the minimum.
+   - Add the domain to the project, under **Settings > Domains**. It shows the CNAME that this project needs, and a TXT `_vercel` if another account has the domain.
+   - Vercel gives the domain its certificate when the DNS points to it, so the first moments can fail, and a browser that was here before does not let anyone skip that error (HSTS). To avoid it, [issue the certificate before](https://vercel.com/docs/domains/pre-generating-ssl-certs): `vercel certs issue demo.example.com --challenge-only` gives a TXT record; with it in place, the same command without the option issues the certificate. That page has examples with a whole domain, not with a subdomain.
+   - Change the CNAME `demo` to the value of the project.
+6. **Clean up the next day**, when no one has the old record any more. The container no longer needs the domain, its certificate or the TXT `asuid.demo`:
 
-**Running `deploy.sh` again keeps the domain.** A template replaces the whole app, and one that says nothing of the domain removes it. So the script first reads the domains of the app, with the certificates they use, and passes them to `main.bicep` as they are. If it cannot read them, it stops before touching the app. The template does not create the certificate: it would need two deployments, one for the name and one for the certificate, and would leave aside the one that the command above already made. If you deploy `main.bicep` without the script, pass `customDomains` yourself.
+   ```bash
+   az containerapp hostname delete -g stockpilot-demo -n stockpilot --hostname demo.example.com
+   az containerapp env certificate list -g stockpilot-demo -n stockpilot -o table
+   az containerapp env certificate delete -g stockpilot-demo -n stockpilot --certificate <name>
+   ```
+
+To go back, point the CNAME to the container before step 6.
+
+**Deployments.** Vercel builds each merge to `main` by itself, and the CI workflow deploys the API when its tests pass, which takes longer. So a change that needs both sides goes in two merges: **first the API**, in a way that the web app of before still understands, and the web app when the API is online. Other branches are not deployed (`git.deploymentEnabled`): a preview would write in the data of the real demo.
+
+**To change the secret**, run step 1 with a new value, then `az containerapp revision restart -g stockpilot-demo -n stockpilot --revision <name>` ([a running container does not see the new one](https://learn.microsoft.com/azure/container-apps/manage-secrets)), change the variable on Vercel and deploy again there. Between both, the demo works, but all its visitors share the limits of one address.
 
 ## What a visitor sees
 
-- **After a quiet time**, the page takes some seconds to appear, while [the container starts](https://learn.microsoft.com/azure/container-apps/cold-start). On signing in, a "waking up the demo" screen waits for the database, [about a minute](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume), and then continues with what the visitor was doing.
+- **After a quiet time**, the page appears at once and, if [the container takes long to start](https://learn.microsoft.com/azure/container-apps/cold-start), says after 4 seconds that the demo is waking up. It gives up after a minute and a half without any answer. At the address of the container there is no page until it starts. On signing in, the same notice waits for the database, [about a minute](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume), and then continues with what the visitor was doing.
 - **Every day** the data goes back to how it started. The app says so, with the hour. The day changes at 06:00 UTC, and the first request after that puts the data back. A day without visits does not wake the database.
 - **When the free database time runs out**, the sign-in page still opens, and signing in says that the demo is paused until next month.
 - **Someone who overdoes it** gets a message that says which limit was reached and when to try again.
@@ -117,6 +130,7 @@ The 60 minutes come from the answer of Azure, not from the page of the free offe
 - An alert arrives when less than 20,000 vCore seconds are left: 8 hours awake, or 6 separate visits.
 - The data takes about 0.25 GB.
 - The container goes over its free amount only if something keeps asking for pages for more than 200 hours in a month, for example a monitoring service or a crawler (`robots.txt` asks them not to). Awake the whole month: 477,000 vCPU seconds and 954,000 GiB seconds over the free amount, at 0.000024 and 0.000003 USD ([prices of East US 2 and Central US](https://azure.microsoft.com/pricing/details/container-apps/), December 2026), about 14 USD. **Do not point an uptime monitor at the demo.**
+- Vercel's Hobby plan costs nothing and [gives each month](https://vercel.com/docs/limits/fair-use-guidelines) 100 GB to visitors, 10 GB between Vercel and the container and a million requests. It does not bill what goes over: it can stop the account's projects. Its terms are for personal use, not commercial. Each call to the API counts there and in Container Apps.
 - The budget is 1 USD a month and warns at 0.10 USD and when Azure forecasts 1 USD. Cost data arrives hours late.
 - A new account with free credit has a [spending limit](https://learn.microsoft.com/azure/cost-management-billing/manage/spending-limit) that does stop everything. A pay-as-you-go subscription has none.
 
@@ -135,7 +149,11 @@ The 60 minutes come from the answer of Azure, not from the page of the free offe
 
 **Putting the data back.** `demo.ResetData` compares the tables with a copy taken when they were loaded and corrects only the differences, in one transaction under a lock. On a development machine it took 1.4 s with 71,581 changed rows. It runs only with `Demo:Enabled` and `Demo:ResetDaily`, and refuses a database without that copy or with users who are not the demo's.
 
-**Behind the proxy.** The app takes the visitor's address from the last entry of `X-Forwarded-For`, [the one Container Apps adds](https://learn.microsoft.com/azure/container-apps/ingress-overview); a visitor can only invent the ones before it. The keys of the session cookies are in the database, so a restart signs nobody out.
+**Behind the proxies.** The app takes the visitor's address from the last entry of `X-Forwarded-For`, [the one Container Apps adds](https://learn.microsoft.com/azure/container-apps/ingress-overview); a visitor can only invent the ones before it. For what comes through Vercel, that last entry is Vercel's and the one before is the visitor's, [which Vercel writes itself](https://vercel.com/docs/headers/request-headers). Believing it always would let anyone who calls the container directly invent an address and escape the limits. So Vercel adds a secret to each request it passes on (`X-StockPilot-Proxy-Secret`), and only with the right one does the app read one entry further, and the name of the site in `X-Forwarded-Host`. Without the secret, or with another, a request counts as sent straight to the container. The secret only decides whose address is believed; it gives no access.
+
+**No cache for the API.** Its answers say `no-store`, and `vercel.json` turns off the cache of what it passes on. The page is checked on each visit; the files with a hash in their name are kept for a year. A test compares these headers with those that the API sends with its copy of the web app.
+
+The keys of the session cookies are in the database, so a restart signs nobody out.
 
 **Limits.** They are in [`appsettings.Demo.json`](../src/StockPilot.Api/appsettings.Demo.json): per address, 300 reads and 30 changes a minute and 300 changes a day; for everybody, 200 documents, 200 lines in each and 20,000 movements until the data goes back; 64 KB per request. The counts per address are in the memory of the one replica, so they start again when it sleeps.
 
@@ -149,3 +167,11 @@ This was written before the first deployment, in December 2026, which accepted e
 - the error of a month that ran out, whose number is not documented. The app looks for 42119 and for the words "monthly free amount"; if Azure sends something else, visitors see "this is taking longer than usual";
 - that the visitor's address arrives as documented;
 - the time to load the data, 17 s on a development machine and longer here, and to start the container.
+
+And on Vercel, which was tried only behind a local stand-in for both proxies:
+
+- that the address of the visitor arrives as documented: after signing in from two networks, more than 300 reads in a minute from one must not stop the other;
+- that a visitor who sends `X-StockPilot-Proxy-Secret` gets nothing by it, and that the variable reaches the API;
+- that `X-Forwarded-Host` passes through Container Apps; only browsers without `Sec-Fetch-Site` need it;
+- the headers and the absence of cache on the answers of the API, and how long a sleeping container takes through Vercel, which waits [120 seconds](https://vercel.com/docs/limits);
+- that a branch other than `main` is not deployed.

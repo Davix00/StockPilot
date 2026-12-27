@@ -350,7 +350,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 
 ### The public demo
 
-[docs/deploy.md](docs/deploy.md) explains how to put the demo online on the free amounts of Azure, what it costs and what it stands. `ASPNETCORE_ENVIRONMENT=Demo` turns on what only a public demo needs, with the values of [`appsettings.Demo.json`](src/StockPilot.Api/appsettings.Demo.json). All of it is off anywhere else:
+[docs/deploy.md](docs/deploy.md) explains how to put the demo online on free plans, with the web app on Vercel and the API and the database in Azure, what it costs and what it stands. `ASPNETCORE_ENVIRONMENT=Demo` turns on what only a public demo needs, with the values of [`appsettings.Demo.json`](src/StockPilot.Api/appsettings.Demo.json). All of it is off anywhere else:
 
 | Setting | Effect |
 | --- | --- |
@@ -360,6 +360,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 | `Demo:ReadsPerMinute`, `WritesPerMinute`, `WritesPerDay` | Requests per address |
 | `Demo:MaxDocuments`, `MaxLinesPerDocument`, `MaxMovements` | What visitors can create until the data goes back |
 | `Hosting:BehindProxy` | Take the visitor's address and HTTPS from the proxy's headers. Only for an app that nobody can reach without going through the proxy |
+| `Hosting:ProxySecret` | What the host of the web app sends with the requests it passes on. Only with it is the address that this host reports believed. Without the setting, nobody's is |
 
 ## Tests
 
@@ -367,7 +368,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 487 integration tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 504 integration tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
@@ -396,7 +397,7 @@ src/StockPilot.Database/       Scripts/ (versioned SQL: tables, procedures) + Db
 web/                           the web app, with its own README: src/, mocks/, e2e/, scripts/
 tools/StockPilot.Seeder/       deterministic dataset generator
 tests/StockPilot.Api.Tests/    integration tests against SQL Server, one folder per feature
-infra/, Dockerfile             the public demo on Azure (docs/deploy.md)
+infra/, Dockerfile             the API of the public demo on Azure (docs/deploy.md); its web app is on Vercel (web/vercel.json)
 docs/images/                   the screenshots of this README
 .github/workflows/ci.yml       build and test on every push and pull request; publish and deploy from main
 ```
