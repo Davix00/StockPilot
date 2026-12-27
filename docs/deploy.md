@@ -32,7 +32,7 @@ What you do by hand, once:
 - runs the job that creates the tables, loads the data and gives the app its permissions;
 - opens the demo, signs in and reads data, and prints the address.
 
-Running it again is safe. It keeps the data and the versions in use, and puts the resources back as the file describes them.
+Running it again is safe. It keeps the data, the versions in use and [your own domain](#your-own-domain), and puts the resources back as the file describes them.
 
 ## Look after it
 
@@ -42,9 +42,40 @@ Running it again is safe. It keeps the data and the versions in use, and puts th
 | Check that it works | `infra/check-demo.sh https://<address>` |
 | See what the app logs | `az containerapp logs show -g stockpilot-demo -n stockpilot --follow`, while it is awake. [Logs are not stored](https://learn.microsoft.com/azure/container-apps/log-options), because storing them is billed |
 | See how much free database time is left | The metric **Free amount remaining** of the database, in the portal |
-| Stop it | `az containerapp ingress disable -g stockpilot-demo -n stockpilot`. Without an address nobody can wake it. `infra/deploy.sh` opens it again |
+| Stop it | `az rest --method post --url "$(az containerapp show -g stockpilot-demo -n stockpilot --query id -o tsv)/stop?api-version=2024-03-01"`. [Stopped](https://learn.microsoft.com/rest/api/resource-manager/containerapps/container-apps/stop), nobody can wake it. The same with `/start` opens it again. Do not use `az containerapp ingress disable`: it deletes the domain of the app |
 | Go back to an earlier version | `az containerapp update -g stockpilot-demo -n stockpilot --image ghcr.io/<owner>/<repository>/app:<commit>`. The database is not taken back |
 | Remove everything | `az group delete -n stockpilot-demo` |
+
+## Your own domain
+
+Optional, by hand and once, after the first deployment. For `demo.example.com`:
+
+1. Ask for the two values that the records need:
+
+   ```bash
+   az containerapp show -g stockpilot-demo -n stockpilot -o tsv \
+     --query '[properties.configuration.ingress.fqdn, properties.customDomainVerificationId]'
+   ```
+
+2. Create the [records](https://learn.microsoft.com/azure/container-apps/custom-domains-managed-certificates) where the domain is managed:
+
+   | Type | Name | Value |
+   | --- | --- | --- |
+   | CNAME | `demo` | The first value, the generated address. It must point there directly: a proxy or another CNAME in between blocks the certificate |
+   | TXT | `asuid.demo` | The second value, which proves that the domain is yours |
+   | CAA, only if `example.com` already has CAA records | `@` | `0 issue "digicert.com"`, the authority that issues the certificate. Keep the ones there are |
+
+3. Add the name and then ask for its free certificate. The order matters: Azure only issues one for a name that the app already has.
+
+   ```bash
+   az containerapp hostname add -g stockpilot-demo -n stockpilot --hostname demo.example.com
+   az containerapp hostname bind -g stockpilot-demo -n stockpilot --hostname demo.example.com \
+     --environment stockpilot --validation-method CNAME
+   ```
+
+**The certificate renews by itself only while the records stay and the app can be reached** from the internet. Leave all of them in place after the domain works. A stopped app cannot renew it; one that is only asleep should, because the check wakes it up like any other request.
+
+**Running `deploy.sh` again keeps the domain.** A template replaces the whole app, and one that says nothing of the domain removes it. So the script first reads the domains of the app, with the certificates they use, and passes them to `main.bicep` as they are. If it cannot read them, it stops before touching the app. The template does not create the certificate: it would need two deployments, one for the name and one for the certificate, and would leave aside the one that the command above already made. If you deploy `main.bicep` without the script, pass `customDomains` yourself.
 
 ## What a visitor sees
 

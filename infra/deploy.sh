@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates or updates the public demo in Azure. Made for the Cloud Shell of the Azure portal, which is already signed in.
 # Elsewhere it needs Linux or WSL, with the Azure CLI and jq; Git Bash on Windows does not work.
-# Running it again is safe: it keeps the data, the images in use and the date of the budget.
+# Running it again is safe: it keeps the data, the images in use, the domains and the date of the budget.
 #
 #   ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=owner/name infra/deploy.sh
 #
@@ -43,8 +43,17 @@ az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
 
 # What exists wins, so that running this again does not go back to an older version.
 registry="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$GITHUB_REPOSITORY")"
-app_image=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$NAME" \
-  --query 'properties.template.containers[0].image' --output tsv 2>/dev/null || true)
+# The template replaces the whole app, so the domains it has must go back in, or it would lose them. That is why a
+# failure to read an app that exists stops everything here.
+app='{}'
+found=$(az containerapp list --resource-group "$RESOURCE_GROUP" --query "[?name=='$NAME'].name" --output tsv)
+if [ -n "$found" ]; then
+  app=$(az containerapp show --resource-group "$RESOURCE_GROUP" --name "$NAME" --output json)
+fi
+app_image=$(jq -r '.properties.template.containers[0].image // empty' <<<"$app")
+custom_domains=$(jq -c '[.properties.configuration.ingress.customDomains // [] | .[]
+  | {name, bindingType, certificateId} | with_entries(select(.value != null))]' <<<"$app")
+echo "Domains of your own to keep: $(jq -r 'if . == [] then "none" else map(.name) | join(", ") end' <<<"$custom_domains")"
 tools_image=$(az containerapp job show --resource-group "$RESOURCE_GROUP" --name "$NAME-tools" \
   --query 'properties.template.containers[0].image' --output tsv 2>/dev/null || true)
 budget_start=$(az consumption budget show --resource-group "$RESOURCE_GROUP" --budget-name "$NAME-budget" \
@@ -56,6 +65,7 @@ outputs=$(az deployment group create --resource-group "$RESOURCE_GROUP" --name "
     name="$NAME" \
     appImage="${app_image:-$registry/app:$IMAGE_TAG}" \
     toolsImage="${tools_image:-$registry/tools:$IMAGE_TAG}" \
+    customDomains="$custom_domains" \
     githubSubject="$GITHUB_SUBJECT" \
     alertEmail="$ALERT_EMAIL" \
     budgetStart="${budget_start:-$(date -u +%Y-%m-01T00:00:00Z)}" \
@@ -68,6 +78,7 @@ RESOURCE_GROUP="$RESOURCE_GROUP" JOB="$(output jobName)" ./run-tools.sh
 cat <<TEXT
 
 The demo is at $(output url)
+$(jq -r '.[] | "and at https://\(.name)"' <<<"$custom_domains")
 
 To deploy from GitHub, create these secrets in the repository
 (Settings > Secrets and variables > Actions > Secrets). They open nothing by themselves;

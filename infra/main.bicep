@@ -21,6 +21,9 @@ param toolsImage string
 @description('Subject of the tokens that GitHub gives to the runs that may deploy. Empty: nobody deploys from GitHub.')
 param githubSubject string = ''
 
+@description('Domains of your own that the app has now, with their certificates; deploy.sh reads them from it. Whatever is not here is removed from the app.')
+param customDomains array = []
+
 @description('Where the budget and the free-time alerts go.')
 param alertEmail string
 
@@ -162,6 +165,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         // Answers http with a redirect to https.
         allowInsecure: false
+        customDomains: customDomains
       }
     }
     template: {

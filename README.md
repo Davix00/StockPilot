@@ -2,7 +2,7 @@
 
 StockPilot is a purchasing and inventory system for a chain of truck-parts stores: a web app, in English and Spanish, and the API behind it.
 
-**Live demo:** https://stockpilot.lemonrock-21c67443.centralus.azurecontainerapps.io. All its data is fictional and goes back to how it started every day. After a quiet time, the first visit takes about a minute to wake it up.
+**Live demo:** https://stockpilot.davidgalaviz.com. All its data is fictional and goes back to how it started every day. After a quiet time, the first visit takes about a minute to wake it up.
 
 ![Overview of the whole chain: inventory value, stockouts, daily sales, the purchase plan and the purchase orders by status](docs/images/overview.webp)
 
