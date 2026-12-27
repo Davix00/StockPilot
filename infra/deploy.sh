@@ -69,11 +69,16 @@ cat <<TEXT
 
 The demo is at $(output url)
 
-To deploy from GitHub, create these variables in the repository
-(Settings > Secrets and variables > Actions > Variables). They are identifiers, not secrets:
+To deploy from GitHub, create these secrets in the repository
+(Settings > Secrets and variables > Actions > Secrets). They open nothing by themselves;
+as secrets, GitHub hides them in the logs of the workflow, which are public in a public repository:
 
   AZURE_CLIENT_ID        $(output githubClientId)
   AZURE_TENANT_ID        $(output tenantId)
   AZURE_SUBSCRIPTION_ID  $(output subscriptionId)
-  AZURE_RESOURCE_GROUP   $RESOURCE_GROUP
 TEXT
+
+if [ "$RESOURCE_GROUP" != stockpilot-demo ]; then
+  echo
+  echo "And, in the Variables tab, AZURE_RESOURCE_GROUP with the value $RESOURCE_GROUP"
+fi

@@ -24,7 +24,7 @@ What you do by hand, once:
    Everything goes to `eastus2` unless you add `LOCATION=`. Some subscriptions cannot create SQL servers in some regions; `eastus2` refused one and `LOCATION=centralus` worked. Give the same `LOCATION` every time you run it. To change region after a failed attempt, first delete the resource group (`az group delete -n stockpilot-demo`), because a group cannot move.
 
    If the repository is private, add `GITHUB_SUBJECT=` with the text that the `deploy` job of the CI workflow printed.
-5. On GitHub, under **Settings > Secrets and variables > Actions > Variables**, create the four variables that the script prints. They are identifiers, not secrets. From then on, every merge to `main` updates the demo.
+5. On GitHub, under **Settings > Secrets and variables > Actions > Secrets**, create the three secrets that the script prints: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`. They open nothing by themselves, but the logs of a public repository are public and [GitHub hides the secrets in them](https://docs.github.com/en/actions/concepts/security/secrets), not the variables. With another resource group, add its name as the variable `AZURE_RESOURCE_GROUP`. From then on, every merge to `main` updates the demo; without the secrets, the `deploy` job does nothing in Azure.
 
 `deploy.sh` does the rest:
 
@@ -78,7 +78,7 @@ visits a month       2,439 / 81 to 2,439 / 72                       = 30 to 33
 cost of one visit    72 to 81 min x 60 x 0.683                      = 2,950 to 3,320 vCore s, 3% of the month
 ```
 
-The 60 minutes come from the answer of Azure, not from the page of the free offer. [That page](https://learn.microsoft.com/azure/azure-sql/database/free-offer) (October 2026) gives 100,000 vCore seconds and a fixed delay of 15 minutes, but the deployment of December 2026 refused 15: `Only default value for auto pause delay is allowed for Free Limit database with auto pause exhaustion behavior`. The [default of a General Purpose serverless database](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume) is 60. If the database turns out to pause after 15, a visit takes 27 to 36 minutes and the month stands 67 to 90.
+The 60 minutes come from the answer of Azure, not from the page of the free offer. [That page](https://learn.microsoft.com/azure/azure-sql/database/free-offer) (October 2026) gives 100,000 vCore seconds and a fixed delay of 15 minutes, but the deployment of December 2026 refused 15: `Only default value for auto pause delay is allowed for Free Limit database with auto pause exhaustion behavior`. The [default of a General Purpose serverless database](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume) is 60, and the database that was created has 60. If it turns out to pause after 15, a visit takes 27 to 36 minutes and the month stands 67 to 90.
 
 - The database is the limit. Visits at the same time or one after another share the time awake, so ten people in one hour cost less than twice one alone. One separate visit a day is the most it stands for a whole month.
 - Heavy work counts for more than 0.683 while it lasts, up to 2 vCores: a calculation of the plan takes seconds, a full load some minutes.

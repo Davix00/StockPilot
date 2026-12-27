@@ -2,6 +2,8 @@
 
 StockPilot is a purchasing and inventory system for a chain of truck-parts stores: a web app, in English and Spanish, and the API behind it.
 
+**Live demo:** https://stockpilot.lemonrock-21c67443.centralus.azurecontainerapps.io. All its data is fictional and goes back to how it started every day. After a quiet time, the first visit takes about a minute to wake it up.
+
 ![Overview of the whole chain: inventory value, stockouts, daily sales, the purchase plan and the purchase orders by status](docs/images/overview.webp)
 
 The chain has 12 branches in Texas (one of them a distribution center), 2,000 SKUs in 40 product lines and 25 suppliers. Supplier lead times run from 3 days for Mexican suppliers to 85 days for Chinese ones. StockPilot answers the buyer's weekly questions: what to buy, when, and how much. It ranks products within each product line (ABC). It turns two years of sales history (1.29 million ledger movements, with about 110,000 stockout days left out of demand) into a target stock level per branch and product. The distribution center sells nothing, so it plans from the pooled demand of the 11 stores it supplies. StockPilot subtracts what is already on hand, in transit and on order, drafts the purchase orders, and posts the goods received to the stock ledger. Recalculating all 23,436 branch-product targets takes about 1.2 seconds. On the seeded data, 974 of the distribution center's targets suggest a purchase, worth $2.13M, and 8,911 store targets suggest a transfer from it. Every suggestion can be explained step by step.

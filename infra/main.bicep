@@ -386,7 +386,7 @@ resource freeTimeAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
 output url string = 'https://${app.properties.configuration.ingress.fqdn}'
 output appName string = app.name
 output jobName string = toolsJob.name
-// Not secrets: they say who asks, and only GitHub can prove that it is this repository.
+// They open nothing by themselves: they say who asks, and only GitHub can prove that it is this repository.
 output githubClientId string = empty(githubSubject) ? '' : deployIdentity!.properties.clientId
 output tenantId string = tenant().tenantId
 output subscriptionId string = subscription().subscriptionId

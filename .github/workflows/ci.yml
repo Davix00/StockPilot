@@ -258,8 +258,9 @@ jobs:
           done
           docker logout ghcr.io
 
-  # Signs in to Azure with a token that GitHub issues for this run: no key is stored anywhere. Until the variables that
-  # infra/deploy.sh prints exist in the repository, it only says who it would sign in as. See docs/deploy.md.
+  # Signs in to Azure with a token that GitHub issues for this run: no key is stored anywhere. The ids are
+  # secrets only so that GitHub hides them: the logs of a public repository are public, and azure/login prints its inputs.
+  # Until they exist, this only says who it would sign in as. See docs/deploy.md.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: image
@@ -269,7 +270,9 @@ jobs:
       contents: read
       id-token: write
     env:
-      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      # An 'if' cannot read secrets.
+      CAN_DEPLOY: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'stockpilot-demo' }}
       AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
 
     steps:
@@ -284,23 +287,23 @@ jobs:
             python3 -c 'import base64, json, sys; part = json.load(sys.stdin)["value"].split(".")[1]; print("GITHUB_SUBJECT=" + json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))["sub"])'
 
       - name: Sign in to Azure
-        if: vars.AZURE_CLIENT_ID != ''
+        if: env.CAN_DEPLOY == 'true'
         uses: azure/login@v3
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       # The migrations go first: they must work with the version that is still running.
       - name: Migrate the database
-        if: vars.AZURE_CLIENT_ID != ''
+        if: env.CAN_DEPLOY == 'true'
         run: |
           az containerapp job update --resource-group "$RESOURCE_GROUP" --name stockpilot-tools \
             --image "ghcr.io/${GITHUB_REPOSITORY,,}/tools:$GITHUB_SHA" --output none
           infra/run-tools.sh
 
       - name: Update the app
-        if: vars.AZURE_CLIENT_ID != ''
+        if: env.CAN_DEPLOY == 'true'
         run: |
           url=$(az containerapp update --resource-group "$RESOURCE_GROUP" --name stockpilot \
             --image "ghcr.io/${GITHUB_REPOSITORY,,}/app:$GITHUB_SHA" \
