@@ -254,7 +254,7 @@ export const en = {
     reset: (time: string) => `Try anything: every day at ${time} the data goes back to how it was.`,
     resetShort: (time: string) => `Demo data. It goes back to its start every day at ${time}.`,
     wakingTitle: 'Waking up the demo',
-    waking: 'The database sleeps when nobody uses it. It takes about a minute to start, and then this page continues by itself.',
+    waking: 'It sleeps when nobody uses it. It takes about a minute to start, and then this page continues by itself.',
     wakingSlow: 'It is taking longer than usual. You can leave this page open or come back later.',
     monthTitle: 'The demo is paused until next month',
     month: 'It runs on a free plan with a limited time per month, and this month’s is used up. It comes back on the first day of next month.',

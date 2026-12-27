@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
+import { forgetDatabase } from '../api/waking.ts'
 import { setLanguage } from '../i18n/language.ts'
 
 // What jsdom does not have. Screens are tested at desktop width unless a test says otherwise.
@@ -19,6 +20,9 @@ HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.open = false
 }
+
+// The demo is awake unless a test says otherwise.
+beforeEach(() => forgetDatabase())
 
 afterEach(() => {
   cleanup()

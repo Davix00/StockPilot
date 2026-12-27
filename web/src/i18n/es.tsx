@@ -142,7 +142,7 @@ export const es: Messages = {
     reset: (time) => `Prueba lo que quieras: cada día a las ${time} los datos regresan a como estaban.`,
     resetShort: (time) => `Datos de demostración. Regresan a su inicio cada día a las ${time}.`,
     wakingTitle: 'Despertando la demo',
-    waking: 'La base de datos duerme cuando nadie la usa. Tarda cerca de un minuto en arrancar y después esta página continúa sola.',
+    waking: 'Duerme cuando nadie la usa. Tarda cerca de un minuto en arrancar y después esta página continúa sola.',
     wakingSlow: 'Está tardando más de lo normal. Puedes dejar esta página abierta o volver más tarde.',
     monthTitle: 'La demo está en pausa hasta el próximo mes',
     month: 'Funciona con un plan gratuito de tiempo limitado al mes, y el de este mes ya se agotó. Regresa el primer día del próximo mes.',

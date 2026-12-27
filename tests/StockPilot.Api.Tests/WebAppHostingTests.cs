@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using StockPilot.Api.Tests.Infrastructure;
@@ -96,6 +98,49 @@ public sealed class WebAppHostingTests : IDisposable
 
         await (await client.GetAsync("/scalar", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound);
         await (await client.GetAsync("/openapi/v1.json", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>The web app is served from two places, by this API and by Vercel: a page must come with the same headers.</summary>
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/purchase-orders/12")]
+    [InlineData("/index.html")]
+    [InlineData("/og.png")]
+    public async Task Vercel_sends_the_headers_that_the_api_sends(string path)
+    {
+        await using var host = _host.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        // HSTS is only for https, and never for localhost.
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://demo.example") });
+        string[] aboutTheFile = ["Accept-Ranges", "ETag"];
+
+        var response = await client.GetAsync(path, Ct);
+
+        Assert.Equal(
+            response.Headers.Where(header => !aboutTheFile.Contains(header.Key)).Select(header => (header.Key, Value: string.Join(", ", header.Value))).Order(),
+            VercelHeaders(path).Order());
+    }
+
+    [Fact]
+    public async Task No_cache_may_keep_what_the_api_answers()
+    {
+        Assert.True((await _client.GetAsync("/api/auth/demo-accounts", Ct)).Headers.CacheControl?.NoStore);
+        Assert.True((await _client.GetAsync("/api/zones", Ct)).Headers.CacheControl?.NoStore);
+    }
+
+    private static List<(string Key, string Value)> VercelHeaders(string path)
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "web", "vercel.json")))
+        {
+            folder = folder.Parent ?? throw new InvalidOperationException("web/vercel.json is not above the tests.");
+        }
+
+        using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder.FullName, "web", "vercel.json")));
+        return config.RootElement.GetProperty("headers").EnumerateArray()
+            .Where(rule => Regex.IsMatch(path, $"^{rule.GetProperty("source").GetString()}$"))
+            .SelectMany(rule => rule.GetProperty("headers").EnumerateArray())
+            .Select(header => (header.GetProperty("key").GetString()!, header.GetProperty("value").GetString()!))
+            .ToList();
     }
 
     public void Dispose()

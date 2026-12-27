@@ -1,5 +1,5 @@
 import type { ProblemParams } from '../i18n/en.tsx'
-import { MONTH_USED_UP, monthUsedUp, untilAwake, WAKING } from './waking.ts'
+import { answered, isFromProxy, mayBeAsleep, MONTH_USED_UP, monthUsedUp, saySlow, untilAwake, WAKING } from './waking.ts'
 
 type Params = Record<string, string | number | boolean | null | undefined>
 
@@ -70,17 +70,27 @@ interface RequestOptions {
   signal?: AbortSignal
   /** Sent as If-Match: the API answers 412 when the document has changed since. */
   etag?: string | null
+  /** Doing it twice is the same as doing it once, so it can go again when nobody knows whether it arrived. Every GET can. */
+  repeatable?: boolean
 }
 
-/** Sends a call, and sends it again when it arrived while the database was asleep: the API did nothing with it, so a change is not repeated. */
+/**
+ * Sends a call, and sends it again when it found the demo asleep. If the database was, the API says so and did nothing
+ * with the call, so a change is not repeated. If it was the API itself, or the connection failed, nobody knows, and only
+ * what can be repeated goes again.
+ */
 async function request<T>(method: Method, url: string, options: RequestOptions = {}): Promise<Versioned<T>> {
+  const repeatable = options.repeatable ?? method === 'GET'
   for (let wakings = 0; ; wakings++) {
     try {
-      return await send<T>(method, url, options)
+      return await saySlow(() => send<T>(method, url, options))
     } catch (error) {
       const code = error instanceof ApiError ? error.problem.code : undefined
+      const silent = error instanceof ApiError && (error.status === 0 || isFromProxy(error.status, code))
+      if (error instanceof ApiError && !silent) answered()
       if (code === MONTH_USED_UP) monthUsedUp()
-      if (code !== WAKING || wakings === MAX_WAKINGS || !(await untilAwake())) throw error
+      const asleep = code === WAKING || (silent && repeatable && mayBeAsleep())
+      if (!asleep || wakings === MAX_WAKINGS || !(await untilAwake())) throw error
       options.signal?.throwIfAborted()
     }
   }
@@ -104,6 +114,7 @@ async function send<T>(method: Method, url: string, { body, signal, etag }: Requ
     if (signal?.aborted) throw error
     throw new ApiError(0)
   }
+  if (response.ok) answered()
   if (!response.ok) throw new ApiError(response.status, await readProblem(response))
   const version = response.headers.get('ETag') ?? ''
   if (response.status === 204) return { data: undefined as T, etag: version }
@@ -117,7 +128,8 @@ async function send<T>(method: Method, url: string, { body, signal, etag }: Requ
 
 export const api = {
   get: async <T>(path: string, params?: Params, signal?: AbortSignal) => (await request<T>('GET', buildUrl(path, params), { signal })).data,
-  post: async <T>(path: string, params?: Params, body?: unknown) => (await request<T>('POST', buildUrl(path, params), { body })).data,
+  post: async <T>(path: string, params?: Params, body?: unknown, options?: Pick<RequestOptions, 'repeatable'>) =>
+    (await request<T>('POST', buildUrl(path, params), { body, ...options })).data,
   /** Reads a document together with its version. */
   getVersioned: <T>(path: string, signal?: AbortSignal) => request<T>('GET', buildUrl(path), { signal }),
   /** Creates (without a version) or changes a document, and returns it with its new version. */

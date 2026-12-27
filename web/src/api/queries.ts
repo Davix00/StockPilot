@@ -56,7 +56,7 @@ export function useSignIn() {
   const client = useQueryClient()
   return useMutation({
     meta: { signIn: true },
-    mutationFn: (credentials: { userName: string; password: string }) => api.post<Session>('/auth/login', undefined, credentials),
+    mutationFn: (credentials: { userName: string; password: string }) => api.post<Session>('/auth/login', undefined, credentials, { repeatable: true }),
     onSuccess: (session) => {
       rememberRole(session.role)
       clearBusinessData(client)
