@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Primitives;
 using Scalar.AspNetCore;
 using StockPilot.Api.Features.Demo;
 using StockPilot.Database;
@@ -81,6 +82,7 @@ public static class InfrastructureExtensions
             app.UseHsts();
         }
 
+        app.UseNoStore();
         app.UseStatusCodePages();
         app.UseWebApp();
         app.UseCrossOriginGuard();
@@ -101,6 +103,25 @@ public static class InfrastructureExtensions
 
         return app;
     }
+
+    /// <summary>What the API answers belongs to one person at one moment: no cache on the way may keep it.</summary>
+    private static void UseNoStore(this WebApplication app) => app.Use((context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments(ApiRoutes.Prefix))
+        {
+            context.Response.OnStarting(() =>
+            {
+                if (StringValues.IsNullOrEmpty(context.Response.Headers.CacheControl))
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                }
+
+                return Task.CompletedTask;
+            });
+        }
+
+        return next(context);
+    });
 
     public static void MigrateDatabase(this WebApplication app)
     {

@@ -18,6 +18,11 @@ public sealed class DemoHostingTests(DemoFixture fixture) : IClassFixture<DemoFi
 {
     private static readonly (string, string)[] Sleeping = [(DatabaseGate.SleepsKey, "true"), (DatabaseKeyRing.EnabledKey, "true")];
 
+    private const string Secret = "a-secret-of-the-tests";
+
+    private static readonly (string, string)[] ThroughWebHost =
+        [(ForwardedAddress.BehindProxyKey, "true"), (ForwardedAddress.ProxySecretKey, Secret), (SignInSetup.LoginAttemptsKey, "2")];
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -108,6 +113,64 @@ public sealed class DemoHostingTests(DemoFixture fixture) : IClassFixture<DemoFi
         Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "2.2.2.2, 203.0.113.7"));
         Assert.Equal(HttpStatusCode.TooManyRequests, await AttemptAsync(client, "3.3.3.3, 203.0.113.7"));
         Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "3.3.3.3, 203.0.113.8"));
+    }
+
+    [Fact]
+    public async Task Through_the_host_of_the_web_app_the_limit_counts_the_visitor_it_saw()
+    {
+        await using var host = fixture.CreateHost(ThroughWebHost);
+        using var client = host.CreateClient();
+
+        // The visitor, and then the web host as Container Apps sees it: one of them for everybody.
+        Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "198.51.100.1, 203.0.113.7", Secret));
+        Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "198.51.100.1, 203.0.113.8", Secret));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AttemptAsync(client, "9.9.9.9, 198.51.100.1, 203.0.113.7", Secret));
+        Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "198.51.100.2, 203.0.113.7", Secret));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("another-secret")]
+    [InlineData("$PROXY_SECRET")]
+    [InlineData(Secret + "x")]
+    public async Task Without_the_right_secret_nobody_chooses_an_address(string? secret)
+    {
+        await using var host = fixture.CreateHost(ThroughWebHost);
+        using var client = host.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "198.51.100.1, 203.0.113.7", secret));
+        Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "198.51.100.2, 203.0.113.7", secret));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AttemptAsync(client, "198.51.100.3, 203.0.113.7", secret));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task An_api_that_has_no_secret_believes_nobody(string? configured)
+    {
+        await using var host = fixture.CreateHost(
+            (ForwardedAddress.BehindProxyKey, "true"), (ForwardedAddress.ProxySecretKey, configured ?? string.Empty), (SignInSetup.LoginAttemptsKey, "1"));
+        using var client = host.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await AttemptAsync(client, "198.51.100.1, 203.0.113.7", configured));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await AttemptAsync(client, "198.51.100.2, 203.0.113.7", configured));
+    }
+
+    [Theory]
+    [InlineData(Secret, HttpStatusCode.Unauthorized)]
+    [InlineData("another-secret", HttpStatusCode.Forbidden)]
+    public async Task An_older_browser_may_write_through_the_web_app(string secret, HttpStatusCode expected)
+    {
+        await using var host = fixture.CreateHost(ThroughWebHost);
+        using var client = host.CreateClient();
+        // It says only where the page is, which is the name of the web app and not that of the API.
+        using var request = Attempt("198.51.100.1, 203.0.113.7", secret);
+        request.Headers.Add("Origin", "https://app.example");
+        request.Headers.Add("X-Forwarded-Host", "app.example");
+
+        Assert.Equal(expected, (await client.SendAsync(request, Ct)).StatusCode);
     }
 
     [Fact]
@@ -245,11 +308,22 @@ public sealed class DemoHostingTests(DemoFixture fixture) : IClassFixture<DemoFi
     private static Task<HttpResponseMessage> LoginAsync(HttpClient client, string userName) =>
         client.PostAsJsonAsync("/api/auth/login", new LoginRequest(userName, DemoAccounts.Password), Ct);
 
-    private static async Task<HttpStatusCode> AttemptAsync(HttpClient client, string forwardedFor)
+    private static async Task<HttpStatusCode> AttemptAsync(HttpClient client, string forwardedFor, string? secret = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(new LoginRequest("viewer", "wrong")) };
-        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        using var request = Attempt(forwardedFor, secret);
         return (await client.SendAsync(request, Ct)).StatusCode;
+    }
+
+    private static HttpRequestMessage Attempt(string forwardedFor, string? secret)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(new LoginRequest("viewer", "wrong")) };
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        if (secret is not null)
+        {
+            request.Headers.Add(ForwardedAddress.ProxySecretHeader, secret);
+        }
+
+        return request;
     }
 
     private static Task<HttpResponseMessage> PostMovementAsync(HttpClient client, int lines = 1) =>

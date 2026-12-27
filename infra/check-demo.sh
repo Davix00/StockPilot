@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Asks a running demo for the page, signs in and reads data, the way a visitor's browser does.
+# Asks a running demo, at the address of the web app or at that of the container, for the page, signs in and reads data, the way a visitor's browser does.
 #   infra/check-demo.sh https://the-address
 set -euo pipefail
 
@@ -30,7 +30,8 @@ sign_in() {
     --data '{"userName":"manager","password":"StockPilot-Demo-2026"}' "$url/api/auth/login"
 }
 
-expect 200 'the app is up' "$url/health"
+# Not /health: the host of the web app does not pass it on.
+expect 200 'the API is up' "$url/api/demo"
 expect 200 'the page' "$url/"
 grep -q '<div id="root">' "$work/body" || fail 'the page is not the web app'
 expect 200 'the address of a screen' "$url/purchase-orders"

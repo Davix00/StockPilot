@@ -24,6 +24,10 @@ param githubSubject string = ''
 @description('Domains of your own that the app has now, with their certificates; deploy.sh reads them from it. Whatever is not here is removed from the app.')
 param customDomains array = []
 
+@description('What the host of the web app sends to say that a request comes through it: the same value as PROXY_SECRET there. Empty: every request counts as sent straight to the app.')
+@secure()
+param proxySecret string = ''
+
 @description('Where the budget and the free-time alerts go.')
 param alertEmail string
 
@@ -160,6 +164,9 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     configuration: {
       activeRevisionsMode: 'Single'
       maxInactiveRevisions: 2
+      secrets: empty(proxySecret) ? [] : [
+        { name: 'proxy-secret', value: proxySecret }
+      ]
       ingress: {
         external: true
         targetPort: 8080
@@ -177,11 +184,13 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: [
+          env: concat([
             { name: 'ConnectionStrings__StockPilot', value: connectionString }
             { name: 'AZURE_CLIENT_ID', value: appIdentity.properties.clientId }
             { name: 'Hosting__BehindProxy', value: 'true' }
-          ]
+          ], empty(proxySecret) ? [] : [
+            { name: 'Hosting__ProxySecret', secretRef: 'proxy-secret' }
+          ])
           // /health does not touch the database in the demo, so the probes do not keep it awake.
           probes: [
             {
