@@ -100,6 +100,16 @@ state ''
 refuses 'an app without a key' 'is missing'
 state ''
 deploys 'an app that gets its first key' "$a" '[]' INTEGRITY_KEY="$a"
+# The command of docs/deploy.md for the Cloud Shell.
+if command -v pwsh >/dev/null; then
+  net=$(pwsh -NoProfile -Command '[Convert]::ToBase64String([Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve]::CreateFromValue("1.2.840.10045.3.1.7")).ExportPkcs8PrivateKey())' | tr -d '\r')
+  state
+  deploys 'the first time, with a key made by .NET' "$net" '[]' INTEGRITY_KEY="$net"
+elif [ -n "${CI:-}" ]; then
+  fail 'CI has no pwsh to make a key with .NET'
+else
+  echo 'skipped: a key made by .NET, because there is no pwsh'
+fi
 state "$a"
 : >"$work/state/key"
 refuses 'a key that cannot be read' 'cannot be read'
