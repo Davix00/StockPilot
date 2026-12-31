@@ -30,6 +30,8 @@ dotnet run --project src/StockPilot.Api -c Release
 
 In another terminal, `cd web && npm ci && npm run dev`. Open http://localhost:5183, sign in as the manager and go to **Integrity**. It says that the history has never been verified. Press **Verify now**: it is intact, with 9,446 records in 2 blocks.
 
+If the API does not start because it cannot read the key, make it with [the other command](deploy.md#the-key-of-the-seals).
+
 Now keep a copy to undo each attack:
 
 <!-- lab: prepare -->

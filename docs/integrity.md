@@ -113,7 +113,9 @@ To create one:
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0
 ```
 
-The second `openssl` is what makes it PKCS#8 in every version: with `-outform DER`, `genpkey` writes [the format of its kind of key](https://docs.openssl.org/3.0/man3/d2i_PrivateKey/) up to OpenSSL 3, which for this one is another (SEC1) that the API does not read.
+In the Azure Cloud Shell use [the command with PowerShell](deploy.md#the-key-of-the-seals), because this one did not give a good key there. That page also has a check that does not show the key.
+
+The second `openssl` is what [converts it to PKCS#8](https://docs.openssl.org/3.0/man1/openssl-pkcs8/): with `-outform DER`, `genpkey` writes [the format of its kind of key](https://docs.openssl.org/3.0/man3/d2i_PrivateKey/) up to OpenSSL 3, which for this one is another (SEC1) that the API does not read.
 
 Keep it in the secret store of the host, never in the repository, and use a different one for each database.
 

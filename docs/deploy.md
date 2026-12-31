@@ -25,7 +25,7 @@ First Azure, which is a complete demo by itself; then, if you want, [the web app
    ```bash
    git clone https://github.com/<owner>/<repository>.git && cd <repository>
    # Only the first time: the key of the seals. Save it before going on (see "The key of the seals")
-   export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
+   export INTEGRITY_KEY=$(pwsh -NoProfile -Command '[Convert]::ToBase64String([Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve]::CreateFromValue("1.2.840.10045.3.1.7")).ExportPkcs8PrivateKey())')
    ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=<owner>/<repository> infra/deploy.sh
    ```
 
@@ -64,9 +64,18 @@ The history of the demo is [sealed](integrity.md) with a private key that whoeve
 **The first time**, also for a demo that was already online without a key:
 
 ```bash
-export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
+export INTEGRITY_KEY=$(pwsh -NoProfile -Command '[Convert]::ToBase64String([Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve]::CreateFromValue("1.2.840.10045.3.1.7")).ExportPkcs8PrivateKey())')
+[[ $INTEGRITY_KEY == MIGHAgEAMBMGByqGSM49AgEG* ]] && echo 'It has the right shape' || echo 'Do not use it'
 echo "$INTEGRITY_KEY"   # save it in a password manager, then: clear
 ```
+
+That is for the Cloud Shell, which [has PowerShell](https://learn.microsoft.com/azure/cloud-shell/features): .NET makes the key and [writes it in PKCS#8](https://learn.microsoft.com/dotnet/api/system.security.cryptography.asymmetricalgorithm.exportpkcs8privatekey). In another Linux or WSL, without PowerShell, the first line can be:
+
+```bash
+export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
+```
+
+Check it with the same second line, which does not show the key: a P-256 key in PKCS#8, as both commands write it, starts like that. In the Cloud Shell, the key that `openssl` gave did not, without any error and for a reason we do not know. That is why the guide does not use it there.
 
 The history of the terminal keeps the command and not the key. If you already have it, `read -rs INTEGRITY_KEY && export INTEGRITY_KEY` takes it without showing it. Then run `infra/deploy.sh` as always, and `unset INTEGRITY_KEY`.
 
