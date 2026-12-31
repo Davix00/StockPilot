@@ -902,6 +902,7 @@ export const es: Messages = {
     sealedSince: (n) => (n === 1 ? 'Después se selló 1 registro más. Verifica de nuevo para incluirlo.' : `Después se sellaron ${int(n)} registros más. Verifica de nuevo para incluirlos.`),
     onlyFrom: (block) => `Solo a partir del bloque ${int(block)}.`,
     problemFound: (at, n) => `La verificación del ${at} encontró ${plural(n, 'cosa')} que no ${n === 1 ? 'coincide' : 'coinciden'} con los sellos.`,
+    sealingStopped: 'El último bloque es uno de ellos, así que no se sella nada nuevo hasta que alguien lo revise.',
     nothingSealed: (pending) => (pending > 0 ? `${plural(pending, 'registro espera', 'registros esperan')} su sello. Suele tardar unos segundos.` : 'No hay registros que sellar.'),
     checked: (records, blocks, by) => `Se ${records === 1 ? 'comparó' : 'compararon'} ${plural(records, 'registro')} en ${plural(blocks, 'bloque')}${by ? `, a petición de ${by}` : ''}.`,
     withoutReceipt: 'Sin comprobante: no mostraría si se borraron los últimos bloques.',
@@ -960,7 +961,7 @@ export const es: Messages = {
       unknownFormat: ({ block }) => `El bloque ${int(block)} tiene un formato que esta versión no conoce.`,
       badSignature: ({ block, records }) => `El bloque ${int(block)} se volvió a escribir y su firma ya no es válida.${records ? ` Contiene: ${records}.` : ''}`,
       unknownKey: ({ block }) => `El bloque ${int(block)} está firmado con una llave que no es de confianza.`,
-      endMissing: ({ block, records }) => `Según el comprobante había un bloque ${int(block)}, y el final de la cadena se borró.${records ? ` Sin sello: ${records}.` : ''}`,
+      endMissing: ({ block, records }) => `Según el comprobante había un bloque ${int(block)}, y el final de la cadena se borró.${records ? ` Ya sin sello: ${records}.` : ''}`,
       endReplaced: ({ block }) => `El bloque ${int(block)} no es el del comprobante: el final de la cadena se borró y se volvió a escribir.`,
     },
 
@@ -974,7 +975,7 @@ export const es: Messages = {
       running: 'Haciendo la simulación',
       resultOf: (attack) => `Resultado de la simulación: ${attack}`,
       note: 'Simulación sobre una copia: los movimientos reales están como estaban.',
-      steps: { attack: 'Qué hace el atacante', chain: 'Qué deja de coincidir', verification: 'Qué dice la verificación' },
+      steps: { attack: 'Qué hace el atacante', chain: 'Qué coincide y qué no', verification: 'Qué dice la verificación' },
       attacks: {
         ChangeQuantity: {
           name: 'Cambiar una cantidad',

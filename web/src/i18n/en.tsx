@@ -986,6 +986,7 @@ export const en = {
     sealedSince: (n: number) => `${plural(n, 'record was', 'records were')} sealed after that. Verify again to include ${n === 1 ? 'it' : 'them'}.`,
     onlyFrom: (block: number) => `Only from block ${int(block)} on.`,
     problemFound: (at: string, n: number) => `The verification of ${at} found ${plural(n, 'thing')} that ${n === 1 ? 'does' : 'do'} not match the seals.`,
+    sealingStopped: 'The last block is one of them, so nothing new is sealed until someone reviews it.',
     nothingSealed: (pending: number) => (pending > 0 ? `${plural(pending, 'record is', 'records are')} waiting for a seal. It usually takes a few seconds.` : 'There are no records to seal.'),
     checked: (records: number, blocks: number, by: string | null) => `${plural(records, 'record')} in ${plural(blocks, 'block')} compared${by ? `, at the request of ${by}` : ''}.`,
     withoutReceipt: 'Without a receipt: it would not show whether the last blocks were deleted.',
@@ -1044,7 +1045,7 @@ export const en = {
       unknownFormat: ({ block }: FindingParams) => `Block ${int(block)} has a format that this version does not know.`,
       badSignature: ({ block, records }: FindingParams) => `Block ${int(block)} was rewritten and its signature is no longer valid.${records ? ` It covers ${records}.` : ''}`,
       unknownKey: ({ block }: FindingParams) => `Block ${int(block)} is signed with a key that is not trusted.`,
-      endMissing: ({ block, records }: FindingParams) => `According to the receipt there was a block ${int(block)}, and the end of the chain was deleted.${records ? ` Without a seal: ${records}.` : ''}`,
+      endMissing: ({ block, records }: FindingParams) => `According to the receipt there was a block ${int(block)}, and the end of the chain was deleted.${records ? ` No longer sealed: ${records}.` : ''}`,
       endReplaced: ({ block }: FindingParams) => `Block ${int(block)} is not the one on the receipt: the end of the chain was deleted and written again.`,
     },
 
@@ -1058,7 +1059,7 @@ export const en = {
       running: 'Running the simulation',
       resultOf: (attack: string) => `Result of the simulation: ${attack}`,
       note: 'Simulation on a copy: the real movements are as they were.',
-      steps: { attack: 'What the attacker does', chain: 'What stops matching', verification: 'What the verification says' },
+      steps: { attack: 'What the attacker does', chain: 'What matches and what does not', verification: 'What the verification says' },
       attacks: {
         ChangeQuantity: {
           name: 'Change a quantity',
