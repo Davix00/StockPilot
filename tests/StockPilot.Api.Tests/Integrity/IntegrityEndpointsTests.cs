@@ -66,6 +66,11 @@ public sealed class IntegrityEndpointsTests(IntegrityFixture fixture) : IClassFi
         var problem = Assert.Single(result.Problems);
         Assert.Equal((IntegrityProblemType.Altered, "InventoryMovement", 2222L), (problem.Type, problem.RecordType, problem.FirstId!.Value));
         Assert.Equal("InventoryMovement 2222: is not as it was sealed.", problem.Detail);
+        var record = Assert.Single(result.Records);
+        Assert.Equal(("InventoryMovement", 2222L), (record.RecordType, record.RecordId));
+        Assert.Equal(
+            await fixture.ScalarAsync<string>("SELECT CONCAT(ProductId, ' ', BranchId, ' ', Qty) FROM dbo.InventoryMovement WHERE MovementId = 2222;"),
+            $"{record.ProductId} {record.BranchId} {record.Qty}");
         using var viewer = fixture.CreateClient(UserRole.Viewer);
         Assert.Equal(result.VerificationId, (await StatusAsync(viewer)).LastVerification!.VerificationId);
 
@@ -73,6 +78,23 @@ public sealed class IntegrityEndpointsTests(IntegrityFixture fixture) : IClassFi
         var range = await FinishAsync(client, await client.PostAsJsonAsync("/api/integrity/verifications", new { fromBlock = 8, toBlock = 9999 }, Ct));
         Assert.Equal((VerificationStatus.Valid, 8), (range.Status, range.FromBlock));
         Assert.Equal((await fixture.ReadChainAsync()).Count, range.ToBlock);
+    }
+
+    [Fact]
+    public async Task The_records_of_the_problems_lead_to_the_order_and_a_deleted_one_to_nothing()
+    {
+        using var client = fixture.CreateClient();
+        await fixture.ExecuteAsync("""
+            UPDATE dbo.PurchaseOrderEvent SET UserId = 1 WHERE PurchaseOrderEventId = 3;
+            DELETE dbo.InventoryMovement WHERE MovementId = 2222;
+            """);
+
+        var result = await FinishAsync(client, await client.PostAsJsonAsync("/api/integrity/verifications", new { }, Ct));
+
+        Assert.Equal(2, result.ProblemCount);
+        var record = Assert.Single(result.Records);
+        var order = await fixture.ScalarAsync<int>("SELECT PurchaseOrderId FROM dbo.PurchaseOrderEvent WHERE PurchaseOrderEventId = 3;");
+        Assert.Equal(("PurchaseOrderEvent", 3L, order), (record.RecordType, record.RecordId, record.PurchaseOrderId!.Value));
     }
 
     [Fact]

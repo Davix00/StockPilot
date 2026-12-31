@@ -51,8 +51,8 @@ public abstract class RecordSource(string name, string table, string key)
 
     private sealed class MovementSource() : RecordSource("InventoryMovement", "dbo.InventoryMovement", "MovementId")
     {
-        protected override string Sql => """
-            SELECT TOP (@limit) MovementId, BranchId, ProductId, MovementTypeId, Qty, OccurredAt, Reference, TransferId, PurchaseOrderId
+        protected override string Sql => $"""
+            SELECT TOP (@limit) {SealedMovement.Columns}
             FROM dbo.InventoryMovement
             WHERE MovementId BETWEEN @first AND @last
             ORDER BY MovementId;
@@ -64,17 +64,8 @@ public abstract class RecordSource(string name, string table, string key)
             while (reader.Read())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var id = reader.GetInt64(0);
-                hashes.Add(id, writer.Begin(Name, version)
-                    .Write(id)
-                    .Write(reader.GetInt32(1))
-                    .Write(reader.GetInt32(2))
-                    .Write(reader.GetByte(3))
-                    .Write(reader.GetInt32(4))
-                    .Write(reader.GetDateTime(5))
-                    .WriteOptional(reader.IsDBNull(6) ? null : reader.GetString(6))
-                    .WriteOptional(Int(reader, 7))
-                    .WriteOptional(Int(reader, 8)));
+                var movement = SealedMovement.Read(reader);
+                hashes.Add(movement.MovementId, movement.WriteTo(writer, version));
             }
         }
     }
