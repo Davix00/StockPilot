@@ -6,6 +6,7 @@ The web client of StockPilot: sign in, see the state of the chain, read the purc
 - **What to buy**: the purchase plan, the calculation behind each line, and the drafts made from it.
 - **Purchase orders**: the list by status, supplier and branch. An order shows its lines, its totals and who created, edited, approved, received or cancelled it, and when. Buyers edit drafts or write one by hand, managers approve and cancel, and the warehouse receives all or part of the goods.
 - **ABC**: what each class sells and the service level it gets, and the ranking of every product by branch or by zone.
+- **Integrity**: whether the sealed history is intact, the receipt that proves how far it went, and a simulator that attacks a copy and shows how it is found ([docs/integrity.md](../docs/integrity.md)).
 - **Stock**: what each branch has on hand, its value and what is out of stock.
 - **Movements**: the ledger, with the running balance of a product, and posting receipts, sales and adjustments.
 - **Transfers**: the list by status and branch, drafts by hand or from the suggestions for a store, shipping, receiving and cancelling.
@@ -147,6 +148,12 @@ Spanish addresses the reader as “tú” and uses sentence case. Its terms:
 | Reorder point | Punto de reorden | |
 | Running balance | Saldo | |
 | Status | Estatus | |
+| Integrity | Integridad | |
+| Seal, sealed | Sello, sellado | |
+| Block, signature | Bloque, firma | |
+| Receipt (of the seals) | Comprobante | “Entrada” is the one of goods |
+| Fingerprint (hash) | Huella (hash) | |
+| Changed, deleted, added | Modificado, borrado, agregado | What was done to a record |
 | Draft, approved, partially received, received, cancelled | Borrador, aprobada, parcialmente recibida, recibida, cancelada | In the masculine for a transfer |
 | Viewer, buyer, warehouse, manager | Consulta, Compras, Almacén, Gerente | Roles |
 

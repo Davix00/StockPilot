@@ -150,6 +150,7 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | Integrity | `GET /api/integrity`, `POST /api/integrity/seal` | How much of the history is sealed and how much is pending; seal it now |
 | | `POST /api/integrity/verifications`, `GET /api/integrity/verifications/{id}` | Find out whether someone changed, deleted or inserted movements or order events straight in the database, and which |
 | | `GET /api/integrity/receipt`, `GET /api/integrity/public-keys` | A signed note of the last block, to keep outside; the keys that check the signatures |
+| | `GET /api/integrity/simulation?attack=` | Attack a copy in memory and see what the verification says. It writes nothing |
 
 ### Sort and filter by any column
 
@@ -316,7 +317,7 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **DbUp scripts, never edited once merged.** The schema and the procedures are plain `.sql` files that are reviewed like code and run once each, in order. A change ships as a new script (`CREATE OR ALTER`), so every database has the same history.
 - **Vertical slices, not layers.** Each endpoint is one file with its route, contract, SQL and handler. That let inventory, analytics and purchase orders be built on parallel branches and merged without a single conflict.
 - **A signed ledger and the stock snapshot in one transaction.** `InventoryMovement` is the source of truth, and `dbo.Inventory_ApplyMovements` is its only writer. So `Stock.OnHand = SUM(Qty)` always holds, and stockout days are recorded where the stock changes.
-- **A history that shows whether it was changed.** Movements and order events are sealed in blocks of SHA-256 hashes, chained and signed with a key that is not in the database. A verification names the record that someone changed, deleted or inserted from outside. [docs/integrity.md](docs/integrity.md) explains how, what it cannot detect and when to use SQL Server's Ledger instead.
+- **A history that shows whether it was changed.** Movements and order events are sealed in blocks of SHA-256 hashes, chained and signed with a key that is not in the database. A verification names the record that someone changed, deleted or inserted from outside. [docs/integrity.md](docs/integrity.md) explains how, what it cannot detect and when to use SQL Server's Ledger instead. The Integrity page has a simulator of attacks, and [a lab](docs/integrity-lab.md) to try them on a database of your own.
 - **ETag and If-Match for concurrency.** Transfers and purchase orders expose their `rowversion` as a strong ETag. Two buyers editing the same order cannot overwrite each other, and no lock is held between requests.
 - **A deterministic seeder.** A fixed seed and a fixed history window mean every run, test and benchmark sees the same data. Test expectations can be worked out by hand, and the numbers in this README can be reproduced.
 - **Tests against a real SQL Server.** The logic lives in T-SQL, so a mock or an in-memory provider would test nothing. Each feature that writes gets its own seeded test database.
@@ -377,7 +378,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 549 tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 566 tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
@@ -388,7 +389,7 @@ The suite has 549 tests and runs in about 40 seconds (longer on the first run af
 - The purchase order history tests check the events of a whole order, that a rejected or repeated request leaves none, that a change whose event cannot be written is undone, and what an upgraded database knows about its older orders.
 - The list tests read each list whole, sort and filter it in the test, and compare: every column in both directions, page by page, and every column with every kind of filter. Others cover accents, wildcards, rounding, time zones, totals, errors and SQL injection in the sort, the field and the value. A property of an item that is not a column of its list fails a test.
 - The demo tests change everything a visitor can, put the data back and compare every table; they also cover two resets at once, databases that are not a demo, a database that sleeps, the limits and forged addresses. A table that is neither reset nor listed as left alone fails a test.
-- The integrity tests attack the database in every way that [docs/integrity.md](docs/integrity.md#what-it-detects) lists and check what the verification answers; and they write, seal and verify at once, commit out of order, kill the sealing process halfway and change the key, and check that nobody is accused.
+- The integrity tests attack the database in every way that [docs/integrity.md](docs/integrity.md#what-it-detects) lists and check what the verification answers; and they write, seal and verify at once, commit out of order, kill the sealing process halfway and change the key, and check that nobody is accused. The ones of the simulator compare every table before and after each attack.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
@@ -409,6 +410,7 @@ tools/StockPilot.Seeder/       deterministic dataset generator
 tests/StockPilot.Api.Tests/    integration tests against SQL Server, one folder per feature
 infra/, Dockerfile             the API of the public demo on Azure (docs/deploy.md); its web app is on Vercel (web/vercel.json)
 docs/integrity.md              the seals of the history: design, limits, key and format
+docs/integrity-lab.md          exercises to attack the seals on a database of your own
 docs/images/                   the screenshots of this README
 .github/workflows/ci.yml       build and test on every push and pull request; publish and deploy from main
 ```

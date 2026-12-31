@@ -7,6 +7,7 @@ It detects; it does not prevent. And it says that a record is **as it was when i
 - [How it works](#how-it-works)
 - [What it detects](#what-it-detects) and [what it does not](#what-it-does-not-detect)
 - [Use it](#use-it), [the key](#the-key)
+- [Try to break it yourself](integrity-lab.md): a lab of six exercises
 - [Why it is built this way](#why-it-is-built-this-way)
 - [SQL Server already has Ledger](#sql-server-already-has-ledger)
 - [Measurements](#measurements)
@@ -74,6 +75,10 @@ The result of each verification is kept in a table so the screens can show it. W
 
 ## Use it
 
+The **Integrity** page of the web app says whether the history is intact, has a problem, was never verified or has pending records, which it never shows as verified. Everyone sees it; a manager starts the verifications, also against a receipt.
+
+It also has a simulator: choose an attack and see, step by step, how it is found or why it is not. It works on a copy, in the memory of the API, of the last 12 sealed movements. The copy makes its own chain of 4 blocks, signed with a key made for that request and thrown away, and the code that verifies it is the one that verifies the real history (`IntegrityVerifier`). It writes nothing: a test compares every table before and after each attack. The size is fixed, and in the public demo it counts for the limit of reads.
+
 | Endpoint | Role | Purpose |
 | --- | --- | --- |
 | `GET /api/integrity` | Any | Blocks, sealed and pending records, whether sealing works (`state`: `Active`, `NoKey`, `ChainNotTrusted`) and the last verification |
@@ -82,12 +87,13 @@ The result of each verification is kept in a table so the screens can show it. W
 | `GET /api/integrity/verifications/{id}` | Any | Its progress and its result: `Running`, `Valid`, `Invalid` or `Failed` |
 | `GET /api/integrity/receipt` | Any | Download the receipt |
 | `GET /api/integrity/public-keys` | Any | The keys that check the signatures |
+| `GET /api/integrity/simulation?attack=` | Any | Attack a copy: `ChangeQuantity`, `DeleteRecord`, `RewriteHashes`, `RemoveEnd` or `RemoveEndWithReceipt`. The copy before and after, and what the verification says |
 
-Each problem has a `type` (the ones above), a stable `code`, the block, the table and the first and last id. The list has the first 100; `problemCount` counts them all.
+Each problem has a `type` (the ones above), a stable `code`, the block, the table and the first and last id. The list has the first 100; `problemCount` counts them all. `records` has where to find the changed and added ones that still exist: the product, the branch and the date of a movement, or the order of an event.
 
 | Error | Code |
 | --- | --- |
-| 409 | `sealsUnavailable` (no key), `nothingSealed`, `verificationRunning` (one at a time), `chainNotTrusted` (no receipt is signed for a block that is not valid), `receiptBeforeReset` (only in the public demo) |
+| 409 | `sealsUnavailable` (no key), `nothingSealed`, `verificationRunning` (one at a time), `chainNotTrusted` (no receipt is signed for a block that is not valid), `receiptBeforeReset` (only in the public demo), `simulationNeedsMovements` (there are fewer than 12) |
 | 400 | `invalidReceipt`, `invalidBlockRange` |
 | 404 | `verificationNotFound` |
 
