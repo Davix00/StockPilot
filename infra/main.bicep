@@ -28,6 +28,14 @@ param customDomains array = []
 @secure()
 param proxySecret string = ''
 
+@description('Private key that signs the seals of the history: P-256, PKCS#8 in base64 (docs/integrity.md). Without a default on purpose: leaving it out must stop the deployment, not take the key away from the app.')
+@secure()
+@minLength(80)
+param integrityKey string
+
+@description('Public keys of before, in base64: the blocks that they signed are still verified. They are not secret.')
+param integrityTrustedKeys array = []
+
 @description('Where the budget and the free-time alerts go.')
 param alertEmail string
 
@@ -147,6 +155,12 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
+// Only the app signs. The job that migrates is the administrator of the database: with the key too, it could rewrite the
+// history and nobody would notice.
+var integrityEnv = concat([
+  { name: 'Integrity__SigningKey', secretRef: 'integrity-key' }
+], map(integrityTrustedKeys, (key, i) => { name: 'Integrity__TrustedPublicKeys__${i}', value: key }))
+
 var connectionString = 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${databaseName};Encrypt=True;Connect Timeout=15'
 
 resource app 'Microsoft.App/containerApps@2024-03-01' = {
@@ -164,9 +178,11 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
     configuration: {
       activeRevisionsMode: 'Single'
       maxInactiveRevisions: 2
-      secrets: empty(proxySecret) ? [] : [
+      secrets: concat([
+        { name: 'integrity-key', value: integrityKey }
+      ], empty(proxySecret) ? [] : [
         { name: 'proxy-secret', value: proxySecret }
-      ]
+      ])
       ingress: {
         external: true
         targetPort: 8080
@@ -188,7 +204,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
             { name: 'ConnectionStrings__StockPilot', value: connectionString }
             { name: 'AZURE_CLIENT_ID', value: appIdentity.properties.clientId }
             { name: 'Hosting__BehindProxy', value: 'true' }
-          ], empty(proxySecret) ? [] : [
+          ], integrityEnv, empty(proxySecret) ? [] : [
             { name: 'Hosting__ProxySecret', secretRef: 'proxy-secret' }
           ])
           // /health does not touch the database in the demo, so the probes do not keep it awake.
