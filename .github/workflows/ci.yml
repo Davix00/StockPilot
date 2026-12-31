@@ -130,6 +130,9 @@ jobs:
       - name: Check the scripts
         run: shellcheck infra/*.sh
 
+      - name: Test what the deployment does with the key of the seals
+        run: infra/test-deploy.sh
+
       - name: Check the Bicep file
         run: az bicep build --file infra/main.bicep --stdout > /dev/null
 

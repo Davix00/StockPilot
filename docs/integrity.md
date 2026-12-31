@@ -120,14 +120,7 @@ Keep it in the secret store of the host, never in the repository, and use a diff
 
 The app needs the key as a secret, and only the app: the job that migrates is the administrator of the database, and whoever has both can rewrite the history.
 
-```bash
-key=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
-# Save "$key" in a password manager before going on
-az containerapp secret set -g stockpilot-demo -n stockpilot --secrets "integrity-key=$key"
-az containerapp update -g stockpilot-demo -n stockpilot --set-env-vars Integrity__SigningKey=secretref:integrity-key
-```
-
-The second command [creates a revision](https://learn.microsoft.com/azure/container-apps/environment-variables) and keeps the other variables. `infra/deploy.sh` replaces the whole app with what `main.bicep` describes, and this secret is not there yet: after running it, repeat both commands with the same key. With a new one, the blocks of the other are reported as signed by an unknown key.
+`infra/deploy.sh` asks for it the first time, keeps the one there is afterwards and does not deploy without one: see [the key of the seals](deploy.md#the-key-of-the-seals).
 
 The daily reset removes what visitors wrote, together with its blocks. What stays is the beginning of the same chain, still signed, and anything that is left without a block is sealed again. A receipt from before the reset is answered with `receiptBeforeReset` and not as an alarm.
 

@@ -24,6 +24,8 @@ First Azure, which is a complete demo by itself; then, if you want, [the web app
 
    ```bash
    git clone https://github.com/<owner>/<repository>.git && cd <repository>
+   # Only the first time: the key of the seals. Save it before going on (see "The key of the seals")
+   export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
    ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=<owner>/<repository> infra/deploy.sh
    ```
 
@@ -40,7 +42,7 @@ First Azure, which is a complete demo by itself; then, if you want, [the web app
 - runs the job that creates the tables, loads the data and gives the app its permissions;
 - opens the demo, signs in and reads data, and prints the address.
 
-Running it again is safe. It keeps the data, the versions in use, the [secret shared with Vercel](#the-web-app-on-vercel) and any domain the app has, and puts the resources back as the file describes them.
+Running it again is safe. It keeps the data, the versions in use, the [secret shared with Vercel](#the-web-app-on-vercel), [the key of the seals](#the-key-of-the-seals) and any domain the app has, and puts the resources back as the file describes them.
 
 ## Look after it
 
@@ -50,10 +52,35 @@ Running it again is safe. It keeps the data, the versions in use, the [secret sh
 | Check that it works | `infra/check-demo.sh https://<address>`, with the address of the web app or that of the container |
 | See what the app logs | `az containerapp logs show -g stockpilot-demo -n stockpilot --follow`, while it is awake. [Logs are not stored](https://learn.microsoft.com/azure/container-apps/log-options), because storing them is billed |
 | See how much free database time is left | The metric **Free amount remaining** of the database, in the portal |
-| Seal the history | Give the app its key, and again after each `infra/deploy.sh`, as [docs/integrity.md](integrity.md#in-the-public-demo) says. Without it the demo works and shows that nothing is sealed |
+| See whether the history is sealed | The **Integrity** page of the demo. Its key is [below](#the-key-of-the-seals) |
 | Stop it | `az rest --method post --url "$(az containerapp show -g stockpilot-demo -n stockpilot --query id -o tsv)/stop?api-version=2024-03-01"`. [Stopped](https://learn.microsoft.com/rest/api/resource-manager/containerapps/container-apps/stop), nobody can wake it. The same with `/start` opens it again. Do not use `az containerapp ingress disable`: it deletes the domain of the app |
 | Go back to an earlier version | `az containerapp update -g stockpilot-demo -n stockpilot --image ghcr.io/<owner>/<repository>/app:<commit>`. The database is not taken back |
 | Remove everything | `az group delete -n stockpilot-demo` |
+
+## The key of the seals
+
+The history of the demo is [sealed](integrity.md) with a private key that whoever deploys provides. `deploy.sh` does not create one: a key that nobody saved, or a second one made by accident, would leave the history looking as if someone had rewritten it.
+
+**The first time**, also for a demo that was already online without a key:
+
+```bash
+export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
+echo "$INTEGRITY_KEY"   # save it in a password manager, then: clear
+```
+
+The history of the terminal keeps the command and not the key. If you already have it, `read -rs INTEGRITY_KEY && export INTEGRITY_KEY` takes it without showing it. Then run `infra/deploy.sh` as always, and `unset INTEGRITY_KEY`.
+
+**Afterwards nothing**: without the variable, `deploy.sh` keeps the key that the app has. It stops before changing anything when
+
+- there is no key, neither in the variable nor in the app;
+- the variable has something that is not a P-256 private key in PKCS#8;
+- the variable has another key than the app.
+
+**To change it on purpose**, run it once with the new one in `INTEGRITY_KEY` and `ROTATE_INTEGRITY_KEY=yes`. The public key of the previous one goes to `Integrity__TrustedPublicKeys`, so its blocks are still verified, and later runs keep it there.
+
+The container keeps the key as its secret `integrity-key`. The job that migrates does not have it: it is the administrator of the database, and whoever has both can rewrite the history without a trace. The script never prints it nor passes it as an argument of a command. Whoever has a Contributor role on the container app in Azure [can read its secrets](https://learn.microsoft.com/azure/container-apps/manage-secrets), and the identity that GitHub deploys with has one. So whoever can merge to `main` can reach both the database and the key: against them, what counts is a receipt kept elsewhere.
+
+`infra/test-deploy.sh` tests all this without Azure, and CI runs it.
 
 ## The web app on Vercel
 
