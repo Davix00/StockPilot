@@ -74,6 +74,13 @@ export type ProblemCode =
   | 'tooManyChangesToday'
   | 'demoDocumentsFull'
   | 'demoMovementsFull'
+  | 'sealsUnavailable'
+  | 'nothingSealed'
+  | 'verificationRunning'
+  | 'verificationNotFound'
+  | 'chainNotTrusted'
+  | 'receiptBeforeReset'
+  | 'simulationNeedsMovements'
 
 const problemCodes: Record<ProblemCode, ProblemText> = {
   unreadableAnswer: { title: 'The server sent an answer this page cannot read', detail: () => '' },
@@ -120,6 +127,13 @@ const problemCodes: Record<ProblemCode, ProblemText> = {
   tooManyChangesToday: { title: 'Too many changes for one day', detail: ({ hours }) => `The demo limits how much one connection can change. Try again in ${plural(hours ?? 24, 'hour')}.` },
   demoDocumentsFull: { title: 'The demo is full for today', detail: ({ max }) => `Visitors have already created ${int(max ?? 0)} orders and transfers. The data goes back to its start every day.` },
   demoMovementsFull: { title: 'The demo is full for today', detail: ({ max }) => `Visitors have already posted ${int(max ?? 0)} movements. The data goes back to its start every day.` },
+  sealsUnavailable: { title: 'Seals are not available', detail: () => 'This server has no key to sign with, so the history can be neither sealed nor verified.' },
+  nothingSealed: { title: 'Nothing is sealed yet', detail: () => 'New records are sealed a few seconds after they are written.' },
+  verificationRunning: { title: 'Another verification is running', detail: () => 'Only one runs at a time. Its result will appear on this page.' },
+  verificationNotFound: { title: 'Verification not found', detail: ({ id }) => `There is no verification with id ${id}.` },
+  chainNotTrusted: { title: 'The last block is not valid', detail: () => 'It was changed, or signed with a key that is not trusted, so no receipt is issued for it. Verify the history.' },
+  receiptBeforeReset: { title: 'The receipt is from before the daily reset', detail: () => 'The data of the demo went back to its start after this receipt was issued. Download a new one.' },
+  simulationNeedsMovements: { title: 'There are not enough movements', detail: ({ max }) => `The simulation needs ${int(max ?? 0)} movements to copy.` },
 }
 
 /**
@@ -341,6 +355,7 @@ export const en = {
       unknownOption: () => 'One of the filters has an unknown value.',
       branchOrZone: () => 'Choose a branch or a zone, not both.',
       demoTooManyLines: ({ max }: ProblemParams) => `The demo accepts at most ${lines(max ?? 0)} in a document.`,
+      invalidBlockRange: () => 'There is no such range of blocks.',
     },
   },
 
