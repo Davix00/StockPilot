@@ -22,6 +22,10 @@ function signInError(error: Error, t: Messages['login']) {
   return { title: t.failedTitle, hint: t.failedHint }
 }
 
+/** The characters of blocks that take as many lines as this text, whose letters are narrower than figures. */
+const blocksFor = (text: string) => text.length * 0.9
+const anyReset = (texts: Messages) => texts.demo.reset('12:00 AM')
+
 /** As many shelves as roles. */
 function DemoBones() {
   const texts = useMessages()
@@ -32,7 +36,7 @@ function DemoBones() {
         <Bone w={12} />
       </h2>
       <p className="muted">
-        <BoneText chars={125} />
+        <BoneText chars={blocksFor(`${t.demoHelp} ${anyReset(texts)}`)} />
       </p>
       <ul className="rack" aria-hidden="true">
         {Object.values(texts.roles.summary).map((summary) => (
@@ -118,7 +122,7 @@ export function LoginPage() {
         <section className="demo" aria-labelledby="demo-title">
           <h2 id="demo-title">{t.demoTitle}</h2>
           <p className="muted">
-            {t.demoHelp} {nextReset && texts.demo.reset(timeOf(nextReset))}
+            {t.demoHelp} {nextReset === undefined ? <BoneText chars={blocksFor(anyReset(texts))} /> : nextReset && texts.demo.reset(timeOf(nextReset))}
           </p>
           <ul className="rack">
             {accounts.map(({ userName, displayName, role, password: demoPassword }) => (

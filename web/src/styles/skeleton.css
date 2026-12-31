@@ -1,5 +1,10 @@
 /* The blocks that hold the place of what is loading. index.html has the ones of the first paint. */
 .bone {
+  /*
+   * As wide as a figure of Barlow, whatever font is there meanwhile. The unit `ch` would follow the font, so the lines
+   * would change when it arrives; and Chromium sometimes keeps the old width in what is animated, until the text comes.
+   */
+  --ch: 0.565em;
   display: inline-block;
   max-width: 100%;
   height: 0.7em;
@@ -9,6 +14,12 @@
   vertical-align: middle;
   /* A fast answer should not flash. */
   animation: appear 0s 0.15s both;
+}
+
+/* The same in Barlow Condensed. */
+.shelf-code .bone,
+.sku .bone {
+  --ch: 0.45em;
 }
 
 /* Many together, as in a table, are one animation: hundreds would be a load for a phone. */
