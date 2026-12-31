@@ -258,6 +258,13 @@ export const es: Messages = {
       tooManyChangesToday: { title: 'Demasiados cambios en un día', detail: ({ hours }) => `La demo limita cuánto puede cambiar una misma conexión. Intenta de nuevo en ${plural(hours ?? 24, 'hora')}.` },
       demoDocumentsFull: { title: 'La demo está llena por hoy', detail: ({ max }) => `Los visitantes ya crearon ${int(max ?? 0)} órdenes y traspasos. Los datos regresan a su inicio cada día.` },
       demoMovementsFull: { title: 'La demo está llena por hoy', detail: ({ max }) => `Los visitantes ya registraron ${int(max ?? 0)} movimientos. Los datos regresan a su inicio cada día.` },
+      sealsUnavailable: { title: 'Los sellos no están disponibles', detail: () => 'Este servidor no tiene una llave para firmar, así que el historial no se puede sellar ni verificar.' },
+      nothingSealed: { title: 'Todavía no hay nada sellado', detail: () => 'Los registros nuevos se sellan unos segundos después de escribirse.' },
+      verificationRunning: { title: 'Hay otra verificación en curso', detail: () => 'Solo se hace una a la vez. Su resultado aparecerá en esta página.' },
+      verificationNotFound: { title: 'Verificación no encontrada', detail: ({ id }) => `No existe una verificación con el id ${id}.` },
+      chainNotTrusted: { title: 'El último bloque no es válido', detail: () => 'Lo modificaron o lo firmaron con una llave que no es de confianza, así que no se emite un comprobante de él. Verifica el historial.' },
+      receiptBeforeReset: { title: 'El comprobante es anterior al reinicio diario', detail: () => 'Los datos de la demo regresaron a su inicio después de que se emitió. Descarga uno nuevo.' },
+      simulationNeedsMovements: { title: 'No hay suficientes movimientos', detail: ({ max }) => `La simulación necesita copiar ${int(max ?? 0)} movimientos.` },
     },
     fields: {
       unknownProduct: ({ productId }) => `El producto ${productId} no existe.`,
@@ -272,6 +279,7 @@ export const es: Messages = {
       unknownOption: () => 'Uno de los filtros tiene un valor desconocido.',
       branchOrZone: () => 'Elige una sucursal o una zona, no ambas.',
       demoTooManyLines: ({ max }) => `La demo acepta como máximo ${lines(max ?? 0)} en un documento.`,
+      invalidBlockRange: () => 'No existe ese rango de bloques.',
     },
   },
 
