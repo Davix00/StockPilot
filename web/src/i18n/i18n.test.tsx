@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client.ts'
 import { renderApp } from '../test/app.tsx'
+import { dateTime, timeOf } from '../ui/format.ts'
 import { en } from './en.tsx'
 import { es } from './es.tsx'
 import { setLanguage } from './language.ts'
@@ -139,4 +140,35 @@ it.each([
   setLanguage('es')
   await renderApp({ path })
   expect(await screen.findByRole('button', { name: new RegExp(`^${es.table.filterBy(column)}: ${es.table.any}$`) })).toBeInTheDocument()
+})
+
+describe('sentences with a time', () => {
+  // In Spanish it is "12:00 a.m.", which already ends with a full stop.
+  const at = '2026-12-01T06:00:00Z'
+
+  it('end with one full stop', () => {
+    setLanguage('es')
+    expect(es.demo.resetShort(timeOf(at))).toMatch(/ a las \d+:\d\d\s[ap]\.\s?m\.$/)
+    setLanguage('en')
+    expect(en.demo.resetShort(timeOf(at))).toMatch(/ every day at \d+:\d\d\s[AP]M\.$/)
+  })
+
+  it.each([
+    ['en', en],
+    ['es', es],
+  ] as const)('never have two in a row: %s', (language, { demo, integrity }) => {
+    setLanguage(language)
+    const [time, moment] = [timeOf(at), dateTime(at)]
+    const all = [demo.reset(time), demo.resetShort(time), integrity.intact(moment), integrity.verifiedOn(moment), integrity.problemFound(moment, 2)]
+    for (const text of all) expect.soft(text).not.toMatch(/\.\s?\./)
+  })
+
+  it('are right in the menu and in the sign-in page', async () => {
+    setLanguage('es')
+    await renderApp({ role: 'Manager' })
+    expect((await screen.findByText(/^Datos de demostración\./)).textContent).toMatch(/[ap]\.\s?m\.$/)
+    cleanup()
+    await renderApp({ role: null })
+    expect((await screen.findByText(/Prueba lo que quieras/)).textContent).toMatch(/[ap]\.\s?m\. los datos regresan a como estaban\.$/)
+  })
 })

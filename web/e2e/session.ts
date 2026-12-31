@@ -47,7 +47,7 @@ const DATA = [...branches, ...productLines, ...products, ...suppliers]
   .concat(demoAccounts.flatMap((account) => [account.displayName, account.userName]))
   .sort((a, b) => b.length - a.length)
 
-/** No text, name or tip of the page is in English, apart from the data. */
+/** No text, name or tip of the page is in English, apart from the data, nor has two full stops, as after "12:00 a.m."; "10..20" is a filter. */
 export const expectSpanish = async (page: Page, name: string) => {
   const texts = await page.evaluate(() => {
     const found: string[] = [document.title]
@@ -66,6 +66,7 @@ export const expectSpanish = async (page: Page, name: string) => {
     .map((text) => DATA.reduce((rest, data) => rest.replaceAll(data, ''), text).replace(/TRANSFER-\d+/g, ''))
     .filter((text) => ENGLISH.test(text))
   expect.soft([...new Set(left)], name).toEqual([])
+  expect.soft([...new Set(texts.filter((text) => /\.\s?\.(?!\d)/.test(text)))], `${name}: two full stops`).toEqual([])
 }
 
 /** The width the page needs; an open dialog scrolls on its own, so what it hides is added. */
