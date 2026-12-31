@@ -19,7 +19,7 @@ In a Bash terminal (on Windows, Git Bash), in the folder of the repository. The 
 
 ```bash
 export ConnectionStrings__StockPilot='Server=localhost;Database=StockPilot_IntegrityLab;Trusted_Connection=True;TrustServerCertificate=True'
-export Integrity__SigningKey=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
+export Integrity__SigningKey=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
 
 # Drops and creates the database of the connection string: check its name first
 echo "$ConnectionStrings__StockPilot"
@@ -236,7 +236,7 @@ There is nothing to undo. That receipt will contradict this database for ever, w
 In the browser where you are signed in, open http://localhost:5183/api/integrity/public-keys and copy the `publicKey`. Then stop the API and start it in the same terminal with a new key, as if someone had lost the first one:
 
 ```bash
-export Integrity__SigningKey=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
+export Integrity__SigningKey=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
 dotnet run --project src/StockPilot.Api -c Release
 ```
 
