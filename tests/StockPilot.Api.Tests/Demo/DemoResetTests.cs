@@ -24,6 +24,8 @@ public sealed class DemoResetTests(DemoFixture fixture) : IClassFixture<DemoFixt
         "DataProtectionKey",
         // The reset removes what is after the baseline, without a copy.
         "InventoryMovement",
+        // The reset removes the seals of what it removes, and forgets the verifications.
+        "IntegrityBlock", "IntegrityVerification",
     ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
