@@ -43,9 +43,11 @@ export const useDemoAccounts = () =>
     staleTime: Infinity,
   })
 
-/** When the data of the public demo goes back to its start; null outside the demo. */
-export const useNextReset = () =>
-  useQuery({ queryKey: ['demo'], queryFn: ({ signal }) => api.get<Demo>('/demo', undefined, signal), staleTime: Infinity }).data?.nextResetAt ?? null
+/** When the data of the public demo goes back to its start; null outside the demo and undefined until it is known. */
+export function useNextReset() {
+  const { data, isPending } = useQuery({ queryKey: ['demo'], queryFn: ({ signal }) => api.get<Demo>('/demo', undefined, signal), staleTime: Infinity })
+  return isPending ? undefined : (data?.nextResetAt ?? null)
+}
 
 /** Drops everything the previous user loaded. */
 function clearBusinessData(client: QueryClient) {

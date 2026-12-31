@@ -53,6 +53,9 @@ async function watchShifts(page: Page) {
   return () => page.evaluate(() => (window as unknown as { shifts: number[] }).shifts.reduce((sum, value) => sum + value, 0))
 }
 
+/** What is measured of the sign-in page: the name, the first field, the button and the label of the first account. */
+const signInPlaces = ['.login .brand-label', '.login form input', '.login form button', '.rack .shelf-label']
+
 for (const [width, height] of sizes) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`${width} px, ${colorScheme}`, () => {
@@ -71,12 +74,11 @@ for (const [width, height] of sizes) {
         start()
         await expect(page.getByLabel('User name')).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
-        const places = ['.login .brand-label', '.login form input', '.login form button', '.rack .shelf-label']
-        const second = await boxes(page, places)
+        const second = await boxes(page, signInPlaces)
         expectSamePlaces([first[0]?.slice(0, 2) ?? null, ...first.slice(1)], second, 'from the first paint to the page', 24)
         accounts()
         await expect(page.getByRole('button', { name: /^Manager/ })).toBeVisible()
-        expectSamePlaces(second, await boxes(page, places), 'from the page to its accounts')
+        expectSamePlaces(second, await boxes(page, signInPlaces), 'from the page to its accounts')
       })
 
       test('before any script there is the shape of the application for whoever was signed in', async ({ page }) => {
@@ -123,6 +125,59 @@ for (const [width, height] of sizes) {
           expect.soft(await shifts(), 'shifts').toBeLessThan(0.05)
         })
       }
+    })
+  }
+}
+
+for (const [width, height] of sizes) {
+  for (const [locale, resetText] of [
+    ['en-US', 'Try anything'],
+    ['es-MX', 'Prueba lo que quieras'],
+  ] as const) {
+    test.describe(`the demo accounts, ${width} px, ${locale}`, () => {
+      test.use({ viewport: { width, height }, locale })
+
+      test('take the place of their blocks when the fonts arrive late', async ({ page }) => {
+        // Meanwhile, a font as wide as the one of many Linux machines: its figures are 12 % wider than those of Barlow.
+        await page.addInitScript(() => {
+          const useWideFont = () => document.documentElement?.style.setProperty('--font', "'Barlow', 'Verdana', 'DejaVu Sans'")
+          useWideFont()
+          document.addEventListener('readystatechange', useWideFont)
+        })
+        const fonts = await hold(page, /\.woff2/)
+        const accounts = await hold(page, /\/auth\/demo-accounts/)
+        await page.goto('/login')
+        await expect(page.locator('.demo p .bone').first()).toBeVisible()
+        expect(await page.evaluate(() => document.fonts.status)).toBe('loading')
+        const height = () => page.locator('.demo p').evaluate((node) => Math.round(node.getBoundingClientRect().height))
+        const before = await height()
+        fonts()
+        await page.evaluate(() => document.fonts.ready)
+        // The blocks may not depend on the font: while they are animated, Chromium sometimes keeps the widths of the other one.
+        expect.soft(await height(), 'the lines of the blocks, before and after the fonts').toBe(before)
+        const blocks = await boxes(page, signInPlaces)
+        accounts()
+        await expect(page.locator('.rack button').first()).toBeVisible()
+        await expect(page.getByText(resetText)).toBeVisible()
+        expect.soft(await height(), 'the lines of the blocks and of the text').toBe(before)
+        expectSamePlaces(blocks, await boxes(page, signInPlaces), 'from the blocks to the accounts')
+      })
+
+      test('stay in their place when the time of the reset arrives late', async ({ page }) => {
+        const accounts = await hold(page, /\/auth\/demo-accounts/)
+        const reset = await hold(page, /\/api\/demo$/)
+        await page.goto('/login')
+        await expect(page.locator('.demo p .bone').first()).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        const blocks = await boxes(page, signInPlaces)
+        accounts()
+        await expect(page.locator('.rack button').first()).toBeVisible()
+        const early = await boxes(page, signInPlaces)
+        expectSamePlaces(blocks, early, 'from the blocks to the accounts')
+        reset()
+        await expect(page.getByText(resetText)).toBeVisible()
+        expectSamePlaces(early, await boxes(page, signInPlaces), 'from the accounts to the time of the reset')
+      })
     })
   }
 }

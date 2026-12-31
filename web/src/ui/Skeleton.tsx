@@ -28,7 +28,7 @@ export function useBones<T extends HTMLElement>() {
 }
 
 interface BoneProps {
-  /** In characters, or any length of CSS. */
+  /** In characters of our font, or any length of CSS. */
   w: number | string
   className?: string
 }
@@ -36,7 +36,7 @@ interface BoneProps {
 /** The place of one text or control. */
 export function Bone({ w, className }: BoneProps) {
   const ref = useBones<HTMLSpanElement>()
-  return <span ref={ref} className={classes('bone', className)} aria-hidden="true" style={{ width: typeof w === 'number' ? `${w}ch` : w }} />
+  return <span ref={ref} className={classes('bone', className)} aria-hidden="true" style={{ width: typeof w === 'number' ? `calc(${w} * var(--ch))` : w }} />
 }
 
 /** A button, a list to choose from or a field. */
