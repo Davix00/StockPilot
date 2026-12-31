@@ -104,8 +104,10 @@ Each problem has a `type` (the ones above), a stable `code`, the block, the tabl
 To create one:
 
 ```bash
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0
 ```
+
+The second `openssl` is what makes it PKCS#8 in every version: with `-outform DER`, `genpkey` writes [the format of its kind of key](https://docs.openssl.org/3.0/man3/d2i_PrivateKey/) up to OpenSSL 3, which for this one is another (SEC1) that the API does not read.
 
 Keep it in the secret store of the host, never in the repository, and use a different one for each database.
 
