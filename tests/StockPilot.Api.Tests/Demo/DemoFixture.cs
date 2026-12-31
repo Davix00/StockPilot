@@ -12,7 +12,7 @@ using StockPilot.Database;
 namespace StockPilot.Api.Tests.Demo;
 
 /// <summary>A database with the documents and the baseline of the public demo. The tests of one class share it, one at a time.</summary>
-public sealed class DemoFixture : SeededApiFixture
+public class DemoFixture : SeededApiFixture
 {
     /// <summary>Every row of the tables that visitors change, as one number per table; the ledger as its last id.</summary>
     private const string ChecksumSql = """
