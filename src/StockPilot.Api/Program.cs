@@ -4,6 +4,7 @@ using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.Catalog;
 using StockPilot.Api.Features.Dashboard;
 using StockPilot.Api.Features.Demo;
+using StockPilot.Api.Features.Integrity;
 using StockPilot.Api.Features.Inventory;
 using StockPilot.Api.Features.PurchaseOrders;
 using StockPilot.Api.Features.Replenishment;
@@ -17,6 +18,7 @@ var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--migrate")
 // Kestrel reads only its endpoints from the configuration; this adds its limits.
 builder.Services.Configure<KestrelServerOptions>(builder.Configuration.GetSection("Kestrel"));
 builder.Services.AddInfrastructure();
+builder.Services.AddIntegrity();
 builder.Services.AddSignIn(builder.Environment);
 
 var app = builder.Build();
@@ -33,7 +35,7 @@ if (migrateOnly || app.Configuration.GetValue<bool>("Database:MigrateOnStartup")
 app.UseInfrastructure();
 
 // Everything under /api needs a session; the few anonymous endpoints say so themselves (see AuthEndpoints).
-var api = app.MapGroup(ApiRoutes.Prefix).RequireAuthorization().ProducesProblem(StatusCodes.Status401Unauthorized).WithDemoCaps();
+var api = app.MapGroup(ApiRoutes.Prefix).RequireAuthorization().ProducesProblem(StatusCodes.Status401Unauthorized).WithDemoCaps().WithSealing();
 
 api.MapAuthEndpoints();
 api.MapDemoEndpoints();
@@ -43,5 +45,6 @@ api.MapInventoryEndpoints();
 api.MapAbcEndpoints();
 api.MapReplenishmentEndpoints();
 api.MapPurchaseOrderEndpoints();
+api.MapIntegrityEndpoints();
 
 app.Run();

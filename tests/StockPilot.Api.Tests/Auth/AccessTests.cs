@@ -21,6 +21,7 @@ public sealed partial class AccessTests(AuthFixture fixture)
     private static readonly UserRole[] Warehousing = [UserRole.Warehouse, UserRole.Manager];
     private static readonly UserRole[] TransferRequests = [UserRole.Buyer, UserRole.Warehouse, UserRole.Manager];
     private static readonly UserRole[] Approval = [UserRole.Manager];
+    private static readonly UserRole[] Audit = [UserRole.Manager];
 
     private static readonly Dictionary<string, UserRole[]> Writes = new()
     {
@@ -40,6 +41,8 @@ public sealed partial class AccessTests(AuthFixture fixture)
         ["POST /api/transfers/{id:int}/cancel"] = TransferRequests,
         ["POST /api/transfers/{id:int}/ship"] = Warehousing,
         ["POST /api/transfers/{id:int}/receive"] = Warehousing,
+        ["POST /api/integrity/seal"] = Audit,
+        ["POST /api/integrity/verifications"] = Audit,
     };
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
