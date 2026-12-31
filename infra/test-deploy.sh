@@ -29,7 +29,12 @@ esac
 STUB
 chmod +x "$work"/*.sh "$work/bin/az"
 
-new_key() { openssl genpkey -algorithm EC -pkeyopt "ec_paramgen_curve:${1:-P-256}" -outform DER | base64 -w0; }
+# `genpkey -outform DER` is PKCS#8 or not depending on the version of OpenSSL; `pkcs8 -topk8` always is.
+new_key() {
+  openssl genpkey -algorithm EC -pkeyopt "ec_paramgen_curve:${1:-P-256}" | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0
+}
+# The same key in the older format of its kind.
+sec1_of() { printf %s "$1" | base64 -d | openssl ec -inform DER -outform DER 2>/dev/null | base64 -w0; }
 public_of() { printf %s "$1" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0; }
 
 # An Azure without the demo, or with an app that has this key and these public keys.
@@ -54,7 +59,7 @@ sent() { jq -r .integrityKey.value "$work/state/parameters.json"; }
 never_shown() {
   local key
   for key; do
-    if grep -qF -- "$key" "$work/state/output" "$work/state/calls"; then fail "$name: a private key was shown"; fi
+    if grep -qsF -- "$key" "$work/state/output" "$work/state/calls"; then fail "$name: a private key was shown"; fi
   done
 }
 deploys() { # what it tests, the key that must arrive, the public keys that must arrive, variables...
@@ -102,3 +107,12 @@ for wrong in 'not a key' "$(new_key P-384)" "$(public_of "$a")" "${a:0:60}"; do
   state
   refuses 'something that is not a P-256 private key' 'is not a P-256 private key' INTEGRITY_KEY="$wrong"
 done
+sec1=$(sec1_of "$a")
+case "$(printf %s "$sec1" | base64 -d | od -An -v -tx1 | tr -d ' \n')" in
+  30??0201010420*) ;;
+  *) fail 'the key in SEC1 is not in SEC1' ;;
+esac
+state
+refuses 'a good key in SEC1 instead of PKCS#8' 'is not a P-256 private key in PKCS#8' INTEGRITY_KEY="$sec1"
+[ ! -e "$work/state/calls" ] || fail "$name: it asked Azure for something"
+never_shown "$sec1"

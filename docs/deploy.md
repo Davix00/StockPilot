@@ -25,7 +25,7 @@ First Azure, which is a complete demo by itself; then, if you want, [the web app
    ```bash
    git clone https://github.com/<owner>/<repository>.git && cd <repository>
    # Only the first time: the key of the seals. Save it before going on (see "The key of the seals")
-   export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
+   export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
    ALERT_EMAIL=you@example.com GITHUB_REPOSITORY=<owner>/<repository> infra/deploy.sh
    ```
 
@@ -64,7 +64,7 @@ The history of the demo is [sealed](integrity.md) with a private key that whoeve
 **The first time**, also for a demo that was already online without a key:
 
 ```bash
-export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0)
+export INTEGRITY_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
 echo "$INTEGRITY_KEY"   # save it in a password manager, then: clear
 ```
 
