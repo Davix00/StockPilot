@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using StockPilot.Api.Features.Auth;
 using StockPilot.Database;
+using StockPilot.Database.Integrity;
 
 namespace StockPilot.Api.Tests.Infrastructure;
 
@@ -22,8 +23,17 @@ public abstract class SeededApiFixture : IAsyncLifetime
     private WebApplicationFactory<Program>? _factory;
     private readonly Dictionary<UserRole, string> _sessionCookies = [];
 
+    /// <summary>
+    /// The key of the seals: a new one for each fixture. Its hosts share it, as the instances of one API do; with a temporary
+    /// key per host, each would start the chain of the others again.
+    /// </summary>
+    public string SigningKey { get; } = IntegrityKeys.Generate().PrivateKey;
+
     /// <summary>Whether the database also gets the documents and the baseline of the public demo.</summary>
     protected virtual bool IsDemo => false;
+
+    /// <summary>More settings for the API host.</summary>
+    protected virtual IReadOnlyList<(string Key, string Value)> Settings => [];
 
     public string ConnectionString => _database?.ConnectionString ?? throw new InvalidOperationException("Fixture not initialized.");
 
@@ -63,12 +73,13 @@ public abstract class SeededApiFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _database = await TestDatabase.CreateSeededAsync(TestContext.Current.CancellationToken, IsDemo);
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => Settings.Aggregate(builder, (b, setting) => b.UseSetting(setting.Key, setting.Value))
             .UseEnvironment("Development")
             // Without a web app, even when the project's own wwwroot holds a built one.
             .UseWebRoot(Path.Combine(AppContext.BaseDirectory, "no-web-app"))
             .UseSetting("ConnectionStrings:StockPilot", _database.ConnectionString)
             .UseSetting("Database:MigrateOnStartup", "false")
+            .UseSetting(IntegrityKeys.SigningKeySetting, SigningKey)
             // In-memory requests have no client address, so every test shares one rate limit partition.
             .UseSetting(SignInSetup.LoginAttemptsKey, "100000"));
 

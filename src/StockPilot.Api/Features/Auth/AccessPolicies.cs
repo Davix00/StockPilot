@@ -31,11 +31,15 @@ public static class AccessPolicies
     /// <summary>Approve and cancel purchase orders.</summary>
     public const string Approval = nameof(Approval);
 
+    /// <summary>Seal and verify the history.</summary>
+    public const string Audit = nameof(Audit);
+
     public static void AddAccessPolicies(this AuthorizationBuilder builder) => builder
         .AddPolicy(Purchasing, policy => policy.RequireRole(nameof(UserRole.Buyer), nameof(UserRole.Manager)))
         .AddPolicy(Warehousing, policy => policy.RequireRole(nameof(UserRole.Warehouse), nameof(UserRole.Manager)))
         .AddPolicy(TransferRequests, policy => policy.RequireRole(nameof(UserRole.Buyer), nameof(UserRole.Warehouse), nameof(UserRole.Manager)))
-        .AddPolicy(Approval, policy => policy.RequireRole(nameof(UserRole.Manager)));
+        .AddPolicy(Approval, policy => policy.RequireRole(nameof(UserRole.Manager)))
+        .AddPolicy(Audit, policy => policy.RequireRole(nameof(UserRole.Manager)));
 
     public static RouteHandlerBuilder RequirePolicy(this RouteHandlerBuilder endpoint, string policy) =>
         endpoint.RequireAuthorization(policy).ProducesProblem(StatusCodes.Status403Forbidden);

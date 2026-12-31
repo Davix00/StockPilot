@@ -4,6 +4,7 @@ using Microsoft.Extensions.Primitives;
 using Scalar.AspNetCore;
 using StockPilot.Api.Features.Demo;
 using StockPilot.Database;
+using StockPilot.Database.Integrity;
 
 namespace StockPilot.Api.Infrastructure;
 
@@ -66,8 +67,9 @@ public static class InfrastructureExtensions
 
     public static WebApplication UseInfrastructure(this WebApplication app)
     {
-        // Fail at startup, not on the first request, when the connection string is missing.
+        // Fail at startup, not on the first request, when the connection string is missing or a key cannot be read.
         _ = app.Services.GetRequiredService<SqlConnectionFactory>();
+        _ = app.Services.GetRequiredService<IntegrityKeys>();
 
         app.UseForwardedAddress();
         app.UseExceptionHandler(new ExceptionHandlerOptions

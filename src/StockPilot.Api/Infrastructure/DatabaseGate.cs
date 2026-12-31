@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using StockPilot.Api.Features.Auth;
 using StockPilot.Api.Features.Demo;
+using StockPilot.Api.Features.Integrity;
 using StockPilot.Database;
 
 namespace StockPilot.Api.Infrastructure;
@@ -10,7 +11,7 @@ namespace StockPilot.Api.Infrastructure;
 /// database, so a request that is turned away has changed nothing and can be sent again, writes included. The first
 /// request of a day also puts the demo data back here (see <see cref="DemoReset"/>).
 /// </summary>
-public sealed class DatabaseGate(SqlConnectionFactory db, DemoReset reset, IConfiguration configuration, TimeProvider time) : IDisposable
+public sealed class DatabaseGate(SqlConnectionFactory db, DemoReset reset, SealingWorker sealing, IConfiguration configuration, TimeProvider time) : IDisposable
 {
     /// <summary>The database pauses when nobody uses it, as the serverless databases of Azure SQL do.</summary>
     public const string SleepsKey = "Database:Sleeps";
@@ -61,6 +62,8 @@ public sealed class DatabaseGate(SqlConnectionFactory db, DemoReset reset, IConf
 
             await reset.RunIfDueAsync();
             HasOpened = true;
+            // What an earlier process left without a seal, or the reset did.
+            sealing.Request();
             _trustedUntil = time.GetUtcNow() + TrustedFor;
         }
         finally

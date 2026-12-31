@@ -39,11 +39,20 @@ public sealed class SqlConnectionFactory(string connectionString, bool sleeps = 
     }
 
     /// <summary>Only the opening is repeated, never a command: a command that failed halfway may have been applied.</summary>
-    public async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
+    public Task<SqlConnection> OpenAsync(CancellationToken cancellationToken) => OpenAsync(ConnectionString, cancellationToken);
+
+    /// <summary>
+    /// A connection outside the pool, for work that holds a lock on its session: closing it really ends the session, and the
+    /// lock with it. A pooled one would keep the lock until somebody used it again.
+    /// </summary>
+    public Task<SqlConnection> OpenDedicatedAsync(CancellationToken cancellationToken) =>
+        OpenAsync(new SqlConnectionStringBuilder(ConnectionString) { Pooling = false }.ConnectionString, cancellationToken);
+
+    private async Task<SqlConnection> OpenAsync(string connectionString, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
-            var connection = DatabaseConnections.Create(ConnectionString);
+            var connection = DatabaseConnections.Create(connectionString);
             try
             {
                 await connection.OpenAsync(cancellationToken);
