@@ -128,7 +128,9 @@ function Answer({ status }: { status: IntegrityStatus }) {
     case 'problem':
       return (
         <>
-          <p>{t.problemFound(dateTime(verdict.at), verdict.count)}</p>
+          <p>
+            {t.problemFound(dateTime(verdict.at), verdict.count)} {status.state === 'ChainNotTrusted' && t.sealingStopped}
+          </p>
           {checked}
         </>
       )
