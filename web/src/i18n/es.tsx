@@ -8,6 +8,9 @@ const stores = (n: number) => plural(n, 'tienda')
 /** "of the" before a count that may be one. */
 const ofThe = (n: number, one: string, many: string) => (n === 1 ? `de ${one}` : `de ${int(n)} ${many}`)
 
+/** Ends a sentence whose last word may bring its own full stop, as the times do: "12:00 a.m.". */
+const fullStop = (sentence: string) => (sentence.endsWith('.') ? sentence : `${sentence}.`)
+
 const capital = (text: string | null) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : '')
 
 const orderStatuses = {
@@ -142,7 +145,7 @@ export const es: Messages = {
 
   demo: {
     reset: (time) => `Prueba lo que quieras: cada día a las ${time} los datos regresan a como estaban.`,
-    resetShort: (time) => `Datos de demostración. Regresan a su inicio cada día a las ${time}.`,
+    resetShort: (time) => fullStop(`Datos de demostración. Regresan a su inicio cada día a las ${time}`),
     wakingTitle: 'Despertando la demo',
     waking: 'Duerme cuando nadie la usa. Tarda cerca de un minuto en arrancar y después esta página continúa sola.',
     wakingSlow: 'Está tardando más de lo normal. Puedes dejar esta página abierta o volver más tarde.',
