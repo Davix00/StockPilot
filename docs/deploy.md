@@ -50,6 +50,7 @@ Running it again is safe. It keeps the data, the versions in use, the [secret sh
 | Check that it works | `infra/check-demo.sh https://<address>`, with the address of the web app or that of the container |
 | See what the app logs | `az containerapp logs show -g stockpilot-demo -n stockpilot --follow`, while it is awake. [Logs are not stored](https://learn.microsoft.com/azure/container-apps/log-options), because storing them is billed |
 | See how much free database time is left | The metric **Free amount remaining** of the database, in the portal |
+| Seal the history | Give the app its key, and again after each `infra/deploy.sh`, as [docs/integrity.md](integrity.md#in-the-public-demo) says. Without it the demo works and shows that nothing is sealed |
 | Stop it | `az rest --method post --url "$(az containerapp show -g stockpilot-demo -n stockpilot --query id -o tsv)/stop?api-version=2024-03-01"`. [Stopped](https://learn.microsoft.com/rest/api/resource-manager/containerapps/container-apps/stop), nobody can wake it. The same with `/start` opens it again. Do not use `az containerapp ingress disable`: it deletes the domain of the app |
 | Go back to an earlier version | `az containerapp update -g stockpilot-demo -n stockpilot --image ghcr.io/<owner>/<repository>/app:<commit>`. The database is not taken back |
 | Remove everything | `az group delete -n stockpilot-demo` |

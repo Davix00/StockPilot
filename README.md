@@ -57,7 +57,7 @@ flowchart TB
 
     subgraph api["StockPilot.Api: minimal APIs, one folder per feature, one file per endpoint"]
         direction LR
-        auth["Auth"] ~~~ dashboard["Dashboard"] ~~~ catalog["Catalog"] ~~~ inventory["Inventory"] ~~~ abc["Abc"] ~~~ replenishment["Replenishment"] ~~~ purchasing["PurchaseOrders"]
+        auth["Auth"] ~~~ dashboard["Dashboard"] ~~~ catalog["Catalog"] ~~~ inventory["Inventory"] ~~~ abc["Abc"] ~~~ replenishment["Replenishment"] ~~~ purchasing["PurchaseOrders"] ~~~ integrity["Integrity"]
     end
 
     subgraph sql["SQL Server: tables and set-based stored procedures from versioned DbUp scripts"]
@@ -95,6 +95,7 @@ Each feature is a folder of endpoint files under [`src/StockPilot.Api/Features`]
 | `PurchaseTarget`, `PurchaseTargetStoreDemand`, `ReplenishmentServiceLevel`, `ReplenishmentRun` | The latest target per branch and product, with every input of its calculation; for the DC, each store's share of its demand |
 | `PurchaseOrder`, `PurchaseOrderLine` | Orders to suppliers: `Draft`, `Approved`, `PartiallyReceived`, `Received`, `Cancelled`; who created and approved them |
 | `PurchaseOrderEvent`, `PurchaseOrderEventLine` | The history of each order: created, edited, approved, received (with the quantities of each receipt) and cancelled, by whom and when |
+| `IntegrityBlock`, `IntegrityVerification` | The signed seals of the movements and of the order events, and each verification of them |
 | `AppUser`, `UserRole` | Who can sign in, with a password hash and one role |
 
 ## How it decides what to buy
@@ -146,6 +147,9 @@ Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details wi
 | | `GET /api/purchase-orders?status=&supplierId=&branchId=`, `GET /api/purchase-orders/{id}` | Orders with lines, totals, who created and approved them, and ETag; one order also returns its `history`, oldest first |
 | | `POST /api/purchase-orders`, `PUT /api/purchase-orders/{id}/lines` | Manual drafts and line edits |
 | | `POST /api/purchase-orders/{id}/approve`, `/cancel`, `/receive` | Approve, cancel, receive goods (partial receipts allowed) |
+| Integrity | `GET /api/integrity`, `POST /api/integrity/seal` | How much of the history is sealed and how much is pending; seal it now |
+| | `POST /api/integrity/verifications`, `GET /api/integrity/verifications/{id}` | Find out whether someone changed, deleted or inserted movements or order events straight in the database, and which |
+| | `GET /api/integrity/receipt`, `GET /api/integrity/public-keys` | A signed note of the last block, to keep outside; the keys that check the signatures |
 
 ### Sort and filter by any column
 
@@ -192,7 +196,7 @@ In Development, the OpenAPI document is at `/openapi/v1.json` and the Scalar UI 
 | `Viewer` | Read everything |
 | `Buyer` | Also recalculate ABC and targets, run the suggestions (purchase orders and transfers), create and edit purchase orders, and cancel draft transfers |
 | `Warehouse` | Also post movements and stockout days, suggest, create, ship, receive and cancel transfers, and receive purchase orders |
-| `Manager` | Everything; the only one who approves or cancels purchase orders |
+| `Manager` | Everything; the only one who approves or cancels purchase orders, and who seals and verifies the history |
 
 - Passwords are stored as ASP.NET Core Identity hashes (`PasswordHasher`). An unknown user, a wrong password and a deactivated user get the same answer after the same hash calculation.
 - Login takes 10 attempts per minute and client address (`Auth:LoginAttemptsPerMinute`), then answers 429 with `Retry-After`.
@@ -258,6 +262,8 @@ These numbers come from the full dataset (2,000 products × 12 branches, 1.29M m
 | `GET /api/purchase-targets` | First page of 23,436 targets | 69 ms median of 20 |
 | `POST /api/transfers/suggest` | 11 stores, 2 in turn and 9 at once: 7,400 lines, 77,671 units, 1,928 lines short | 24–99 ms (rerun, nothing to add: 15–50 ms) |
 | `GET /api/transfers` | 20,000 generated transfers with 800,000 lines | 14 ms median of 20; 16 ms for 100 rows of one branch |
+| Seal the whole history in signed blocks | 1.3 million records, 51 MB | 1.3–2.4 s (3 runs), in the background |
+| Verify all of it | 1.3 million records | 1.1 s (3 runs), in the background |
 
 **Sorting and filtering.** For every list, each column was sorted both ways and filtered with a common and a rare text; the slowest sort, the slowest filter and the slowest of their combinations were then repeated 40 times. Median / 95th percentile in ms:
 
@@ -301,6 +307,7 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **A sale posted today moves the dashboard to today.** `asOf` is the last sale of the chain. Receipts, adjustments and transfers do not move it, but a sale posted weeks after the seeded history does: the 90 days of the chart and the demand window then include the days in between, without sales.
 - **Older orders have a partial history.** Orders from before script 4009 show what was recorded then: creation, approval and receipts with their times, without the user who received. A cancelled one shows the cancellation without date or user, and edits are unknown. Receipts of different products posted within the same second show as one.
 - **Signing out only removes the browser's cookie.** Sessions are not stored on the server, so a copied cookie works until it expires or the user is deactivated.
+- **The seals have limits.** They show that a record did not change since it was sealed, not that it was right or who wrote it: one inserted by hand after the last id is sealed like any other. Deleting the last blocks only shows with a receipt kept outside, and whoever has the key can sign another history. See [docs/integrity.md](docs/integrity.md#what-it-does-not-detect).
 - **Reads take shared locks.** The purchase order writers lock the order header before its lines, which removed the deadlock between receipts and the order list (script 4007). Other reader and writer pairs have not been stress-tested. `READ_COMMITTED_SNAPSHOT` would stop readers and writers blocking each other, but it changes what every read sees, so it needs its own decision.
 
 ## Design decisions
@@ -309,6 +316,7 @@ Echelon demand costs about 0.2 s per whole-chain run. On the same data and machi
 - **DbUp scripts, never edited once merged.** The schema and the procedures are plain `.sql` files that are reviewed like code and run once each, in order. A change ships as a new script (`CREATE OR ALTER`), so every database has the same history.
 - **Vertical slices, not layers.** Each endpoint is one file with its route, contract, SQL and handler. That let inventory, analytics and purchase orders be built on parallel branches and merged without a single conflict.
 - **A signed ledger and the stock snapshot in one transaction.** `InventoryMovement` is the source of truth, and `dbo.Inventory_ApplyMovements` is its only writer. So `Stock.OnHand = SUM(Qty)` always holds, and stockout days are recorded where the stock changes.
+- **A history that shows whether it was changed.** Movements and order events are sealed in blocks of SHA-256 hashes, chained and signed with a key that is not in the database. A verification names the record that someone changed, deleted or inserted from outside. [docs/integrity.md](docs/integrity.md) explains how, what it cannot detect and when to use SQL Server's Ledger instead.
 - **ETag and If-Match for concurrency.** Transfers and purchase orders expose their `rowversion` as a strong ETag. Two buyers editing the same order cannot overwrite each other, and no lock is held between requests.
 - **A deterministic seeder.** A fixed seed and a fixed history window mean every run, test and benchmark sees the same data. Test expectations can be worked out by hand, and the numbers in this README can be reproduced.
 - **Tests against a real SQL Server.** The logic lives in T-SQL, so a mock or an in-memory provider would test nothing. Each feature that writes gets its own seeded test database.
@@ -335,6 +343,7 @@ npm run dev
 - With `--existing` it loads a database that is there and empty instead of dropping and creating one. If it has data it stops with exit code 3, unless it gets `--keep-data` (only apply the pending migrations) or `--replace-data` (delete everything and load again).
 - The API can also serve the web app: run `npm run build` in `web/` and copy the contents of `web/dist` to `src/StockPilot.Api/wwwroot` before starting it. If that folder holds an `index.html`, the API serves it: files as they are, and `index.html` for page addresses. `/api`, `/health`, `/openapi` and `/scalar` keep answering for themselves. Without it, only the API runs.
 - For another server or SQL authentication, set `ConnectionStrings:StockPilot` with user-secrets or the `ConnectionStrings__StockPilot` environment variable. Never commit credentials.
+- `Integrity:SigningKey` is the private key that signs the history. In Development a temporary one is made without it; elsewhere nothing is sealed until it is set. See [docs/integrity.md](docs/integrity.md#the-key).
 - In Development, pending migrations run at startup. A database seeded before the users existed gets the tables but no users: seed it again to sign in. Elsewhere, run `dotnet run --project src/StockPilot.Api -- --migrate`.
 
 The seeded history runs from 2024-12-01 to 2026-11-30, so pass `asOf=2026-11-30` to see the seeded window.
@@ -368,7 +377,7 @@ The simulated demand has a long tail (about 24% of SKUs make 80% of the value), 
 dotnet test
 ```
 
-The suite has 504 integration tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
+The suite has 549 tests and runs in about 40 seconds (longer on the first run after a build). Each test fixture creates a uniquely named database, seeds it with the small profile, hosts the API in memory and drops the database at the end:
 
 - `ApiFixture` is read-only and shared by the Catalog tests, the dashboard's checks against the ledger and the invariants of the seeded data.
 - Inventory, ABC and replenishment, purchase orders and the end-to-end chain each have their own database, so their writes never race each other.
@@ -379,6 +388,7 @@ The suite has 504 integration tests and runs in about 40 seconds (longer on the 
 - The purchase order history tests check the events of a whole order, that a rejected or repeated request leaves none, that a change whose event cannot be written is undone, and what an upgraded database knows about its older orders.
 - The list tests read each list whole, sort and filter it in the test, and compare: every column in both directions, page by page, and every column with every kind of filter. Others cover accents, wildcards, rounding, time zones, totals, errors and SQL injection in the sort, the field and the value. A property of an item that is not a column of its list fails a test.
 - The demo tests change everything a visitor can, put the data back and compare every table; they also cover two resets at once, databases that are not a demo, a database that sleeps, the limits and forged addresses. A table that is neither reset nor listed as left alone fails a test.
+- The integrity tests attack the database in every way that [docs/integrity.md](docs/integrity.md#what-it-detects) lists and check what the verification answers; and they write, seal and verify at once, commit out of order, kill the sealing process halfway and change the key, and check that nobody is accused.
 - The purchase order locking tests hold an order's header the way a reader does and check that receipts and line edits wait for it before they lock any line.
 
 The tests connect to `localhost` with Windows authentication. Set `STOCKPILOT_TEST_CONNECTION` to use another server; the database name is generated:
@@ -398,6 +408,7 @@ web/                           the web app, with its own README: src/, mocks/, e
 tools/StockPilot.Seeder/       deterministic dataset generator
 tests/StockPilot.Api.Tests/    integration tests against SQL Server, one folder per feature
 infra/, Dockerfile             the API of the public demo on Azure (docs/deploy.md); its web app is on Vercel (web/vercel.json)
+docs/integrity.md              the seals of the history: design, limits, key and format
 docs/images/                   the screenshots of this README
 .github/workflows/ci.yml       build and test on every push and pull request; publish and deploy from main
 ```
