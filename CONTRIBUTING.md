@@ -17,6 +17,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 | `2000-2999` | ABC classification |
 | `3000-3999` | Replenishment |
 | `4000-4999` | Purchase orders |
+| `5000-5999` | Integrity: the seals of the history |
 | `9000-9999` | Public demo: the daily reset and the session keys |
 
 - Name scripts `NNNN-short-description.sql`, for example `2001-abc-calculation-procedure.sql`.
@@ -33,6 +34,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 - `datetime2(0)` in **UTC** for timestamps, `date` for business days, `decimal(19, 4)` for money, `int` for quantities (`Qty` columns).
 - `InventoryMovement.Qty` is signed. `Stock.OnHand` must always equal `SUM(InventoryMovement.Qty)` for the branch and product: any code that writes a movement updates `Stock` in the same transaction. `Stock.OnHand` cannot go negative.
 - Status and type ids come from the lookup tables (`MovementType`, `TransferStatus`, `PurchaseOrderStatus`, `UserRole`) and are mirrored by C# enums. Never renumber them.
+- `InventoryMovement`, `PurchaseOrderEvent` and `PurchaseOrderEventLine` are sealed (see [docs/integrity.md](docs/integrity.md)): rows are only added, never updated or deleted, not even by a migration. A new column in one of them needs a new version of the format in `RecordSource`; a test fails until it is part of the hash.
 - Use the `rowversion` columns (`Stock`, `Transfer`, `PurchaseOrder`, `PurchaseOrderLine`) for optimistic concurrency on updates.
 - A procedure that changes a document's lines and then its header locks the header with `XLOCK` before it touches the lines. Readers hold the header while they read the lines, so taking an `UPDLOCK` and converting it at the end deadlocks them (see `4007-purchase-orders-lock-header-first.sql`).
 - Stored procedures start with `SET NOCOUNT ON; SET XACT_ABORT ON;` and stay set-based. Name them `<Feature>_<Action>`, for example `Abc_Classify`.
@@ -62,6 +64,7 @@ Every feature owns a range, so parallel work never collides on a file name:
   | ABC | `/abc` |
   | Replenishment | `/purchase-targets` |
   | Purchase orders | `/purchase-orders` |
+  | Integrity | `/integrity` |
 
 - Seeded history is fixed and ends on **2026-11-30**. Calculations over "the last N days" should take an explicit as-of date (defaulting to today), so tests and demos can use the seeded window.
 
@@ -75,7 +78,7 @@ Every feature owns a range, so parallel work never collides on a file name:
 ## Tests
 
 - Tests run against a real SQL Server. Each fixture derived from `SeededApiFixture` creates a database, seeds it with `SeedProfile.Small` (about a second), hosts the API in memory and drops the database at the end. Get the fixture through the test class constructor.
-- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `AuthFixture`, `DashboardFixture`, `InventoryFixture`, `TransferListFixture`, `ListFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`, `PurchasingChainFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
+- `ApiFixture` is the shared, **read-only** database: Catalog, hosting and the seeded-data invariants (stock equals the ledger, no transfers yet). Tests that write use their feature's own fixture: `AuthFixture`, `DashboardFixture`, `InventoryFixture`, `TransferListFixture`, `ListFixture`, `AnalyticsFixture`, `PurchaseOrderFixture`, `PurchasingChainFixture`, `IntegrityFixture`. Writes then never race the read-only assertions, and one feature's recalculations never rewrite the rows another feature's tests set up.
 - `fixture.CreateClient()` is signed in as the demo manager. Pass a `UserRole` for another role, or use `CreateAnonymousClient()`.
 - Test classes run in parallel (the Analytics collection runs its classes one after another). Inside a feature's database, a test that writes uses its own rows (its own branch, reserved products, transfer or purchase order) and asserts on those only.
 - Name tests `Method_condition_expected_result`. Assert problem details with the helpers in `Infrastructure/HttpAssertions.cs`.
