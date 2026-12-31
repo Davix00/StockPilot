@@ -147,7 +147,7 @@ test('every other screen is in Spanish', async ({ page }) => {
   await page.goto('/nada')
   await expect(page.getByRole('heading', { name: 'Página no encontrada' })).toBeVisible()
   await check(page, 'no page')
-  for (const path of ['/what-to-buy', '/purchase-orders', '/stock', '/stock?branchId=9', '/movements', '/transfers', '/abc', '/products', '/products/1735', '/suppliers', '/suppliers/6', '/branches']) {
+  for (const path of ['/what-to-buy', '/purchase-orders', '/stock', '/stock?branchId=9', '/movements', '/transfers', '/abc', '/integrity', '/products', '/products/1735', '/suppliers', '/suppliers/6', '/branches']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await check(page, path)

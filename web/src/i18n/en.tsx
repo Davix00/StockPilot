@@ -26,6 +26,13 @@ const units = (n: number) => plural(n, 'unit')
 const days = (n: number) => plural(n, 'day')
 const targets = (n: number) => plural(n, 'target')
 
+/** What was found in the history. The records arrive in lower case, as the middle of a sentence has them. */
+interface FindingParams {
+  records: string | null
+  block: number
+}
+const capital = (text: string | null) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : '')
+
 const orderStatuses = {
   Draft: 'Draft',
   Approved: 'Approved',
@@ -288,6 +295,7 @@ export const en = {
       movements: 'Movements',
       transfers: 'Transfers',
       abc: 'ABC',
+      integrity: 'Integrity',
       products: 'Products',
       suppliers: 'Suppliers',
       branches: 'Branches',
@@ -355,6 +363,7 @@ export const en = {
       unknownOption: () => 'One of the filters has an unknown value.',
       branchOrZone: () => 'Choose a branch or a zone, not both.',
       demoTooManyLines: ({ max }: ProblemParams) => `The demo accepts at most ${lines(max ?? 0)} in a document.`,
+      invalidReceipt: () => 'The receipt was changed, or it was not signed by this system. It says nothing about the history.',
       invalidBlockRange: () => 'There is no such range of blocks.',
     },
   },
@@ -941,6 +950,189 @@ export const en = {
     runningShare: 'Running share',
     openCalculation: 'Open its calculation',
     new: 'New',
+  },
+
+  integrity: {
+    title: 'Integrity',
+    subtitle: 'Stock movements and purchase order events are sealed. A verification shows whether someone changed or deleted them afterwards.',
+    loading: 'Loading the seals',
+    verifyNow: 'Verify now',
+    verifying: 'Verifying…',
+    onlyManager: 'Only a manager can start a verification, because it reads the whole history. Everyone sees the result.',
+    /** The answer at the top of the page. */
+    verdicts: {
+      intact: { title: () => 'The sealed history is intact' },
+      partial: {
+        title: ({ pending }: { pending: number }) =>
+          pending > 0 ? `${plural(pending, 'record is', 'records are')} pending; what was verified is intact` : 'What was verified is intact, but it is not everything',
+      },
+      problem: { title: ({ count }: { count: number }) => (count === 1 ? 'There is a problem in the history' : `There are ${int(count)} problems in the history`) },
+      stopped: { title: () => 'There is a problem: the last block is not valid' },
+      running: { title: () => 'Verifying the history' },
+      failed: { title: () => 'The last verification did not finish' },
+      never: { title: () => 'The history has never been verified' },
+      nothing: { title: () => 'Nothing is sealed yet' },
+      unavailable: { title: () => 'Seals are unavailable' },
+    },
+    explained: {
+      stopped: 'It was changed, or signed with a key that is not trusted. Nothing new is sealed until someone reviews it. Verify the history to see what else changed.',
+      failed: 'It says nothing about the history, good or bad. Verify it again.',
+      never: 'The records have seals, but nobody has compared them yet. Until then this page cannot say that they are intact.',
+      unavailable: 'This server has no key to sign with: the history can be neither sealed nor verified. The rest of the application works as usual.',
+    },
+    intact: (at: string) => `The whole history was verified on ${at}. Every sealed record is as it was when it was sealed.`,
+    verifiedOn: (at: string) => `What was sealed was verified on ${at}.`,
+    pendingMeans: (n: number) => `${n === 1 ? 'The pending one has' : 'The pending ones have'} no seal yet and ${n === 1 ? 'was' : 'were'} not verified.`,
+    sealedSince: (n: number) => `${plural(n, 'record was', 'records were')} sealed after that. Verify again to include ${n === 1 ? 'it' : 'them'}.`,
+    onlyFrom: (block: number) => `Only from block ${int(block)} on.`,
+    problemFound: (at: string, n: number) => `The verification of ${at} found ${plural(n, 'thing')} that ${n === 1 ? 'does' : 'do'} not match the seals.`,
+    nothingSealed: (pending: number) => (pending > 0 ? `${plural(pending, 'record is', 'records are')} waiting for a seal. It usually takes a few seconds.` : 'There are no records to seal.'),
+    checked: (records: number, blocks: number, by: string | null) => `${plural(records, 'record')} in ${plural(blocks, 'block')} compared${by ? `, at the request of ${by}` : ''}.`,
+    withoutReceipt: 'Without a receipt: it would not show whether the last blocks were deleted.',
+    withReceipt: (block: number) => `Also compared with the receipt of block ${int(block)}.`,
+    progress: (done: number, total: number) => `${int(done)} of ${plural(total, 'block')}`,
+
+    blocks: 'Blocks',
+    sealed: 'Sealed',
+    pending: 'Pending',
+    lastSeal: 'Last seal',
+    noSeal: 'None',
+    coverage: 'What is sealed',
+    records: 'Records',
+    tables: { InventoryMovement: 'Stock movements', PurchaseOrderEvent: 'Purchase order events' },
+    pendingHelp: 'New records are sealed a few seconds after they are written. Until then they are pending: a change in them would not be noticed.',
+    notCovered: 'Nothing else is sealed: not the prices, the catalog, the stock or the transfers.',
+    temporaryKey: 'This server signs with a temporary key, for development. When it restarts, the seals start again.',
+
+    receipt: {
+      title: 'Receipt',
+      why: 'Keep one outside this system: if someone deletes the last blocks, only the receipt shows that they existed.',
+      download: 'Download the receipt',
+      verify: 'Verify against a receipt',
+      onlyManager: 'Anyone can download it. Only a manager can verify against one.',
+      unreadable: 'This file is not a receipt. Choose the .json file that you downloaded from this page.',
+    },
+
+    findingsTitle: 'What does not match',
+    afterAlarm: 'Do not delete or repair anything yet: it is the evidence. Compare these records with a backup.',
+    found: 'What was found',
+    block: 'Block',
+    unknownCount: 'Unknown',
+    gone: 'It no longer exists.',
+    seeMovement: (sku: string | null) => `See the movements of ${sku ?? 'the product'} that day`,
+    seeOrder: (id: number) => `See PO-${id}`,
+    problemTypes: {
+      Altered: 'Changed',
+      Deleted: 'Deleted',
+      Inserted: 'Added',
+      InvalidBlock: 'Block does not match',
+      InvalidSignature: 'Signature not valid',
+      MissingEnd: 'End deleted',
+    },
+    recordIds: (type: 'InventoryMovement' | 'PurchaseOrderEvent', first: number, last: number) => {
+      const name = type === 'InventoryMovement' ? 'movement' : 'purchase order event'
+      return first === last ? `${name} ${int(first)}` : `${name}s ${int(first)} to ${int(last)}`
+    },
+    findings: {
+      recordAltered: ({ records }: FindingParams) => `${capital(records)}: changed after it was sealed.`,
+      recordDeleted: ({ records }: FindingParams) => `${capital(records)}: sealed, and no longer there.`,
+      recordInserted: ({ records }: FindingParams) => `${capital(records)}: added by hand among records that were already sealed.`,
+      blockMissing: ({ block }: FindingParams) => `Block ${int(block)} is missing.`,
+      recordsWithoutBlock: ({ records }: FindingParams) => `${capital(records)}: without a block, although later ones have it.`,
+      linkBroken: ({ block }: FindingParams) => `Block ${int(block)} does not follow from the one before it.`,
+      blockAltered: ({ block }: FindingParams) => `Block ${int(block)} was changed after it was signed.`,
+      unknownFormat: ({ block }: FindingParams) => `Block ${int(block)} has a format that this version does not know.`,
+      badSignature: ({ block, records }: FindingParams) => `Block ${int(block)} was rewritten and its signature is no longer valid.${records ? ` It covers ${records}.` : ''}`,
+      unknownKey: ({ block }: FindingParams) => `Block ${int(block)} is signed with a key that is not trusted.`,
+      endMissing: ({ block, records }: FindingParams) => `According to the receipt there was a block ${int(block)}, and the end of the chain was deleted.${records ? ` Without a seal: ${records}.` : ''}`,
+      endReplaced: ({ block }: FindingParams) => `Block ${int(block)} is not the one on the receipt: the end of the chain was deleted and written again.`,
+    },
+
+    simulator: {
+      title: 'Try to tamper with it',
+      tag: 'Simulation',
+      intro:
+        'Choose an attack and see what the verification says. It works on a copy, in memory, of the last 12 sealed movements, sealed again with a key made for the simulation and thrown away. Nothing real is changed, and the check is the same one that verifies the real history.',
+      choose: 'Choose an attack',
+      run: 'Run the simulation',
+      running: 'Running the simulation',
+      resultOf: (attack: string) => `Result of the simulation: ${attack}`,
+      note: 'Simulation on a copy: the real movements are as they were.',
+      steps: { attack: 'What the attacker does', chain: 'What stops matching', verification: 'What the verification says' },
+      attacks: {
+        ChangeQuantity: {
+          name: 'Change a quantity',
+          what: 'Edit a movement straight in the database.',
+          step: 'They edit the quantity of a sealed movement, straight in the database. The fingerprint is calculated from the contents of the record, so it becomes another one.',
+          why: 'The block keeps the fingerprint that the movement had when it was sealed, and it is not the one it has now.',
+        },
+        DeleteRecord: {
+          name: 'Delete a movement',
+          what: 'Make it disappear from the table.',
+          step: 'They delete a sealed movement from the table.',
+          why: 'The block still has the fingerprint of that movement, and the movement is not there any more.',
+        },
+        RewriteHashes: {
+          name: 'Change it and redo the fingerprints',
+          what: 'Cover the tracks, without the key.',
+          step: 'They know how the seals work: they edit the quantity and calculate all the fingerprints again, of the movement and of every block from there on. All they lack is the key that signs.',
+          why: 'Now the records and the links do match. The signatures do not: they were made for the blocks as they were, and the key to make new ones is not in the database.',
+        },
+        RemoveEnd: {
+          name: 'Delete the last blocks',
+          what: 'With their movements. Nobody kept a receipt.',
+          step: 'They delete the last two blocks, together with their movements.',
+          why: 'What is left is a shorter chain where everything matches, and nothing in the database says that there was more. That is why the receipt exists: repeat the attack with one.',
+        },
+        RemoveEndWithReceipt: {
+          name: 'Delete them, with a receipt',
+          what: 'The same, but someone kept a receipt outside.',
+          step: 'They delete the last two blocks, together with their movements. But someone had downloaded a receipt before.',
+          why: 'The blocks that are left still match. It is the receipt that gives it away: it is signed, it says how far the chain went, and it was out of the attacker’s reach.',
+        },
+      },
+      before: 'As it was sealed',
+      after: 'After the attack',
+      recordGone: 'The movement no longer exists.',
+      removed: (blocks: number[], movements: number) => `Deleted: blocks ${blocks.join(' and ')}, with their ${plural(movements, 'movement')}.`,
+      movement: (id: number) => `Movement ${int(id)}`,
+      hash: 'Fingerprint (hash)',
+      chainHelp: 'Each block keeps the fingerprints of its movements and that of the block before it, and is signed with the key.',
+      block: (n: number) => `Block ${n}`,
+      blockStates: { sound: 'Matches', broken: 'Does not match', removed: 'Deleted' },
+      previousHash: 'Block before',
+      firstBlock: 'it is the first',
+      blockHash: 'This block',
+      checks: {
+        records: { passes: 'Its movements match', fails: 'Its movements do not match' },
+        link: { passes: 'It follows the one before', fails: 'It does not follow the one before' },
+        signature: { passes: 'Signature valid', fails: 'Signature not valid' },
+      },
+      notThere: 'The verification cannot see it: it is no longer there.',
+      receipt: (block: number, left: number) => `Receipt, kept outside: “the chain reached block ${block}”. Now it reaches block ${left}.`,
+      detected: 'Detected',
+      undetected: 'NOT detected',
+    },
+
+    how: {
+      title: 'How it works, and what it does not detect',
+      stepsTitle: 'How it works',
+      steps: [
+        'Each record has a fingerprint (hash), calculated from its contents. If anything in it changes, the fingerprint is another.',
+        'The fingerprints go into blocks, and each block includes the fingerprint of the one before. Changing an old record means redoing every block since then.',
+        'Each block is signed with a key that is not in the database. Whoever only has the database can redo the blocks, but cannot sign them.',
+        'A verification calculates everything again from the tables and compares it with the seals.',
+      ],
+      limitsTitle: 'What it does not detect',
+      limits: [
+        'What was wrong from the start: a seal says that a record has not changed, not that it is right.',
+        'A record added by hand at the end, before it is sealed: it looks like any other.',
+        'Changes in what is still pending.',
+        'The last blocks deleted, if there is no receipt from before.',
+        'Whoever has the signing key or controls the server: they can sign another history.',
+        'It does not prevent a change or bring back what there was. That is what permissions and backups are for.',
+      ],
+    },
   },
 
   catalog: {

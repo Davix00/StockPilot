@@ -101,6 +101,7 @@ for (const [width, height] of sizes) {
         ['/', /\/api\/dashboard/, ['h1', '.figures', '.area-sales', '.area-plan', '.area-orders']],
         ['/products', /\/api\/products\?/, ['h1', '.table-bar', 'thead', 'tbody tr']],
         ['/abc', /\/api\/abc/, ['h1', '.toolbar', '.abc-classes h2']],
+        ['/integrity', /\/api\/integrity/, ['h1', '.answer-panel', '.figures', '.integrity-body']],
         ['/products/1735', /\/api\/(products\/|movements)/, ['.shelf-label', '.facts', 'thead']],
       ] as const) {
         test(`${path} keeps its shape while it loads`, async ({ page }) => {
@@ -110,7 +111,7 @@ for (const [width, height] of sizes) {
           await page.goto(path)
           await expect(page.locator('.bone').first()).toBeVisible()
           await expect(page.locator('main').getByRole('status').first()).toHaveText(/^Loading .*…$/)
-          await expect(page.locator('.bones tr').first()).toBeAttached()
+          if (path !== '/integrity') await expect(page.locator('.bones tr').first()).toBeAttached()
           const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
           expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
           const before = await boxes(page, [...places])

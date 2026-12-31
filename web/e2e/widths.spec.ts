@@ -33,7 +33,7 @@ const withLongTexts = (page: Page) =>
 /** The addresses whose tables change between the whole chain and one branch, in parts that run at the same time. */
 const parts = {
   stock: ['/', '/stock', '/movements', '/movements?productId=1735', '/movements?productId=1735&type=Sale', '/transfers'],
-  catalog: ['/products', '/products/467', '/products/1735', '/suppliers', '/suppliers/6', '/branches'],
+  catalog: ['/products', '/products/467', '/products/1735', '/suppliers', '/suppliers/6', '/branches', '/integrity', '/integrity?attack=RewriteHashes'],
   buying: ['/what-to-buy', '/what-to-buy?calc=1-1735', '/purchase-orders', '/suppliers/6', '/abc', '/abc?level=zone'],
 }
 const seed: Partial<Record<string, (page: Page) => Promise<void>>> = {

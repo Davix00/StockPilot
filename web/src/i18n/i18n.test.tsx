@@ -120,6 +120,7 @@ it('shows the menu, the role and the figures of the overview in Spanish', async 
     'Movimientos',
     'Traspasos',
     'Clasificación ABC',
+    'Integridad',
     'Productos',
     'Proveedores',
     'Sucursales',

@@ -27,7 +27,10 @@ export const navigation: { group: keyof Texts['groups'] | null; modules: Module[
   },
   {
     group: 'analysis',
-    modules: [{ path: '/abc', page: 'abc' }],
+    modules: [
+      { path: '/abc', page: 'abc' },
+      { path: '/integrity', page: 'integrity' },
+    ],
   },
   {
     group: 'catalog',
