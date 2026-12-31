@@ -50,6 +50,9 @@ public sealed record IntegrityBlock(
         .Write(KeyId)
         .Hash();
 
+    /// <summary>The table of its records; null when this version does not know how to read the block.</summary>
+    public RecordSource? KnownSource => FormatVersion == CurrentVersion ? RecordSource.Find(RecordType) : null;
+
     /// <summary>Whether the stored hash is the one of the contents. It says nothing about who wrote them: that is the signature.</summary>
     public bool HasItsHash => Records.IsWellFormed && Records.Count == RecordCount && ComputeHash().AsSpan().SequenceEqual(Hash);
 }

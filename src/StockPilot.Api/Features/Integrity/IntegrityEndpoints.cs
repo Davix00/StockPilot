@@ -18,6 +18,7 @@ public static class IntegrityEndpoints
         GetVerification.Map(group);
         GetReceipt.Map(group);
         GetPublicKeys.Map(group);
+        SimulateTampering.Map(group);
 
         return app;
     }

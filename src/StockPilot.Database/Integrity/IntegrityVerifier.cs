@@ -1,4 +1,3 @@
-using System.Data;
 using System.Text.Json.Serialization;
 using Microsoft.Data.SqlClient;
 
@@ -61,8 +60,18 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
     /// <param name="toBlock">Last block; by default the last one of the chain.</param>
     /// <param name="receipt">A receipt whose signature was already checked.</param>
     /// <param name="onBlock">Called after each block with how many blocks and records are done.</param>
-    public async Task<IntegrityResult> VerifyAsync(
+    public Task<IntegrityResult> VerifyAsync(
         SqlConnection connection,
+        int? fromBlock,
+        int? toBlock,
+        IntegrityReceipt? receipt,
+        Func<int, long, Task>? onBlock,
+        CancellationToken cancellationToken) =>
+        VerifyAsync(new DatabaseHistory(connection), fromBlock, toBlock, receipt, onBlock, cancellationToken);
+
+    /// <inheritdoc cref="VerifyAsync(SqlConnection, int?, int?, IntegrityReceipt?, Func{int, long, Task}?, CancellationToken)"/>
+    public async Task<IntegrityResult> VerifyAsync(
+        IVerifiableHistory history,
         int? fromBlock,
         int? toBlock,
         IntegrityReceipt? receipt,
@@ -74,9 +83,9 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
             // The daily reset of the public demo removes blocks and records together. A verification that saw some of them
             // before and the rest after would find differences that never existed, so it starts again. Not forever:
             // whoever tampers with the database could change this mark all the time.
-            var resetBefore = await ReadLastResetAsync(connection, cancellationToken);
-            var result = await RunAsync(connection, fromBlock, toBlock, receipt, onBlock, cancellationToken);
-            if (attempt == 3 || Equals(resetBefore, await ReadLastResetAsync(connection, cancellationToken)))
+            var resetBefore = await history.ReadLastResetAsync(cancellationToken);
+            var result = await RunAsync(history, fromBlock, toBlock, receipt, onBlock, cancellationToken);
+            if (attempt == 3 || resetBefore == await history.ReadLastResetAsync(cancellationToken))
             {
                 return result;
             }
@@ -84,23 +93,23 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
     }
 
     private async Task<IntegrityResult> RunAsync(
-        SqlConnection connection, int? fromBlock, int? toBlock, IntegrityReceipt? receipt, Func<int, long, Task>? onBlock, CancellationToken cancellationToken)
+        IVerifiableHistory history, int? fromBlock, int? toBlock, IntegrityReceipt? receipt, Func<int, long, Task>? onBlock, CancellationToken cancellationToken)
     {
         var problems = new ProblemList();
-        var end = (await IntegrityStore.ReadLastBlockAsync(connection, null, cancellationToken))?.Number ?? 0;
+        var end = await history.ReadLastNumberAsync(cancellationToken);
         var from = fromBlock ?? 1;
         var to = Math.Min(toBlock ?? end, end);
 
-        var lastIds = await IntegrityStore.ReadLastIdsAsync(connection, null, from, cancellationToken);
+        var lastIds = await history.ReadLastIdsAsync(from, cancellationToken);
         var previousHash = from == 1
             ? IntegrityBlock.NoPreviousHash
-            : (await IntegrityStore.ReadBlockAsync(connection, null, from - 1, cancellationToken))?.Hash;
+            : (await history.ReadBlockAsync(from - 1, cancellationToken))?.Hash;
         var blocks = 0;
         long records = 0;
 
         for (var number = from; number <= to; number++)
         {
-            var (block, current) = await ReadAsync(connection, number, cancellationToken);
+            var (block, current) = await history.ReadWithRecordsAsync(number, cancellationToken);
             if (block is null)
             {
                 problems.Add(new(IntegrityProblemType.InvalidBlock, "blockMissing", number, null, null, null, null, $"Block {number} is missing."));
@@ -125,33 +134,19 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
             }
         }
 
-        var sealedIds = await IntegrityStore.ReadLastIdsAsync(connection, null, int.MaxValue, cancellationToken);
+        var sealedIds = await history.ReadLastIdsAsync(int.MaxValue, cancellationToken);
         if (receipt is not null)
         {
-            await CheckReceiptAsync(connection, receipt, end, sealedIds, problems, cancellationToken);
+            await CheckReceiptAsync(history, receipt, end, sealedIds, problems, cancellationToken);
         }
 
         long pending = 0;
         foreach (var source in RecordSource.All)
         {
-            pending += await IntegrityStore.CountPendingAsync(connection, source, sealedIds.GetValueOrDefault(source.Name), cancellationToken);
+            pending += await history.CountPendingAsync(source, sealedIds.GetValueOrDefault(source.Name), cancellationToken);
         }
 
         return new IntegrityResult(from, to, blocks, records, pending, problems.Count, problems.Items);
-    }
-
-    /// <summary>A block and its records as they are now, with nobody adding or removing blocks in between.</summary>
-    private static async Task<(IntegrityBlock? Block, RecordHashes? Current)> ReadAsync(
-        SqlConnection connection, int number, CancellationToken cancellationToken)
-    {
-        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
-        await IntegrityStore.LockChainAsync(transaction, exclusive: false, cancellationToken);
-        var block = await IntegrityStore.ReadBlockAsync(connection, transaction, number, cancellationToken);
-        var current = block is { FormatVersion: IntegrityBlock.CurrentVersion } && RecordSource.Find(block.RecordType) is { } source
-            ? await source.ReadAsync(connection, transaction, block.FirstId, block.LastId, int.MaxValue, block.FormatVersion, cancellationToken)
-            : null;
-        await transaction.CommitAsync(cancellationToken);
-        return (block, current);
     }
 
     private void CheckBlock(IntegrityBlock block, byte[]? previousHash, Dictionary<string, long> lastIds, ProblemList problems)
@@ -159,7 +154,7 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
         void Add(IntegrityProblemType type, string code, string detail) =>
             problems.Add(new(type, code, block.Number, block.RecordType, block.FirstId, block.LastId, block.RecordCount, detail));
 
-        if (block.FormatVersion != IntegrityBlock.CurrentVersion || RecordSource.Find(block.RecordType) is null)
+        if (block.KnownSource is null)
         {
             Add(IntegrityProblemType.InvalidBlock, "unknownFormat", $"Block {block.Number} has a format that this version does not know.");
             return;
@@ -250,9 +245,9 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
     }
 
     private static async Task CheckReceiptAsync(
-        SqlConnection connection, IntegrityReceipt receipt, int end, Dictionary<string, long> sealedIds, ProblemList problems, CancellationToken cancellationToken)
+        IVerifiableHistory history, IntegrityReceipt receipt, int end, Dictionary<string, long> sealedIds, ProblemList problems, CancellationToken cancellationToken)
     {
-        if (await HasReceiptBlockAsync(connection, receipt, cancellationToken))
+        if (HasBlockOf(await history.ReadBlockAsync(receipt.BlockNumber, cancellationToken), receipt))
         {
             return;
         }
@@ -279,8 +274,10 @@ public sealed class IntegrityVerifier(IntegrityKeys keys)
 
     /// <summary>Whether the chain still has the block that a receipt names.</summary>
     public static async Task<bool> HasReceiptBlockAsync(SqlConnection connection, IntegrityReceipt receipt, CancellationToken cancellationToken) =>
-        await IntegrityStore.ReadBlockAsync(connection, null, receipt.BlockNumber, cancellationToken) is { } block
-        && string.Equals(Convert.ToHexStringLower(block.Hash), receipt.BlockHash, StringComparison.Ordinal);
+        HasBlockOf(await IntegrityStore.ReadBlockAsync(connection, null, receipt.BlockNumber, cancellationToken), receipt);
+
+    private static bool HasBlockOf(IntegrityBlock? block, IntegrityReceipt receipt) =>
+        block is not null && string.Equals(Convert.ToHexStringLower(block.Hash), receipt.BlockHash, StringComparison.Ordinal);
 
     /// <summary>When the public demo last went back to its start. No row anywhere else.</summary>
     public static async Task<DateTime?> ReadLastResetAsync(SqlConnection connection, CancellationToken cancellationToken)
