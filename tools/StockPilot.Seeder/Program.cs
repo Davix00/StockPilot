@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.SqlClient;
+using StockPilot.Database.Integrity;
 using StockPilot.Seeder;
 
 // Connection string resolution: --connection, then the ConnectionStrings__StockPilot environment variable, then the
@@ -17,6 +18,8 @@ const string Usage = """
       --keep-data      If it has data, only apply the pending migrations.
       --replace-data   If it has data, delete everything in it and load it again.
       --app-user       Give a managed identity access to the data, for the API. Needs --existing.
+
+    With the environment variable Integrity__SigningKey, the same one as the API, it also seals the history.
     """;
 
 var options = Options.Parse(args);
@@ -34,6 +37,7 @@ var target = new SqlConnectionStringBuilder(connectionString);
 Console.WriteLine($"Seeding profile '{profile.Name}' into database '{target.InitialCatalog}' on '{target.DataSource}'"
     + (options.Existing ? " (an existing database)." : " (the database is recreated)."));
 
+using var keys = IntegrityKeys.Load(Environment.GetEnvironmentVariable(IntegrityKeys.SigningKeySetting.Replace(":", "__", StringComparison.Ordinal)));
 using var cancellation = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
 {
@@ -45,8 +49,8 @@ SeedReport? report;
 try
 {
     report = options.Existing
-        ? await DataSeeder.SeedExistingAsync(connectionString, profile, options.Demo, options.ExistingData, Console.WriteLine, cancellation.Token)
-        : await DataSeeder.SeedAsync(connectionString, profile, Console.WriteLine, cancellation.Token, options.Demo);
+        ? await DataSeeder.SeedExistingAsync(connectionString, profile, options.Demo, options.ExistingData, Console.WriteLine, cancellation.Token, keys)
+        : await DataSeeder.SeedAsync(connectionString, profile, Console.WriteLine, cancellation.Token, options.Demo, keys);
 
     if (options.AppUser is { } user)
     {

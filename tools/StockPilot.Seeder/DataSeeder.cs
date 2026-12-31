@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using StockPilot.Database;
+using StockPilot.Database.Integrity;
 
 namespace StockPilot.Seeder;
 
@@ -32,12 +33,14 @@ public static class DataSeeder
 
     /// <summary>Drops the database if it exists, creates it again and loads it.</summary>
     /// <param name="demo">Adds a calculated plan and documents in every status, and takes the baseline of the daily reset.</param>
+    /// <param name="keys">Seals the history with this key. Without it, the API seals it when it is first used.</param>
     public static async Task<SeedReport> SeedAsync(
         string connectionString,
         SeedProfile profile,
         Action<string>? log = null,
         CancellationToken cancellationToken = default,
-        bool demo = false)
+        bool demo = false,
+        IntegrityKeys? keys = null)
     {
         log ??= _ => { };
         var total = Stopwatch.StartNew();
@@ -46,7 +49,7 @@ public static class DataSeeder
         DatabaseMigrator.Migrate(connectionString);
         log($"Database recreated and migrated in {total.Elapsed.TotalSeconds:N1}s");
 
-        return await LoadAsync(connectionString, profile, demo, total, log, cancellationToken);
+        return await LoadAsync(connectionString, profile, demo, keys, total, log, cancellationToken);
     }
 
     /// <summary>
@@ -60,7 +63,8 @@ public static class DataSeeder
         bool demo,
         ExistingData existingData,
         Action<string>? log = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IntegrityKeys? keys = null)
     {
         log ??= _ => { };
         var total = Stopwatch.StartNew();
@@ -88,13 +92,14 @@ public static class DataSeeder
         DatabaseMigrator.Migrate(connectionString);
         log($"Database migrated in {total.Elapsed.TotalSeconds:N1}s");
 
-        return await LoadAsync(connectionString, profile, demo, total, log, cancellationToken);
+        return await LoadAsync(connectionString, profile, demo, keys, total, log, cancellationToken);
     }
 
     private static async Task<SeedReport> LoadAsync(
         string connectionString,
         SeedProfile profile,
         bool demo,
+        IntegrityKeys? keys,
         Stopwatch total,
         Action<string> log,
         CancellationToken cancellationToken)
@@ -139,6 +144,17 @@ public static class DataSeeder
             step.Restart();
             await DemoData.AddAsync(connection, profile.LastDay, cancellationToken);
             log($"Plan, documents and baseline of the demo in {step.Elapsed.TotalSeconds:N1}s");
+        }
+
+        if (keys is { CanSign: true })
+        {
+            step.Restart();
+            var report = await new IntegritySealer(keys).SealPendingAsync(connection, cancellationToken);
+            log($"History sealed in {step.Elapsed.TotalSeconds:N1}s: {report.Records:N0} records in {report.Blocks:N0} blocks");
+        }
+        else
+        {
+            log($"The history is not sealed: there is no {IntegrityKeys.SigningKeySetting}. The API seals it when it is first used, if it has one.");
         }
 
         var counts = await writer.CountRowsAsync(cancellationToken);
