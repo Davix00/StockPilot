@@ -4,6 +4,7 @@ import { RequireSession } from './auth/RequireSession.tsx'
 import { AbcPage } from './features/abc/AbcPage.tsx'
 import { BuyingPage } from './features/buying/BuyingPage.tsx'
 import { BranchesPage } from './features/branches/BranchesPage.tsx'
+import { IntegrityPage } from './features/integrity/IntegrityPage.tsx'
 import { MovementsPage } from './features/movements/MovementsPage.tsx'
 import { NewOrderPage } from './features/orders/NewOrderPage.tsx'
 import { OrderPage } from './features/orders/OrderPage.tsx'
@@ -40,6 +41,7 @@ export const routes: RouteObject[] = [
           { path: 'suppliers/:id', element: <SupplierPage /> },
           { path: 'branches', element: <BranchesPage /> },
           { path: 'abc', element: <AbcPage /> },
+          { path: 'integrity', element: <IntegrityPage /> },
           { path: 'purchase-orders', element: <OrdersPage /> },
           { path: 'purchase-orders/new', element: <NewOrderPage /> },
           { path: 'purchase-orders/:orderId', element: <OrderPage /> },

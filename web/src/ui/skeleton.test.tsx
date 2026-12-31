@@ -113,6 +113,7 @@ it.each([
   ['/stock?branchId=9', /\/branches$/, 'Last change'],
   ['/purchase-orders/1', /\/purchase-orders\/1/, 'Units pending'],
   ['/transfers/1', /\/transfers\/1/, 'Shipped'],
+  ['/integrity', /\/integrity/, 'What is sealed'],
 ])('%s has its own texts among the blocks', async (path, slow, text) => {
   await renderApp({ path, slow })
   expect((await screen.findAllByText(text))[0]).toBeVisible()

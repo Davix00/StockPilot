@@ -7,6 +7,7 @@ export type Action =
   | 'receiveOrders'
   | 'moveStock'
   | 'requestStock'
+  | 'verifyHistory'
 
 const buying: readonly Role[] = ['Buyer', 'Manager']
 const handling: readonly Role[] = ['Warehouse', 'Manager']
@@ -19,6 +20,7 @@ const allowed: Record<Action, readonly Role[]> = {
   moveStock: handling,
   // Draft a store's transfer from its suggestions, and cancel a draft.
   requestStock: ['Buyer', ...handling],
+  verifyHistory: ['Manager'],
 }
 
 /** Decides what the screens offer. The API checks every call again. */

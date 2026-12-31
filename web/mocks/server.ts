@@ -13,6 +13,7 @@ import supplierRows from './data/suppliers.json' with { type: 'json' }
 import targetRun from './data/target-run.json' with { type: 'json' }
 import targetRows from './data/targets.json' with { type: 'json' }
 import zones from './data/zones.json' with { type: 'json' }
+import { MockIntegrity } from './integrity.ts'
 import { MockInventory } from './inventory.ts'
 import { MockOrders, type MockOrder } from './purchase-orders.ts'
 import { abcClasses } from '../src/features/abc/types.ts'
@@ -39,6 +40,7 @@ interface SessionState {
   account: DemoAccount
   planAsOf: string | null
   classified: boolean
+  integrity: MockIntegrity
   orders: MockOrders
   inventory: MockInventory
   /** What the last recalculation saw, per branch and product. */
@@ -104,6 +106,11 @@ export class MockApi {
     const inventory = await state.inventory.handle(request, path, query, state.account.role, planOf(state))
     if (inventory) return inventory
 
+    if (path.startsWith('/integrity')) {
+      const denied = request.method === 'GET' ? null : checkRole(state.account.role, path)
+      return denied ?? state.integrity.handle(request, path, query, state.account)
+    }
+
     if (request.method !== 'GET') {
       const denied = checkRole(state.account.role, path)
       if (denied) return denied
@@ -130,6 +137,13 @@ export class MockApi {
     return state.inventory
   }
 
+  /** The seals of the history that the only session sees, for tests that need them in another state. */
+  get integrity() {
+    const [state] = this.sessions.values()
+    if (!state) throw new Error('Nobody is signed in to the mock.')
+    return state.integrity
+  }
+
   /** Ends every session, as an expiry or a restart would. */
   expireSessions() {
     this.sessions.clear()
@@ -154,6 +168,7 @@ export class MockApi {
       classified: this.startPlanned,
       orders,
       inventory,
+      integrity: new MockIntegrity(),
       positions: positionsNow({ orders, inventory }),
     })
     this.prepareOrders(orders)
@@ -273,7 +288,7 @@ export class MockApi {
 
 /** The API's access policies: what a role may change. */
 function checkRole(role: Role, path: string) {
-  const allowed: Role[] = /\/(approve|cancel)$/.test(path)
+  const allowed: Role[] = /\/(approve|cancel)$|^\/integrity/.test(path)
     ? ['Manager']
     : /\/receive$|^\/(movements|transfers|stock)/.test(path)
       ? ['Warehouse', 'Manager']
