@@ -207,6 +207,26 @@ public sealed class SealingTests(IntegrityFixture fixture) : IClassFixture<Integ
     }
 
     [Fact]
+    public async Task The_restricted_user_of_the_application_can_seal_and_verify()
+    {
+        await fixture.PostMovementAsync(productId: 10);
+        await using var connection = await fixture.OpenConnectionAsync();
+        await connection.ExecuteAsync("CREATE USER [app] WITHOUT LOGIN;");
+        await ExistingDatabase.GrantToAppAsync(connection, "app", Ct);
+        await connection.ExecuteAsync("EXECUTE AS USER = N'app';");
+        try
+        {
+            Assert.Equal(new SealReport(1, 1, IsComplete: true), await new IntegritySealer(fixture.Keys).SealPendingAsync(connection, Ct));
+            var result = await new IntegrityVerifier(fixture.Keys).VerifyAsync(connection, null, null, null, null, Ct);
+            Assert.Equal((0, 0L), (result.ProblemCount, result.PendingRecords));
+        }
+        finally
+        {
+            await connection.ExecuteAsync("REVERT; DROP USER [app];");
+        }
+    }
+
+    [Fact]
     public async Task The_seeder_seals_the_history_when_it_has_the_key()
     {
         await using var database = TestDatabase.New();
